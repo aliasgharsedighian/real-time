@@ -1,9 +1,11 @@
 import { messageSummary } from "./MessageActions";
 import { ConversationActions } from "./ChatActions";
 import { useMemo, useRef, useState } from "react";
-import { NavLink } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import {
+  AtSign,
   BellOff,
+  Heart,
   Users,
   MessageCircle,
   Plus,
@@ -22,6 +24,15 @@ import { errorMessage } from "@/shared/lib/api";
 import { useChatList } from "../hooks/use-chat-list";
 import { NewChatDialog } from "./NewChatDialog";
 import { useInboxTyping } from "../hooks/use-inbox-typing";
+import type { Chat } from "../types";
+
+function hasUnread(chat: Chat) {
+  return !!(
+    chat._count?.messages ||
+    chat.attention?.replies ||
+    chat.attention?.reactions
+  );
+}
 
 export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
   const [open, setOpen] = useState(false);
@@ -39,13 +50,13 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
           title
             .toLocaleLowerCase()
             .includes(search.trim().toLocaleLowerCase()) &&
-          (filter === "all" || !!chat._count?.messages)
+          (filter === "all" || hasUnread(chat))
         );
       }) ?? [],
     [chats.data, search, filter],
   );
   const unread =
-    chats.data?.filter((chat) => !!chat._count?.messages).length ?? 0;
+    chats.data?.filter(hasUnread).length ?? 0;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -188,75 +199,96 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
                 ? `${typists.map((entry) => entry.username || "Someone").join(", ")} is typing`
                 : "is typing"
               : "";
+            const path = `/dashboard/websocket/${chat.id}`;
             const row = (
-              <NavLink
-                to={`/dashboard/websocket/${chat.id}`}
-                onClick={onNavigate}
-                className={({ isActive }) =>
-                  `flex min-w-0 items-center gap-3 rounded-2xl border p-3 transition-colors ${isActive ? "border-primary/25 bg-primary/10 shadow-[inset_3px_0_0_var(--primary)]" : "border-transparent hover:border-border hover:bg-muted/60"}`
-                }
-              >
-                {chat.savedOwnerId ? (
-                  <SavedMessagesAvatar />
-                ) : (
-                  <IdentityAvatar
-                    avatarId={
-                      chat.isGroup
-                        ? chat.avatarId
-                        : chat.participants[0]?.user.profile?.avatarId
-                    }
-                    name={title}
-                  />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-semibold">
-                      {chat.isGroup && (
-                        <Users className="mr-1 inline size-3.5" />
-                      )}
-                      {title}
-                      {chat.muted && (
-                        <BellOff
-                          aria-label="Muted"
-                          className="ml-1 inline size-3 text-muted-foreground"
-                        />
-                      )}
-                    </span>
-                    {lastMessage && (
-                      <time
-                        className="shrink-0 text-[10px] text-muted-foreground"
-                        dateTime={lastMessage.createdAt}
-                      >
-                        {formatDateBasedOnToday(lastMessage.createdAt)}
-                      </time>
-                    )}
-                  </div>
-                  <div className="mt-1 flex items-center justify-between gap-2">
-                    <p
-                      className={`truncate text-xs leading-5 ${typingText ? "text-brand" : "text-muted-foreground"}`}
-                      title={typingText || undefined}
-                      aria-live="polite"
-                      dir="auto"
-                    >
-                      {typingText ||
-                        (lastMessage &&
-                        (lastMessage.content || lastMessage.attachments?.length)
-                          ? messageSummary(lastMessage)
-                          : chat.savedOwnerId
-                            ? "Save messages and media here"
-                            : "Start the conversation")}
-                    </p>
-                    {!!chat._count?.messages && (
-                      <span
-                        aria-label={`${chat._count.messages} unread messages`}
-                        className={`flex min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-bold ${chat.muted ? "bg-neutral-500 text-white dark:bg-neutral-700" : "bg-primary text-primary-foreground"}`}
-                      >
-                        {chat._count.messages}
+              <div className={`relative flex min-w-0 items-end gap-2 rounded-2xl border border-transparent p-3 transition-colors has-[a[aria-current=page]]:border-primary/25 has-[a[aria-current=page]]:bg-primary/10 has-[a[aria-current=page]]:shadow-[inset_3px_0_0_var(--primary)] hover:border-border hover:bg-muted/60 ${chat.savedOwnerId ? "" : "pr-9"}`}>
+                <NavLink
+                  to={path}
+                  onClick={onNavigate}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl after:absolute after:inset-0 after:rounded-2xl"
+                >
+                  {chat.savedOwnerId ? (
+                    <SavedMessagesAvatar />
+                  ) : (
+                    <IdentityAvatar
+                      avatarId={
+                        chat.isGroup
+                          ? chat.avatarId
+                          : chat.participants[0]?.user.profile?.avatarId
+                      }
+                      name={title}
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`truncate text-sm font-semibold ${lastMessage ? "pr-14" : ""}`}>
+                        {chat.isGroup && (
+                          <Users className="mr-1 inline size-3.5" />
+                        )}
+                        {title}
+                        {chat.muted && (
+                          <BellOff
+                            aria-label="Muted"
+                            className="ml-1 inline size-3 text-muted-foreground"
+                          />
+                        )}
                       </span>
-                    )}
+                      {lastMessage && (
+                        <time
+                          className="absolute top-3 right-3 text-[10px] text-muted-foreground"
+                          dateTime={lastMessage.createdAt}
+                        >
+                          {formatDateBasedOnToday(lastMessage.createdAt)}
+                        </time>
+                      )}
+                    </div>
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <p
+                        className={`truncate text-xs leading-5 ${typingText ? "text-brand" : "text-muted-foreground"}`}
+                        title={typingText || undefined}
+                        aria-live="polite"
+                        dir="auto"
+                      >
+                        {typingText ||
+                          (lastMessage &&
+                          (lastMessage.content || lastMessage.attachments?.length)
+                            ? messageSummary(lastMessage)
+                            : chat.savedOwnerId
+                              ? "Save messages and media here"
+                              : "Start the conversation")}
+                      </p>
+                    </div>
                   </div>
+                </NavLink>
+                <div className="flex shrink-0 items-center gap-1">
+                  {([
+                    [chat.attention?.reactions, Heart, "unread reactions"],
+                    [chat.attention?.replies, AtSign, "unread replies"],
+                  ] as const).map(([activity, Icon, label]) =>
+                    activity && (
+                      <Link
+                        key={label}
+                        to={path}
+                        state={{ activityTarget: activity }}
+                        onClick={onNavigate}
+                        aria-label={`${label} (${activity.count})`}
+                        title={`${label} (${activity.count})`}
+                        className="relative flex min-h-6 min-w-6 items-center justify-center rounded-full bg-primary/10 px-1.5 text-brand hover:bg-primary/20"
+                      >
+                        <Icon aria-hidden="true" className="size-3.5" />
+                      </Link>
+                    ),
+                  )}
+                  {!!chat._count?.messages && (
+                    <span
+                      aria-label={`${chat._count.messages} unread messages`}
+                      className={`flex min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold ${chat.muted ? "bg-neutral-500 text-white dark:bg-neutral-700" : "bg-primary text-primary-foreground"}`}
+                    >
+                      {chat._count.messages}
+                    </span>
+                  )}
                 </div>
-              </NavLink>
+              </div>
             );
             return chat.savedOwnerId ? (
               <div key={chat.id}>{row}</div>

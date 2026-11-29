@@ -285,6 +285,16 @@ export async function getMessageReaders(
   );
 }
 
+export async function readMessageReactions(
+  chatId: number,
+  messageId: number,
+  reactionVersion: number,
+) {
+  await api.put(`realtime/chats/${chatId}/messages/${messageId}/reactions/read`, {
+    reactionVersion,
+  });
+}
+
 export async function setMessageReaction(
   chatId: number,
   messageId: number,

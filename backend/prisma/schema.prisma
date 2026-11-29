@@ -162,6 +162,7 @@ model MessageReaction {
   messageId Int
   userId Int
   emoji String @db.VarChar(32)
+  unread Boolean @default(false)
   message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

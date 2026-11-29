@@ -17,10 +17,11 @@ import {
   forwardMessages,
   getPinnedMessages,
   getMessageWindow,
+  readMessageReactions,
   setMessagePin,
   setMessageReaction,
 } from "./api";
-import type { Chat, History, Message } from "./types";
+import type { Chat, History, Message, UnreadActivity } from "./types";
 import { ConfirmDelete } from "./components/ChatActions";
 import {
   MessageInteraction,
@@ -28,7 +29,7 @@ import {
   messageSummary,
 } from "./components/MessageActions";
 import { getSocket } from "./socket";
-import { Reply, Pencil, Forward, Trash2, ArrowUpRight } from "lucide-react";
+import { AtSign, Heart, Reply, Pencil, Forward, Trash2, ArrowUpRight } from "lucide-react";
 import { Media, LocalPreview, useFileUrl } from "@/features/uploads/Media";
 import { MusicMessage } from "./components/MusicPlayback";
 import { VoiceMessage } from "./components/VoicePlayback";
@@ -81,6 +82,7 @@ import {
   DaySeparator,
 } from "./components/ChatDateNavigation";
 import { useChatRoom } from "./hooks/use-chat-room";
+import { useChatList } from "./hooks/use-chat-list";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { useVoiceRecorder } from "./hooks/use-voice-recorder";
@@ -131,6 +133,8 @@ function ChatRoom({ chatId }: { chatId: number }) {
   const history = useChatHistory(chatId, user?.id);
   const room = useChatRoom(chatId, history.isSuccess && !history.opening);
   const saved = !!history.data?.chat?.savedOwnerId;
+  const chats = useChatList(!!history.data?.chat?.isGroup);
+  const attention = chats.data?.find((chat) => chat.id === chatId)?.attention;
   const [input, setInput] = useState(
     () => sessionStorage.getItem(`beam-draft:${user?.id}:${chatId}`) ?? "",
   );
@@ -334,6 +338,45 @@ function ChatRoom({ chatId }: { chatId: number }) {
     },
     [openMessage],
   );
+
+  const jumpToActivity = useCallback(
+    async ({ messageId, reactionVersion }: Omit<UnreadActivity, "count">) => {
+      try {
+        await focusMessage(messageId);
+        if (reactionVersion !== undefined) {
+          await readMessageReactions(chatId, messageId, reactionVersion);
+          await cache.invalidateQueries({ queryKey: chatKeys.list(identity) });
+        }
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError"))
+          toast.error(errorMessage(error));
+      }
+    },
+    [cache, chatId, focusMessage, identity],
+  );
+
+  const activityTarget = location.state?.activityTarget as
+    | Omit<UnreadActivity, "count">
+    | undefined;
+  const handledActivity = useRef<string>(undefined);
+  useEffect(() => {
+    if (
+      !history.isSuccess ||
+      history.opening ||
+      !activityTarget ||
+      handledActivity.current === location.key
+    )
+      return;
+
+    handledActivity.current = location.key;
+    void jumpToActivity(activityTarget);
+  }, [
+    activityTarget,
+    history.isSuccess,
+    history.opening,
+    jumpToActivity,
+    location.key,
+  ]);
 
   const sourceMessageId = location.state?.savedSourceMessageId;
   const handledSource = useRef<string>(undefined);
@@ -1229,40 +1272,68 @@ function ChatRoom({ chatId }: { chatId: number }) {
               <div ref={bottom} />
             </div>
           </div>
-          {(!atBottom ||
-            !!history.data?.window?.afterId ||
-            unreadCount > 0) && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon"
-              aria-label="Go to latest messages"
-              aria-description={
-                unreadCount > 0 ? `${unreadCount} unread messages` : undefined
-              }
-              title="Go to latest messages"
-              className="absolute right-4 bottom-4 z-10 size-12 animate-in rounded-full border border-border bg-card text-brand shadow-lg fade-in zoom-in-90 duration-150 motion-reduce:animate-none sm:right-6"
-              disabled={history.navigating}
-              onClick={async () => {
-                setFocusedMessage(undefined);
-                if (history.data?.window) {
-                  nearBottom.current = true;
-                  await history.returnToLatest();
-                }
-                scrollToBottom();
-              }}
-            >
-              <ChevronDown className="size-6" />
-              {unreadCount > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -top-2 left-1/2 min-w-6 -translate-x-1/2 rounded-full border border-card bg-primary px-1.5 py-0.5 text-xs font-bold leading-4 text-primary-foreground tabular-nums"
+          <div className="pointer-events-none absolute right-4 bottom-4 z-10 flex flex-col items-center gap-5 sm:right-6">
+            {([
+              [attention?.reactions, Heart, "unread reactions"],
+              [attention?.replies, AtSign, "unread replies"],
+            ] as const).map(([activity, Icon, label]) =>
+              activity && (
+                <Button
+                  key={label}
+                  type="button"
+                  variant="secondary"
+                  size="icon"
+                  aria-label={`Go to ${label} (${activity.count})`}
+                  title={`Go to ${label}`}
+                  className="pointer-events-auto relative size-12 rounded-full border border-border bg-card text-brand shadow-lg"
+                  disabled={history.navigating}
+                  onClick={() => void jumpToActivity(activity)}
                 >
-                  {unreadCount}
-                </span>
-              )}
-            </Button>
-          )}
+                  <Icon className="size-6" />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-2 left-1/2 min-w-6 -translate-x-1/2 rounded-full border border-card bg-primary px-1.5 py-0.5 text-xs font-bold leading-4 text-primary-foreground tabular-nums"
+                  >
+                    {activity.count}
+                  </span>
+                </Button>
+              ),
+            )}
+            {(!atBottom ||
+              !!history.data?.window?.afterId ||
+              unreadCount > 0) && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon"
+                aria-label="Go to latest messages"
+                aria-description={
+                  unreadCount > 0 ? `${unreadCount} unread messages` : undefined
+                }
+                title="Go to latest messages"
+                className="pointer-events-auto relative size-12 animate-in rounded-full border border-border bg-card text-brand shadow-lg fade-in zoom-in-90 duration-150 motion-reduce:animate-none"
+                disabled={history.navigating}
+                onClick={async () => {
+                  setFocusedMessage(undefined);
+                  if (history.data?.window) {
+                    nearBottom.current = true;
+                    await history.returnToLatest();
+                  }
+                  scrollToBottom();
+                }}
+              >
+                <ChevronDown className="size-6" />
+                {unreadCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-2 left-1/2 min-w-6 -translate-x-1/2 rounded-full border border-card bg-primary px-1.5 py-0.5 text-xs font-bold leading-4 text-primary-foreground tabular-nums"
+                  >
+                    {unreadCount}
+                  </span>
+                )}
+              </Button>
+            )}
+          </div>
         </div>
         <form
           className="relative max-h-[60%] shrink-0 overflow-y-auto overscroll-y-contain border-t border-border bg-card/90 p-3 pb-[max(.75rem,var(--chat-safe-bottom,env(safe-area-inset-bottom)))]"

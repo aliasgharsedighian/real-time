@@ -68,6 +68,12 @@ export interface Participant {
   role?: "OWNER" | "MEMBER";
   joinedAt?: string;
 }
+export interface UnreadActivity {
+  count: number;
+  messageId: number;
+  reactionVersion?: number;
+}
+
 export interface Chat {
   id: number;
   isGroup: boolean;
@@ -80,6 +86,7 @@ export interface Chat {
   participants: Participant[];
   messages: Message[];
   _count?: { messages: number };
+  attention?: { replies?: UnreadActivity; reactions?: UnreadActivity };
 }
 export type ChatDetails = Omit<Chat, "messages" | "_count">;
 

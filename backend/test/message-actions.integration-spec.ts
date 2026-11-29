@@ -671,6 +671,70 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
     },
   );
 
+  it('shows unread group activity only to the author and preserves newer reactions on acknowledgement', async () => {
+    const chat = await create({
+      isGroup: true,
+      name: 'Unread group activity',
+      participant: [ids[1], ids[2]],
+      firstMessage: 'Original message',
+    });
+    const author = await socket(0);
+    const original = await prisma.message.findFirstOrThrow({
+      where: { chatId: chat.id, content: 'Original message' },
+    });
+    const reply = await http(1)
+      .post('polling')
+      .send({ chatId: chat.id, content: 'Reply to the author', replyToId: original.id })
+      .expect(201);
+    const path = `/api/v1/realtime/chats/${chat.id}/messages/${original.id}`;
+    const react = (index: number, emoji: string | null) =>
+      request(base).put(`${path}/reaction`).auth(tokens[index], { type: 'bearer' }).send({ emoji });
+    const read = (index: number, reactionVersion: number) =>
+      request(base).put(`${path}/reactions/read`).auth(tokens[index], { type: 'bearer' }).send({ reactionVersion });
+    const inbox = async (index: number) => {
+      const response = await http(index).get('polling').expect(200);
+      return response.body.data.find((entry: { id: number }) => entry.id === chat.id);
+    };
+
+    await react(0, '👍').expect(200);
+    expect((await inbox(0)).attention).toEqual({
+      replies: { count: 1, messageId: reply.body.data.id },
+    });
+    const invalidation = once(author, 'chat:inbox-updated');
+    const firstReaction = await react(1, '👍').expect(200);
+    await expect(invalidation).resolves.toEqual({ chatId: chat.id });
+    const version = firstReaction.body.data.reactionVersion;
+    const list = await author.emitWithAck('chat:list');
+    expect(list.find((entry: { id: number }) => entry.id === chat.id).attention).toEqual({
+      replies: { count: 1, messageId: reply.body.data.id },
+      reactions: { count: 1, messageId: original.id, reactionVersion: version },
+    });
+    expect(await inbox(2)).toMatchObject({ attention: {}, _count: { messages: 2 } });
+    await read(2, version).expect(404);
+
+    const newer = await react(2, '🔥').expect(200);
+    await read(0, version).expect(200);
+    expect((await inbox(0)).attention.reactions).toEqual({
+      count: 1,
+      messageId: original.id,
+      reactionVersion: newer.body.data.reactionVersion,
+    });
+    await read(0, newer.body.data.reactionVersion).expect(200);
+    await react(1, '👍').expect(200);
+    expect((await inbox(0)).attention).toEqual({
+      replies: { count: 1, messageId: reply.body.data.id },
+    });
+    await author.emitWithAck('message:read', {
+      chatId: chat.id,
+      messageIds: [reply.body.data.id],
+    });
+    expect((await inbox(0)).attention).toEqual({});
+    await react(1, '🔥').expect(200);
+    expect((await inbox(0)).attention.reactions.count).toBe(1);
+    await react(1, null).expect(200);
+    expect((await inbox(0)).attention).toEqual({});
+  });
+
   it('persists one reaction per participant, broadcasts changes, and removes reactions with the message', async () => {
     const chat = await create({
       isGroup: true,

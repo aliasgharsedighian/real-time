@@ -13,6 +13,7 @@ import { MessageActionsService } from './message-actions.service';
 import {
   SyncMessagesDto,
   SetReactionDto,
+  ReadReactionsDto,
   MessageReadersParamsDto,
   MessageIdsDto,
   ForwardMessagesDto,
@@ -109,6 +110,26 @@ export class PollingController {
       user.id,
       params.messageId,
       body.emoji,
+    );
+  }
+
+  @Put('realtime/chats/:id/messages/:messageId/reactions/read')
+  @DocumentEndpoint(
+    'Acknowledge reactions from others on your group message at the supplied reaction version',
+    200,
+    envelope(nullData),
+    [400, 404],
+  )
+  readReactions(
+    @Param() params: MessageReadersParamsDto,
+    @GetUser() user: User,
+    @Body() body: ReadReactionsDto,
+  ) {
+    return this.actions.readReactions(
+      params.id,
+      user.id,
+      params.messageId,
+      body.reactionVersion,
     );
   }
 
@@ -275,7 +296,7 @@ export class PollingController {
 
   @Get(routesV1.polling.message)
   @DocumentEndpoint(
-    'List conversations, including the account’s private Saved Messages',
+    'List conversations, including private Saved Messages and personal unread group activity',
     200,
     envelope(array(ref('ChatListEntry')), 200),
   )

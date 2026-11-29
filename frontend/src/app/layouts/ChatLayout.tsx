@@ -84,6 +84,9 @@ function ChatLayoutContent() {
       : displayName(participants[0]?.user);
   useEffect(() => {
     const socket = getSocket();
+    const refreshInbox = () => {
+      void cache.invalidateQueries({ queryKey: chatKeys.list(identity) });
+    };
     const updated = ({ chatId }: { chatId: number }) => {
       void cache.invalidateQueries({
         queryKey: ["shared-content", identity, chatId],
@@ -126,10 +129,16 @@ function ChatLayoutContent() {
         (old) => applyReactionUpdate(old, update),
       );
     };
+    socket.on("connect", refreshInbox);
+    socket.on("message:new", refreshInbox);
+    socket.on("chat:inbox-updated", refreshInbox);
     socket.on("message:reactions", reactionsChanged);
     socket.on("chat:updated", updated);
     socket.on("chat:removed", removed);
     return () => {
+      socket.off("connect", refreshInbox);
+      socket.off("message:new", refreshInbox);
+      socket.off("chat:inbox-updated", refreshInbox);
       socket.off("message:reactions", reactionsChanged);
       socket.off("chat:updated", updated);
       socket.off("chat:removed", removed);

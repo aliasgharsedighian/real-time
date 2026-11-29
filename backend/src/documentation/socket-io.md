@@ -29,7 +29,7 @@ Chat IDs and message IDs are positive integers. Call and attachment IDs are UUID
 
 | Event | Payload | Successful acknowledgement and behavior |
 | --- | --- | --- |
-| `chat:list` | None | `ChatListEntry[]`. Includes the authenticated account’s private Saved Messages room, created on the first list request. Also emits `chat:list` to the requesting socket. |
+| `chat:list` | None | `ChatListEntry[]`. Includes the authenticated account’s private Saved Messages room and personal unread group replies and reactions. Also emits `chat:list` to the requesting socket. |
 | `chat:join` | `{ chatId }` | `{ chatId }`. Requires membership. Emits `chat:joined` and replays active typing entries to the requester. |
 | `chat:leave` | `{ chatId }` | `{ ok: true }`. Leaves the socket room and clears that socket's typing state. |
 | `chat:presence` | `{ chatId }` | `PresenceSnapshot`. Requires membership. Also emits the snapshot to the requester. |
@@ -62,6 +62,7 @@ to 65,536 characters.
 | `chat:list` | `ChatListEntry[]` | Requesting socket |
 | `chat:joined` | `{ room: 'chat:<id>', chatId }` | Requesting socket |
 | `chat:updated` | `{ chatId }` | Affected users' connected devices. Refresh the chat summary. |
+| `chat:inbox-updated` | `{ chatId }` | The reader’s devices after message receipts change, or the group message author’s devices when their unread reaction summary may have changed. Refresh `chat:list`. |
 | `chat:removed` | `{ chatId }` | Removed users' devices. The server also evicts their sockets from the chat room. |
 | `chat:presence` | `PresenceSnapshot` | Requester for a full snapshot, joined chat room for a single-user update |
 | `typing:list` | `TypingEntry[]` | Requesting socket |
@@ -82,6 +83,16 @@ to 65,536 characters.
 
 `ChatListEntry`, `Message`, `Receipt` and `ReactionState` are shared with the
 HTTP API. See `/v1/documentations/openapi.json` under `components.schemas`.
+
+For a group, each optional `ChatListEntry.attention` category contains a
+`count` and the oldest target `messageId`. Replies point to unread incoming
+replies to the authenticated account’s messages. Reactions point to the
+account’s own messages with at least one unseen reaction from someone else and
+include `reactionVersion`. To visit a target outside the loaded history, fetch
+it with the message window endpoint. Normal read receipts clear replies. To
+acknowledge reactions, send the supplied version to
+`PUT /api/v1/realtime/chats/:id/messages/:messageId/reactions/read` with the
+same account’s bearer token.
 
 ```ts
 type TypingEntry = { chatId: number; userId: number; username: string };

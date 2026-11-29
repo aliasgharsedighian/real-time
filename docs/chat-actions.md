@@ -67,3 +67,27 @@ Touch-dragging a message from right to left follows the finger and reveals a Rep
 Verification: frontend build, lint and 129 automated tests passed, including drag progress, release thresholds, reversal/cancellation, pointer-capture transfer and preserving/sending the reply draft. Physical-device gesture testing is still separate from component tests.
 
 The floating chevron above the composer appears when the viewport is more than 24 px from the loaded end, or when a historical window has newer messages outside it. It scrolls to the latest conversation end and hides on arrival; historical windows first reload the latest history. Scrolling respects reduced-motion preferences. Component tests cover visibility at the bottom, scrolling up, jumping down and returning from an unloaded search window.
+
+## Unread replies and reactions in groups
+
+The conversation list (HTTP and Socket.IO) returns account-specific
+`attention.replies` and `attention.reactions` when corresponding activity is
+pending. Counts are per message and the jump target is the oldest pending
+message by timestamp and ID. Reply targets are the incoming replies to the
+account’s own messages. They clear with normal message receipts. Reaction
+targets are the account’s own messages. Removing a reaction removes it from
+the pending count if it was the last unseen reaction on the message. An
+unchanged emoji does not create a new notification.
+
+`PUT /api/v1/realtime/chats/:id/messages/:messageId/reactions/read` accepts
+`{ reactionVersion }` from the reaction target. Only the author, while still
+a group member, can acknowledge the target. If the version has changed, the
+request succeeds without clearing newer activity and the client refreshes the
+inbox. Existing reactions start as read after migration.
+
+In a three-account group, post a message with the first account. Reply and
+react with the second account. Verify the first account sees the two private
+badges in the list and in the room, and the third account sees only ordinary
+unread messages. Follow both badges and verify the reply and original message
+are the respective destinations, including an older message outside the loaded
+history. Reload the first account and confirm acknowledged activity stays read.

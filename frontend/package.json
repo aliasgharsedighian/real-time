@@ -7,10 +7,10 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "vite --host 0.0.0.0 --port 3003",
+    "dev": "vite --host 0.0.0.0 --port 3010",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
-    "preview": "vite preview --host 0.0.0.0 --port 3003",
+    "preview": "vite preview --host 0.0.0.0 --port 3010",
     "lint": "eslint .",
     "test": "vitest run",
     "test:pwa": "npm run build && node scripts/check-pwa.mjs"

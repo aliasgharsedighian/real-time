@@ -308,6 +308,9 @@ export class ChatGateway implements OnGatewayInit {
     for (const userId of userIds)
       this.server?.to(`user:${userId}`).emit('chat:updated', { chatId });
   }
+  inboxChanged(chatId: number, userId: number) {
+    this.server?.to(`user:${userId}`).emit('chat:inbox-updated', { chatId });
+  }
   chatDeleted(chatId: number, userIds: number[]) {
     this.calls.discardChat(chatId);
     for (const userId of userIds) this.removeChatMember(chatId, userId);
@@ -402,6 +405,7 @@ export class ChatGateway implements OnGatewayInit {
       );
       for (const receipt of receipts)
         this.server.to(`chat:${payload.chatId}`).emit('message:read', receipt);
+      if (receipts.length) this.inboxChanged(payload.chatId, userId);
       return receipts;
     } catch (error) {
       return this.failure(client, error);
@@ -422,6 +426,7 @@ export class ChatGateway implements OnGatewayInit {
         );
       for (const receipt of receipts)
         this.server.to(`chat:${payload.chatId}`).emit('message:read', receipt);
+      if (receipts.length) this.inboxChanged(payload.chatId, userId);
       return { unreadCount };
     } catch (error) {
       return this.failure(client, error);

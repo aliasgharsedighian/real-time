@@ -74,7 +74,64 @@ export class ChatService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    const groupIds = chats.filter((chat) => chat.isGroup).map((chat) => chat.id);
+    const attention = new Map<
+      number,
+      {
+        replies?: { count: number; messageId: number };
+        reactions?: { count: number; messageId: number; reactionVersion: number };
+      }
+    >();
+    if (groupIds.length) {
+      const rows = await this.prisma.$queryRaw<
+        {
+          chatId: number;
+          kind: 'replies' | 'reactions';
+          count: number;
+          messageId: number;
+          reactionVersion: number;
+        }[]
+      >`
+        WITH owned AS (
+          SELECT m.id, m."chatId", m."createdAt", m."reactionVersion"
+          FROM "Message" m
+          WHERE m."senderId" = ${userId}
+            AND m."chatId" = ANY(${groupIds}::int[])
+        ), pending AS (
+          SELECT reply."chatId", 'replies' AS kind, reply.id AS "messageId",
+                 reply."createdAt", 0 AS "reactionVersion"
+          FROM owned
+          JOIN "Message" reply
+            ON reply."replyToId" = owned.id AND reply."chatId" = owned."chatId"
+          WHERE reply.kind = 'TEXT' AND reply."senderId" <> ${userId}
+            AND NOT EXISTS (
+              SELECT 1 FROM "MessageReadStatus" receipt
+              WHERE receipt."messageId" = reply.id AND receipt."userId" = ${userId}
+            )
+          UNION ALL
+          SELECT owned."chatId", 'reactions', owned.id, owned."createdAt", owned."reactionVersion"
+          FROM owned
+          WHERE EXISTS (
+            SELECT 1 FROM "MessageReaction" reaction
+            WHERE reaction."messageId" = owned.id
+              AND reaction."userId" <> ${userId} AND reaction.unread
+          )
+        )
+        SELECT DISTINCT ON ("chatId", kind)
+               "chatId", kind, COUNT(*) OVER (PARTITION BY "chatId", kind)::int AS count,
+               "messageId", "reactionVersion"
+        FROM pending
+        ORDER BY "chatId", kind, "createdAt", "messageId"
+      `;
+      for (const { chatId, kind, count, messageId, reactionVersion } of rows) {
+        const summary = attention.get(chatId) ?? {};
+        if (kind === 'replies') summary.replies = { count, messageId };
+        else summary.reactions = { count, messageId, reactionVersion };
+        attention.set(chatId, summary);
+      }
+    }
     return chats.map((chat) => ({
+      attention: attention.get(chat.id) ?? {},
       ...chat,
       muted: chat.participants.find((p) => p.userId === userId)?.muted ?? false,
       myRole: chat.participants.find((p) => p.userId === userId)?.role,

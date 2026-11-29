@@ -61,6 +61,13 @@ export class MessageReadersParamsDto extends GetChatByIdParamsDto {
   messageId: number;
 }
 
+export class ReadReactionsDto {
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  reactionVersion: number;
+}
+
 export class SetReactionDto {
   @ApiProperty({ type: String, nullable: true, example: '👍' })
   @ValidateIf((_body, value) => value !== null)

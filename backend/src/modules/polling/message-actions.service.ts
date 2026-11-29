@@ -100,26 +100,40 @@ export class MessageActionsService {
     messageId: number,
     emoji: string | null,
   ) {
-    const { users, data } = await this.prisma.$transaction(async (tx) => {
-      const { users } = await this.member(tx, chatId, userId);
+    const { users, ownerId, data } = await this.prisma.$transaction(async (tx) => {
+      const { chat, users } = await this.member(tx, chatId, userId);
       const message = await tx.message.findFirst({
         where: {
           id: messageId,
           chatId,
           kind: { in: ['TEXT', 'GROUP_PHOTO_CHANGED'] },
         },
-        select: { id: true },
+        select: { senderId: true },
       });
       if (!message) throw new NotFoundException('Message unavailable.');
+
+      const ownerId =
+        chat.isGroup &&
+        message.senderId !== userId &&
+        users.includes(message.senderId)
+          ? message.senderId
+          : undefined;
 
       if (emoji === null) {
         await tx.messageReaction.deleteMany({ where: { messageId, userId } });
       } else {
-        await tx.messageReaction.upsert({
-          where: { messageId_userId: { messageId, userId } },
-          create: { messageId, userId, emoji },
-          update: { emoji },
+        const where = { messageId_userId: { messageId, userId } };
+        const unread = ownerId !== undefined;
+        const previous = await tx.messageReaction.findUnique({
+          where,
+          select: { emoji: true },
         });
+        if (previous?.emoji !== emoji)
+          await tx.messageReaction.upsert({
+            where,
+            create: { messageId, userId, emoji, unread },
+            update: { emoji, unread },
+          });
       }
       const state = await tx.message.update({
         where: { id: messageId },
@@ -129,10 +143,36 @@ export class MessageActionsService {
           reactions: { select: reactionSelect, orderBy: { userId: 'asc' } },
         },
       });
-      return { users, data: { chatId, messageId, ...state } };
+      return { users, ownerId, data: { chatId, messageId, ...state } };
     });
     this.gateway.reactionsChanged(users, data);
+    if (ownerId !== undefined) this.gateway.inboxChanged(chatId, ownerId);
     return { data, message: 'Reaction updated' };
+  }
+
+  async readReactions(
+    chatId: number,
+    userId: number,
+    messageId: number,
+    reactionVersion: number,
+  ) {
+    const changed = await this.prisma.$transaction(async (tx) => {
+      const { chat } = await this.member(tx, chatId, userId);
+      const message = await tx.message.findFirst({
+        where: { id: messageId, chatId, senderId: userId },
+        select: { reactionVersion: true },
+      });
+      if (!chat.isGroup || !message)
+        throw new NotFoundException('Message activity unavailable.');
+      if (message.reactionVersion !== reactionVersion) return false;
+      const { count } = await tx.messageReaction.updateMany({
+        where: { messageId, userId: { not: userId }, unread: true },
+        data: { unread: false },
+      });
+      return count > 0;
+    });
+    if (changed) this.gateway.inboxChanged(chatId, userId);
+    return { data: null, message: 'Reactions read' };
   }
 
   async readers(chatId: number, userId: number, messageId: number) {

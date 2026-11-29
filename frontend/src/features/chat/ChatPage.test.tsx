@@ -11,6 +11,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useSessionStore } from "@/features/auth/session-store";
 import ChatPage from "./ChatPage";
+import { ChatList } from "./components/ChatList";
 import { formatMessageDay, formatMessageTime } from "@/shared/lib/date";
 import {
   MessageSearchProvider,
@@ -33,6 +34,7 @@ const mocks = vi.hoisted(() => ({
   chats: vi.fn(),
   profile: vi.fn(),
   reaction: vi.fn(),
+  readReactions: vi.fn(),
   pins: vi.fn(),
   setPin: vi.fn(),
 }));
@@ -54,6 +56,7 @@ vi.mock("./api", () => ({
   },
   getMessageReaders: async () => [],
   setMessageReaction: (...args: unknown[]) => mocks.reaction(...args),
+  readMessageReactions: (...args: unknown[]) => mocks.readReactions(...args),
   getPinnedMessages: (...args: unknown[]) => mocks.pins(...args),
   setMessagePin: (...args: unknown[]) => mocks.setPin(...args),
   getHistory: (...args: unknown[]) => mocks.history(...args),
@@ -67,6 +70,7 @@ vi.mock("./api", () => ({
   getMessageWindow: (...args: unknown[]) => mocks.window(...args),
   getMessageDays: (...args: unknown[]) => mocks.days(...args),
 }));
+vi.mock("./hooks/use-inbox-typing", () => ({ useInboxTyping: () => [] }));
 vi.mock("./hooks/use-chat-room", () => ({
   useChatRoom: () => ({
     connected: true,
@@ -114,11 +118,13 @@ function SearchOpener() {
 }
 function setup(
   cache = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  initialPath = "/dashboard/websocket/3",
 ) {
   return render(
     <QueryClientProvider client={cache}>
-      <MemoryRouter initialEntries={["/dashboard/websocket/3"]}>
+      <MemoryRouter initialEntries={[initialPath]}>
         <Routes>
+          <Route path="/dashboard" element={<ChatList />} />
           <Route
             path="/dashboard/websocket/:chatId"
             element={
@@ -260,6 +266,8 @@ describe("chat attachments", () => {
     vi.clearAllMocks();
     mocks.history.mockResolvedValue({ messages: [], users: [], unreadIds: [] });
     mocks.pins.mockReset().mockResolvedValue([]);
+    mocks.chats.mockReset().mockResolvedValue([]);
+    mocks.readReactions.mockReset().mockResolvedValue(undefined);
     sessionStorage.clear();
     useSessionStore
       .getState()
@@ -1265,6 +1273,88 @@ describe("chat attachments", () => {
       ).toBeNull(),
     );
   });
+  it("opens the exact reply from the conversation list badge", async () => {
+    const group = {
+      id: 3,
+      isGroup: true,
+      name: "Unread group",
+      participants: [],
+      messages: [],
+      _count: { messages: 1 },
+      attention: { replies: { count: 1, messageId: 60 } },
+    };
+    mocks.chats.mockResolvedValue([group]);
+    mocks.history.mockResolvedValue({
+      chat: group,
+      messages: [],
+      users: [],
+      unreadIds: [],
+    });
+    mocks.window.mockResolvedValue({
+      messages: [{
+        id: 60,
+        chatId: 3,
+        senderId: 2,
+        content: "Reply opened from the list",
+        createdAt: "2026-11-04T10:00:00Z",
+      }],
+      unreadIds: [60],
+      beforeId: null,
+      afterId: null,
+    });
+    setup(undefined, "/dashboard");
+    fireEvent.click(await screen.findByRole("link", { name: "unread replies (1)" }));
+    await screen.findByText("Reply opened from the list");
+    expect(mocks.window).toHaveBeenCalledWith(3, { aroundId: 60 }, expect.any(AbortSignal));
+  });
+
+  it("stacks unread group activity above the latest button and jumps to each message", async () => {
+    const message = (id: number, senderId: number, content: string) => ({
+      id, chatId: 3, senderId, content, createdAt: "2026-11-04T10:00:00Z",
+    });
+    const latest = message(100, 2, "Latest");
+    const reply = message(60, 2, "Unread reply");
+    const original = message(30, 1, "My older message");
+    const group = { id: 3, isGroup: true, name: "Unread group", participants: [] };
+    mocks.history.mockResolvedValue({
+      chat: group,
+      messages: [latest],
+      users: [],
+      unreadIds: [latest.id],
+      unreadCount: 2,
+    });
+    const attention = {
+      replies: { count: 1, messageId: reply.id },
+      reactions: { count: 2, messageId: original.id, reactionVersion: 4 },
+    };
+    mocks.chats.mockResolvedValue([{ ...group, attention }]);
+    mocks.window.mockImplementation(async (_chatId, { aroundId }) => ({
+      messages: [aroundId === reply.id ? reply : original],
+      unreadIds: aroundId === reply.id ? [reply.id] : [],
+      beforeId: null,
+      afterId: aroundId,
+    }));
+    mocks.readReactions.mockImplementation(async () => {
+      mocks.chats.mockResolvedValue([{ ...group, attention: { replies: attention.replies } }]);
+    });
+    setup();
+    const reactions = await screen.findByRole("button", { name: "Go to unread reactions (2)" });
+    const replies = screen.getByRole("button", { name: "Go to unread replies (1)" });
+    const latestButton = screen.getByRole("button", { name: "Go to latest messages" });
+    expect(reactions.nextElementSibling).toBe(replies);
+    expect(replies.nextElementSibling).toBe(latestButton);
+    fireEvent.click(replies);
+    await screen.findByText("Unread reply");
+    expect(mocks.window).toHaveBeenLastCalledWith(3, { aroundId: reply.id }, expect.any(AbortSignal));
+    expect(mocks.readReactions).not.toHaveBeenCalled();
+
+    fireEvent.click(reactions);
+    await screen.findByText("My older message");
+    expect(mocks.window).toHaveBeenLastCalledWith(3, { aroundId: original.id }, expect.any(AbortSignal));
+    expect(mocks.readReactions).toHaveBeenCalledWith(3, original.id, 4);
+    await waitFor(() => expect(reactions.isConnected).toBe(false));
+  });
+
   it("opens quick reactions and the expanded picker, then adds and removes a reaction", async () => {
     mocks.history.mockResolvedValue({
       messages: [

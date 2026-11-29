@@ -146,6 +146,21 @@ export const schemas = {
     muted: boolean,
     myRole: memberRole,
     _count: object({ messages: integer }),
+    attention: {
+      ...object(
+        {
+          replies: object({ count: integer, messageId: integer }),
+          reactions: object({
+            count: integer,
+            messageId: integer,
+            reactionVersion: integer,
+          }),
+        },
+        ['replies', 'reactions'],
+      ),
+      description:
+        'Personal group activity. Each optional category counts unread messages and identifies its oldest target. Reaction counts are per message.',
+    },
     messages: array(
       object({ ...message, attachments: array(component('Attachment')) }),
     ),
