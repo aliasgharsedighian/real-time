@@ -1308,26 +1308,26 @@ describe("chat attachments", () => {
     expect(mocks.window).toHaveBeenCalledWith(3, { aroundId: 60 }, expect.any(AbortSignal));
   });
 
-  it("stacks unread group activity above the latest button and jumps to each message", async () => {
+  it.each([true, false])("jumps to unread activity in a chat with isGroup=%s", async (isGroup) => {
     const message = (id: number, senderId: number, content: string) => ({
       id, chatId: 3, senderId, content, createdAt: "2026-11-04T10:00:00Z",
     });
     const latest = message(100, 2, "Latest");
     const reply = message(60, 2, "Unread reply");
     const original = message(30, 1, "My older message");
-    const group = { id: 3, isGroup: true, name: "Unread group", participants: [] };
+    const chat = { id: 3, isGroup, name: "Activity chat", participants: [] };
     mocks.history.mockResolvedValue({
-      chat: group,
+      chat,
       messages: [latest],
       users: [],
       unreadIds: [latest.id],
       unreadCount: 2,
     });
     const attention = {
-      replies: { count: 1, messageId: reply.id },
+      ...(isGroup ? { replies: { count: 1, messageId: reply.id } } : {}),
       reactions: { count: 2, messageId: original.id, reactionVersion: 4 },
     };
-    mocks.chats.mockResolvedValue([{ ...group, attention }]);
+    mocks.chats.mockResolvedValue([{ ...chat, attention }]);
     mocks.window.mockImplementation(async (_chatId, { aroundId }) => ({
       messages: [aroundId === reply.id ? reply : original],
       unreadIds: aroundId === reply.id ? [reply.id] : [],
@@ -1335,18 +1335,24 @@ describe("chat attachments", () => {
       afterId: aroundId,
     }));
     mocks.readReactions.mockImplementation(async () => {
-      mocks.chats.mockResolvedValue([{ ...group, attention: { replies: attention.replies } }]);
+      mocks.chats.mockResolvedValue([{ ...chat, attention: { replies: attention.replies } }]);
     });
     setup();
     const reactions = await screen.findByRole("button", { name: "Go to unread reactions (2)" });
-    const replies = screen.getByRole("button", { name: "Go to unread replies (1)" });
+    const replies = screen.queryByRole("button", { name: "Go to unread replies (1)" });
     const latestButton = screen.getByRole("button", { name: "Go to latest messages" });
-    expect(reactions.nextElementSibling).toBe(replies);
-    expect(replies.nextElementSibling).toBe(latestButton);
-    fireEvent.click(replies);
-    await screen.findByText("Unread reply");
-    expect(mocks.window).toHaveBeenLastCalledWith(3, { aroundId: reply.id }, expect.any(AbortSignal));
-    expect(mocks.readReactions).not.toHaveBeenCalled();
+    if (isGroup) {
+      expect(replies).not.toBeNull();
+      expect(reactions.nextElementSibling).toBe(replies);
+      expect(replies?.nextElementSibling).toBe(latestButton);
+      fireEvent.click(replies!);
+      await screen.findByText("Unread reply");
+      expect(mocks.window).toHaveBeenLastCalledWith(3, { aroundId: reply.id }, expect.any(AbortSignal));
+      expect(mocks.readReactions).not.toHaveBeenCalled();
+    } else {
+      expect(replies).toBeNull();
+      expect(reactions.nextElementSibling).toBe(latestButton);
+    }
 
     fireEvent.click(reactions);
     await screen.findByText("My older message");

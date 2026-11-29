@@ -133,7 +133,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
   const history = useChatHistory(chatId, user?.id);
   const room = useChatRoom(chatId, history.isSuccess && !history.opening);
   const saved = !!history.data?.chat?.savedOwnerId;
-  const chats = useChatList(!!history.data?.chat?.isGroup);
+  const chats = useChatList(!!history.data?.chat && !saved);
   const attention = chats.data?.find((chat) => chat.id === chatId)?.attention;
   const [input, setInput] = useState(
     () => sessionStorage.getItem(`beam-draft:${user?.id}:${chatId}`) ?? "",

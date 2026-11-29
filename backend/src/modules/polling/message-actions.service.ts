@@ -113,7 +113,7 @@ export class MessageActionsService {
       if (!message) throw new NotFoundException('Message unavailable.');
 
       const ownerId =
-        chat.isGroup &&
+        chat.savedOwnerId === null &&
         message.senderId !== userId &&
         users.includes(message.senderId)
           ? message.senderId
@@ -162,7 +162,7 @@ export class MessageActionsService {
         where: { id: messageId, chatId, senderId: userId },
         select: { reactionVersion: true },
       });
-      if (!chat.isGroup || !message)
+      if (chat.savedOwnerId !== null || !message)
         throw new NotFoundException('Message activity unavailable.');
       if (message.reactionVersion !== reactionVersion) return false;
       const { count } = await tx.messageReaction.updateMany({

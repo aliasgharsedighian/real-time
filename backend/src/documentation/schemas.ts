@@ -159,7 +159,7 @@ export const schemas = {
         ['replies', 'reactions'],
       ),
       description:
-        'Personal group activity. Each optional category counts unread messages and identifies its oldest target. Reaction counts are per message.',
+        'Personal unread replies in groups and unread reactions in direct or group chats. Each category counts messages and identifies its oldest target.',
     },
     messages: array(
       object({ ...message, attachments: array(component('Attachment')) }),

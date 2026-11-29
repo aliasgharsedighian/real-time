@@ -115,7 +115,7 @@ export class PollingController {
 
   @Put('realtime/chats/:id/messages/:messageId/reactions/read')
   @DocumentEndpoint(
-    'Acknowledge reactions from others on your group message at the supplied reaction version',
+    'Acknowledge reactions from others on your direct or group message at the supplied reaction version',
     200,
     envelope(nullData),
     [400, 404],
@@ -296,7 +296,7 @@ export class PollingController {
 
   @Get(routesV1.polling.message)
   @DocumentEndpoint(
-    'List conversations, including private Saved Messages and personal unread group activity',
+    'List conversations, including private Saved Messages and personal unread group replies and direct or group reactions',
     200,
     envelope(array(ref('ChatListEntry')), 200),
   )

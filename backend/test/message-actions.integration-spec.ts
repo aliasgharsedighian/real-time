@@ -735,6 +735,52 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
     expect((await inbox(0)).attention).toEqual({});
   });
 
+  it('counts direct replies as regular unread messages and shows reactions only to the author', async () => {
+    const chat = await create({
+      participant: [ids[1]],
+      firstMessage: 'Original direct message',
+    });
+    const author = await socket(0);
+    const message = await prisma.message.findFirstOrThrow({
+      where: { chatId: chat.id, content: 'Original direct message' },
+    });
+    await http(1)
+      .post('polling')
+      .send({ chatId: chat.id, content: 'Direct reply', replyToId: message.id })
+      .expect(201);
+    const path = `/api/v1/realtime/chats/${chat.id}/messages/${message.id}`;
+    const notifyAuthor = once(author, 'chat:inbox-updated');
+    const reaction = await request(base)
+      .put(`${path}/reaction`)
+      .auth(tokens[1], { type: 'bearer' })
+      .send({ emoji: '👍' })
+      .expect(200);
+    await expect(notifyAuthor).resolves.toEqual({ chatId: chat.id });
+    const reactionVersion = reaction.body.data.reactionVersion;
+    const findChat = (list: { id: number }[]) =>
+      list.find((entry) => entry.id === chat.id);
+
+    expect(findChat(await author.emitWithAck('chat:list'))).toMatchObject({
+      _count: { messages: 1 },
+    });
+    expect(findChat(await author.emitWithAck('chat:list'))).toHaveProperty(
+      'attention',
+      { reactions: { count: 1, messageId: message.id, reactionVersion } },
+    );
+    const peerList = await http(1).get('polling').expect(200);
+    expect(findChat(peerList.body.data)).toHaveProperty('attention', {});
+
+    await request(base)
+      .put(`${path}/reactions/read`)
+      .auth(tokens[0], { type: 'bearer' })
+      .send({ reactionVersion })
+      .expect(200);
+    expect(findChat(await author.emitWithAck('chat:list'))).toMatchObject({
+      attention: {},
+      _count: { messages: 1 },
+    });
+  });
+
   it('persists one reaction per participant, broadcasts changes, and removes reactions with the message', async () => {
     const chat = await create({
       isGroup: true,

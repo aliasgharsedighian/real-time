@@ -74,7 +74,9 @@ export class ChatService {
       },
       orderBy: { createdAt: 'desc' },
     });
-    const groupIds = chats.filter((chat) => chat.isGroup).map((chat) => chat.id);
+    const conversationIds = chats
+      .filter((chat) => chat.savedOwnerId === null)
+      .map((chat) => chat.id);
     const attention = new Map<
       number,
       {
@@ -82,7 +84,7 @@ export class ChatService {
         reactions?: { count: number; messageId: number; reactionVersion: number };
       }
     >();
-    if (groupIds.length) {
+    if (conversationIds.length) {
       const rows = await this.prisma.$queryRaw<
         {
           chatId: number;
@@ -96,13 +98,14 @@ export class ChatService {
           SELECT m.id, m."chatId", m."createdAt", m."reactionVersion"
           FROM "Message" m
           WHERE m."senderId" = ${userId}
-            AND m."chatId" = ANY(${groupIds}::int[])
+            AND m."chatId" = ANY(${conversationIds}::int[])
         ), pending AS (
           SELECT reply."chatId", 'replies' AS kind, reply.id AS "messageId",
                  reply."createdAt", 0 AS "reactionVersion"
           FROM owned
           JOIN "Message" reply
             ON reply."replyToId" = owned.id AND reply."chatId" = owned."chatId"
+          JOIN "Chat" group_chat ON group_chat.id = owned."chatId" AND group_chat."isGroup"
           WHERE reply.kind = 'TEXT' AND reply."senderId" <> ${userId}
             AND NOT EXISTS (
               SELECT 1 FROM "MessageReadStatus" receipt
