@@ -208,12 +208,13 @@ export async function forwardMessages(
   id: number,
   messageIds: number[],
   targetChatId: number,
+  photoId?: string,
 ) {
   return unwrap(
     (
       await api.post<ApiResponse<import("./types").Message[]>>(
         `realtime/chats/${id}/forward`,
-        { messageIds, targetChatId },
+        { messageIds, targetChatId, ...(photoId ? { photoId } : {}) },
       )
     ).data,
   );

@@ -15,6 +15,7 @@ import {
   MaxLength,
   Max,
   Min,
+  ValidateIf,
 } from 'class-validator';
 
 export class SendMessageRequestDto {
@@ -44,6 +45,14 @@ export class SendMessageRequestDto {
   @Min(1)
   @Max(2147483647)
   readonly replyToId?: number;
+
+  @ValidateIf((_body, value) => value !== undefined)
+  @IsUUID()
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Image attachment of replyToId in this chat.',
+  })
+  readonly replyToPhotoId?: string;
 
   @IsNotEmpty({ message: 'chatId is required' })
   @IsNumber()

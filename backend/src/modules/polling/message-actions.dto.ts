@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { GetChatByIdParamsDto } from './polling.request.dto';
 import {
@@ -7,6 +7,7 @@ import {
   IsArray,
   IsBoolean,
   IsInt,
+  IsUUID,
   IsString,
   Max,
   MaxLength,
@@ -28,6 +29,14 @@ export class ForwardMessagesDto extends MessageIdsDto {
   @Min(1)
   @Max(2147483647)
   targetChatId: number;
+
+  @ValidateIf((_body, value) => value !== undefined)
+  @IsUUID()
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Forward only this image from the single supplied message, without the album caption.',
+  })
+  photoId?: string;
 }
 export class EditMessageDto {
   @IsInt()

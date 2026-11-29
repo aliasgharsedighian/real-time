@@ -156,6 +156,7 @@ export class ChatService {
     content: string,
     attachment?: string | string[],
     replyToId?: number,
+    replyToPhotoId?: string,
   ) {
     const attachmentIds =
       attachment === undefined
@@ -197,8 +198,18 @@ export class ChatService {
           })))
       )
         throw new BadRequestException('Reply message unavailable.');
+      if (
+        replyToPhotoId !== undefined &&
+        (replyToId === undefined ||
+          typeof replyToPhotoId !== 'string' ||
+          !(await tx.uploadFile.findFirst({
+            where: { id: replyToPhotoId, messageId: replyToId, kind: 'IMAGE' },
+            select: { id: true },
+          })))
+      )
+        throw new BadRequestException('Reply photo unavailable.');
       const message = await tx.message.create({
-        data: { content, chatId, senderId, replyToId },
+        data: { content, chatId, senderId, replyToId, replyToPhotoId },
       });
       const draftCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
       for (const [position, id] of attachmentIds.entries()) {

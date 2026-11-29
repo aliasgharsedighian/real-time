@@ -51,6 +51,7 @@ export interface Message {
   forwardedFrom?: User | null;
   savedFrom?: { id: number; chatId: number } | null;
   replyToId?: number | null;
+  replyToPhotoId?: string | null;
   replyTo?: Message | null;
   attachments?: MediaFile[];
   createdAt: string;
@@ -60,6 +61,12 @@ export interface Message {
   reactionVersion?: number;
   pinnedAt?: string | null;
 }
+export interface PhotoMessageAction {
+  action: import("@/features/uploads/PhotoGallery").PhotoAction;
+  message: Message;
+  photoId: string;
+}
+
 export interface Participant {
   id: number;
   userId: number;

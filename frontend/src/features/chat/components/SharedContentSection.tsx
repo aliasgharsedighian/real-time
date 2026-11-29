@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -18,6 +19,7 @@ import { errorMessage } from "@/shared/lib/api";
 import { formatMessageTime } from "@/shared/lib/date";
 import { MusicMessage } from "./MusicPlayback";
 import { getSharedContent, type SharedKind } from "../api";
+import type { Message, PhotoMessageAction } from "../types";
 
 const categories = [
   { kind: "IMAGE", label: "Photos", icon: Image },
@@ -26,7 +28,14 @@ const categories = [
   { kind: "AUDIO", label: "Voice messages", icon: Mic },
   { kind: "MUSIC", label: "Music", icon: Music2 },
 ] as const;
-export function SharedContentSection({ chatId }: { chatId: number }) {
+export function SharedContentSection({
+  chatId,
+  onClose,
+}: {
+  chatId: number;
+  onClose: () => void;
+}) {
+  const navigate = useNavigate();
   const identity = useSessionStore((s) => s.tokens?.refreshToken);
   const [kind, setKind] = useState<SharedKind>();
   const counts = useQuery({
@@ -45,7 +54,15 @@ export function SharedContentSection({ chatId }: { chatId: number }) {
             <ArrowLeft />
             Shared content
           </Button>
-          <SharedItems key={kind} chatId={chatId} kind={kind} />
+          <SharedItems
+            key={kind}
+            chatId={chatId}
+            kind={kind}
+            onPhotoAction={(photoAction) => {
+              onClose();
+              navigate(`/dashboard/websocket/${chatId}`, { state: { photoAction } });
+            }}
+          />
         </>
       ) : (
         <>
@@ -83,7 +100,15 @@ export function SharedContentSection({ chatId }: { chatId: number }) {
     </section>
   );
 }
-function SharedItems({ chatId, kind }: { chatId: number; kind: SharedKind }) {
+function SharedItems({
+  chatId,
+  kind,
+  onPhotoAction,
+}: {
+  chatId: number;
+  kind: SharedKind;
+  onPhotoAction: (action: PhotoMessageAction) => void;
+}) {
   const identity = useSessionStore((s) => s.tokens?.refreshToken);
   const result = useInfiniteQuery({
     queryKey: ["shared-content", identity, chatId, kind],
@@ -94,6 +119,7 @@ function SharedItems({ chatId, kind }: { chatId: number; kind: SharedKind }) {
   });
   const messages = result.data?.pages.flatMap((page) => page.messages) ?? [];
   const [gallery, setGallery] = useState<{
+    message: Message;
     photos: MediaFile[];
     index: number;
     trigger: HTMLButtonElement;
@@ -149,7 +175,7 @@ function SharedItems({ chatId, kind }: { chatId: number; kind: SharedKind }) {
               <MessagePhotos
                 photos={files}
                 open={(index, trigger) =>
-                  setGallery({ photos: files, index, trigger })
+                  setGallery({ message, photos: files, index, trigger })
                 }
               />
             ) : (
@@ -182,6 +208,9 @@ function SharedItems({ chatId, kind }: { chatId: number; kind: SharedKind }) {
           initialIndex={gallery.index}
           trigger={gallery.trigger}
           onClose={() => setGallery(undefined)}
+          onAction={(action, file) =>
+            onPhotoAction({ action, message: gallery.message, photoId: file.id })
+          }
         />
       )}
       {result.hasNextPage && (

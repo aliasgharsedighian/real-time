@@ -216,7 +216,7 @@ export class PollingController {
   }
   @Post('realtime/chats/:id/forward')
   @DocumentEndpoint(
-    'Forward messages to a chat, including private Saved Messages',
+    'Forward messages or a single photo to a chat, including private Saved Messages',
     201,
     envelope(array(ref('Message'))),
     [400, 403, 404],
@@ -231,6 +231,7 @@ export class PollingController {
       user.id,
       body.messageIds,
       body.targetChatId,
+      body.photoId,
     );
   }
 
@@ -345,7 +346,7 @@ export class PollingController {
 
   @Post(routesV1.polling.message)
   @DocumentEndpoint(
-    'Send a message and optionally attach drafts',
+    'Send a message with optional drafts, a reply, or a reply to a specific photo',
     201,
     envelope(ref('Message'), 201),
     [400, 403],

@@ -34,12 +34,14 @@ export function UserInfoDialog({
   className,
   label,
   presenceChatId,
+  onLeaveForSharedPhoto,
 }: {
   userId: number;
   children: ReactNode;
   className?: string;
   label?: string;
   presenceChatId?: number;
+  onLeaveForSharedPhoto?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -69,6 +71,7 @@ export function UserInfoDialog({
               userId={userId}
               presenceChatId={presenceChatId}
               onClose={() => setOpen(false)}
+              onLeaveForSharedPhoto={onLeaveForSharedPhoto}
             />
           )}
         </DialogContent>
@@ -80,10 +83,12 @@ function UserInfo({
   userId,
   presenceChatId,
   onClose,
+  onLeaveForSharedPhoto,
 }: {
   userId: number;
   onClose: () => void;
   presenceChatId?: number;
+  onLeaveForSharedPhoto?: () => void;
 }) {
   const identity = useSessionStore((s) => s.tokens?.refreshToken);
   const { user: ownUser } = useSession();
@@ -215,7 +220,13 @@ function UserInfo({
       )}
       {direct && (
         <div className="px-3">
-          <SharedContentSection chatId={direct.id} />
+          <SharedContentSection
+            chatId={direct.id}
+            onClose={() => {
+              onClose();
+              onLeaveForSharedPhoto?.();
+            }}
+          />
         </div>
       )}
     </div>

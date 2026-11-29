@@ -80,6 +80,7 @@ const message = {
   forwardedFromId: nullable(integer),
   savedFromId: nullable(integer),
   replyToId: nullable(integer),
+  replyToPhotoId: nullable(uuid),
   kind: {
     type: 'string',
     enum: [

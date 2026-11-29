@@ -69,6 +69,7 @@ export class GetMessagesService {
       dto.content,
       dto.attachmentIds ?? dto.attachmentId,
       dto.replyToId,
+      dto.replyToPhotoId,
     );
     this.gateway.broadcast(message);
     return {

@@ -225,7 +225,7 @@ function GroupInfo({
               </div>
             </form>
           ) : null}
-          <SharedContentSection chatId={chat.id} />
+          <SharedContentSection chatId={chat.id} onClose={onClose} />
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">Members</h3>
             {isOwner && (
@@ -257,6 +257,7 @@ function GroupInfo({
                   <UserInfoDialog
                     userId={p.userId}
                     presenceChatId={chat.id}
+                    onLeaveForSharedPhoto={onClose}
                     label={`View profile of ${displayName(p.user)}`}
                     className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:ring-2 focus-visible:ring-ring"
                   >

@@ -2,7 +2,7 @@ import { applyReactionUpdate } from "@/features/chat/message-cache";
 import { useChatViewport } from "@/shared/hooks/use-chat-viewport";
 import { UserInfoDialog } from "@/features/chat/components/UserInfoDialog";
 import NotificationProvider from "@/features/notifications/NotificationProvider";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import { Link, Outlet, useMatch, useNavigate } from "react-router-dom";
 import { ArrowLeft, Search } from "lucide-react";
@@ -76,6 +76,7 @@ function ChatLayoutContent() {
   const navigate = useNavigate();
   const group = history.data?.chat?.isGroup ? history.data.chat : undefined;
   const saved = !!history.data?.chat?.savedOwnerId;
+  const [savedInfoOpen, setSavedInfoOpen] = useState(false);
   const participants = history.data?.users ?? [];
   const title = saved
     ? savedMessagesTitle
@@ -184,7 +185,7 @@ function ChatLayoutContent() {
             <Separator orientation="vertical" className="hidden h-6 md:block" />
             {match ? (
               saved ? (
-                <Dialog>
+                <Dialog open={savedInfoOpen} onOpenChange={setSavedInfoOpen}>
                   <DialogTrigger className="flex min-w-0 items-center gap-3 rounded-xl py-2 text-left hover:bg-muted/60">
                     <SavedMessagesAvatar className="size-10" />
                     <h1 className="truncate text-sm font-semibold">{title}</h1>
@@ -196,6 +197,7 @@ function ChatLayoutContent() {
                     <DialogTitle>{savedMessagesTitle}</DialogTitle>
                     <SharedContentSection
                       chatId={Number(match.params.chatId)}
+                      onClose={() => setSavedInfoOpen(false)}
                     />
                   </DialogContent>
                 </Dialog>

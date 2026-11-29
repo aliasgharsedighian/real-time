@@ -1,7 +1,17 @@
 import { useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Forward,
+  LocateFixed,
+  MoreHorizontal,
+  Reply,
+  X,
+} from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { cn } from "@/shared/lib/utils";
 import { useFileUrl } from "./Media";
 import type { MediaFile } from "./api";
@@ -133,18 +143,30 @@ export function MessagePhotos({
   );
 }
 
+const photoActions = [
+  { action: "reply", label: "Reply", icon: Reply },
+  { action: "forward", label: "Forward", icon: Forward },
+  { action: "go-to-message", label: "Go to message", icon: LocateFixed },
+] as const;
+
+export type PhotoAction = (typeof photoActions)[number]["action"];
+
 export function PhotoGallery({
   photos,
   initialIndex,
   trigger,
   onClose,
+  onAction,
 }: {
   photos: MediaFile[];
   initialIndex: number;
   trigger: HTMLButtonElement;
   onClose: () => void;
+  onAction: (action: PhotoAction, file: MediaFile) => void;
 }) {
   const [index, setIndex] = useState(initialIndex);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const actionSelected = useRef(false);
   const file = photos[index];
   const photo = useFileUrl(file.id);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
@@ -166,10 +188,11 @@ export function PhotoGallery({
         className="flex h-dvh max-h-dvh w-full max-w-none flex-col gap-0 rounded-none border-0 bg-black/95 p-0 text-white sm:max-w-none"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (trigger.isConnected) trigger.focus({ preventScroll: true });
+          if (!actionSelected.current && trigger.isConnected)
+            trigger.focus({ preventScroll: true });
         }}
         onKeyDown={(event) => {
-          if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          if (!actionsOpen && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
             event.preventDefault();
             move(event.key === "ArrowLeft" ? -1 : 1);
           }
@@ -179,6 +202,37 @@ export function PhotoGallery({
           <DialogTitle className="flex-1 text-sm" aria-live="polite">
             Photo {index + 1} of {photos.length}
           </DialogTitle>
+          <Popover open={actionsOpen} onOpenChange={setActionsOpen}>
+            <PopoverTrigger asChild>
+              <Button variant="ghost" size="icon" className="size-11" aria-label="Photo actions">
+                <MoreHorizontal />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              aria-label="Photo actions"
+              className="w-48 p-1"
+              onCloseAutoFocus={(event) => {
+                if (actionSelected.current) event.preventDefault();
+              }}
+            >
+              {photoActions.map(({ action, label, icon: Icon }) => (
+                <Button
+                  key={action}
+                  variant="ghost"
+                  className="h-11 w-full justify-start"
+                  onClick={() => {
+                    actionSelected.current = true;
+                    onClose();
+                    onAction(action, file);
+                  }}
+                >
+                  <Icon />
+                  {label}
+                </Button>
+              ))}
+            </PopoverContent>
+          </Popover>
           {photo.url && (
             <Button asChild variant="ghost" size="icon" className="size-11">
               <a

@@ -305,6 +305,7 @@ export function useChatRoom(chatId: number, enabled: boolean) {
     content: string,
     attachment?: string | string[],
     replyToId?: number,
+    replyToPhotoId?: string,
   ) {
     const socket = getSocket();
     if (!socket.connected || !userId)
@@ -316,6 +317,7 @@ export function useChatRoom(chatId: number, enabled: boolean) {
         senderId: userId,
         content,
         ...(replyToId ? { replyToId } : {}),
+        ...(replyToPhotoId ? { replyToPhotoId } : {}),
         ...(Array.isArray(attachment)
           ? { attachmentIds: attachment }
           : attachment

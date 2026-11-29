@@ -360,11 +360,56 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
         'picture.png',
       )
       .expect(201);
+    const secondUpload = await request(base)
+      .post(`/api/v1/files/chats/${source.id}`)
+      .auth(tokens[0], { type: 'bearer' })
+      .attach(
+        'file',
+        await sharp({
+          create: { width: 16, height: 8, channels: 3, background: '#000' },
+        })
+          .png()
+          .toBuffer(),
+        'second.png',
+      )
+      .expect(201);
     const media = await a.emitWithAck('message:send', {
       chatId: source.id,
       content: 'Second',
-      attachmentId: upload.body.id,
+      attachmentIds: [upload.body.id, secondUpload.body.id],
     });
+    const reply = await a.emitWithAck('message:send', {
+      chatId: source.id,
+      content: 'About the second photo',
+      replyToId: media.id,
+      replyToPhotoId: secondUpload.body.id,
+    });
+    expect(reply).toMatchObject({
+      replyToId: media.id,
+      replyToPhotoId: secondUpload.body.id,
+    });
+    await http(0)
+      .post('polling')
+      .send({
+        chatId: source.id,
+        content: 'Mismatched photo',
+        replyToId: first.id,
+        replyToPhotoId: secondUpload.body.id,
+      })
+      .expect(400);
+    const photoForward = await http(0)
+      .post(`chats/${source.id}/forward`)
+      .send({
+        messageIds: [media.id],
+        targetChatId: destination.id,
+        photoId: secondUpload.body.id,
+      })
+      .expect(201);
+    const [forwardedPhoto] = photoForward.body.data;
+    expect(forwardedPhoto.content).toBe('');
+    expect(forwardedPhoto.attachments).toHaveLength(1);
+    expect(forwardedPhoto.attachments[0]).toMatchObject({ width: 16, height: 8 });
+    expect(forwardedPhoto.attachments[0].id).not.toBe(secondUpload.body.id);
     await http(0)
       .post(`chats/${source.id}/forward`)
       .send({ messageIds: [media.id], targetChatId: inaccessible.body.data.id })

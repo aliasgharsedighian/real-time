@@ -306,7 +306,10 @@ export class MessageActionsService {
     userId: number,
     ids: number[],
     targetChatId: number,
+    photoId?: string,
   ) {
+    if (photoId !== undefined && ids.length !== 1)
+      throw new BadRequestException('Select one source message to forward a photo.');
     const copied: string[] = [];
     let committed = false;
     try {
@@ -336,11 +339,19 @@ export class MessageActionsService {
             >
           >[] = [];
           for (const message of source) {
+            const files =
+              photoId === undefined
+                ? message.attachments
+                : message.attachments.filter(
+                    (file) => file.id === photoId && file.kind === 'IMAGE',
+                  );
+            if (photoId !== undefined && files.length === 0)
+              throw new NotFoundException('Photo unavailable.');
             const forwarded = await tx.message.create({
               data: {
                 chatId: targetChatId,
                 senderId: userId,
-                content: message.content,
+                content: photoId === undefined ? message.content : '',
                 forwarded: true,
                 savedFromId: saving ? message.id : null,
                 forwardedFromId: message.forwarded
@@ -348,7 +359,7 @@ export class MessageActionsService {
                   : message.senderId,
               },
             });
-            for (const file of message.attachments) {
+            for (const file of files) {
               const storageKey = `media/${randomUUID()}${extname(file.storageKey)}`;
               copied.push(storageKey);
               await cp(

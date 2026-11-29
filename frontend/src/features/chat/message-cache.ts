@@ -98,7 +98,7 @@ export function removeMessagesFromHistory(
       .filter((message) => !removed.has(message.id))
       .map((message) =>
         removed.has(message.replyToId ?? 0)
-          ? { ...message, replyToId: null, replyTo: null }
+          ? { ...message, replyToId: null, replyToPhotoId: null, replyTo: null }
           : message,
       ),
     unreadIds,

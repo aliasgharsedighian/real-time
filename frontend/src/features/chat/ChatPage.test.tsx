@@ -912,6 +912,45 @@ describe("chat attachments", () => {
         .getByRole("link", { name: "Download photo" })
         .getAttribute("href"),
     ).toBe("blob:second");
+
+    const openPhotoActions = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Photo actions" }));
+    openPhotoActions();
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    const replyPreview = screen.getByLabelText("Reply preview");
+    expect(replyPreview.querySelector("img")?.getAttribute("src")).toBe("blob:second");
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "About the second photo" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() =>
+      expect(mocks.send).toHaveBeenCalledWith("About the second photo", undefined, 92, "second"),
+    );
+
+    mocks.chats.mockResolvedValue([
+      {
+        id: 9,
+        isGroup: true,
+        name: "Photo destination",
+        participants: [],
+        messages: [],
+        createdAt: "2026-11-05T08:00:00Z",
+      },
+    ]);
+    mocks.forward.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole("button", { name: "Open photo 2" }));
+    openPhotoActions();
+    fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Photo destination" }));
+    await waitFor(() =>
+      expect(mocks.forward).toHaveBeenCalledWith(3, [92], 9, "second"),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "Open photo 1" }));
+    openPhotoActions();
+    fireEvent.click(screen.getByRole("button", { name: "Go to message" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("uploads a video and sends an attachment without requiring a caption", async () => {

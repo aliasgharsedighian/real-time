@@ -21,7 +21,7 @@ import {
   setMessagePin,
   setMessageReaction,
 } from "./api";
-import type { Chat, History, Message, UnreadActivity } from "./types";
+import type { Chat, History, Message, PhotoMessageAction, UnreadActivity } from "./types";
 import { ConfirmDelete } from "./components/ChatActions";
 import {
   MessageInteraction,
@@ -126,6 +126,12 @@ export default function ChatPage() {
   return <ChatRoom key={id} chatId={id} />;
 }
 
+function ReplyPhotoThumbnail({ photoId }: { photoId: string }) {
+  const { url } = useFileUrl(photoId);
+  if (!url) return null;
+  return <img src={url} alt="" className="size-9 shrink-0 rounded object-cover" />;
+}
+
 function ChatRoom({ chatId }: { chatId: number }) {
   const { user } = useSession();
   const location = useLocation();
@@ -154,12 +160,12 @@ function ChatRoom({ chatId }: { chatId: number }) {
     await cache.cancelQueries({ queryKey });
     await cache.invalidateQueries({ queryKey });
   }, [cache, identity, chatId]);
-  const [reply, setReply] = useState<Message>();
+  const [reply, setReply] = useState<{ message: Message; photoId?: string }>();
   const [editing, setEditing] = useState<Message>();
   const savedDraft = useRef("");
   const [selected, setSelected] = useState<number[]>([]);
   const [deleting, setDeleting] = useState<number[]>([]);
-  const [forwarding, setForwarding] = useState<number[]>([]);
+  const [forwarding, setForwarding] = useState<{ ids: number[]; photoId?: string }>();
   const canDeleteSelection =
     selected.length > 0 &&
     selected.every((id) =>
@@ -175,10 +181,10 @@ function ChatRoom({ chatId }: { chatId: number }) {
           ? [...current, id]
           : current,
     );
-  function cancelEdit() {
+  const cancelEdit = useCallback(() => {
     setEditing(undefined);
     setInput(savedDraft.current);
-  }
+  }, []);
   useEffect(() => {
     const socket = getSocket();
     const deleted = (event: { chatId: number; messageIds: number[] }) => {
@@ -188,7 +194,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
         current.filter((id) => !event.messageIds.includes(id)),
       );
       setReply((current) =>
-        current && event.messageIds.includes(current.id) ? undefined : current,
+        current && event.messageIds.includes(current.message.id) ? undefined : current,
       );
       if (editing && event.messageIds.includes(editing.id)) {
         setEditing(undefined);
@@ -198,7 +204,9 @@ function ChatRoom({ chatId }: { chatId: number }) {
     const updated = (message: Message) => {
       if (message.chatId !== chatId) return;
       if (message.pinnedAt) void refreshPins();
-      setReply((current) => (current?.id === message.id ? message : current));
+      setReply((current) =>
+        current?.message.id === message.id ? { ...current, message } : current,
+      );
     };
     const pinsChanged = (event: { chatId: number }) => {
       if (event.chatId === chatId) void refreshPins();
@@ -237,6 +245,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
   const photoKey = useRef(0);
   const sourceDraft = useRef("");
   const [gallery, setGallery] = useState<{
+    message: Message;
     photos: MediaFile[];
     index: number;
     trigger: HTMLButtonElement;
@@ -354,6 +363,42 @@ function ChatRoom({ chatId }: { chatId: number }) {
     },
     [cache, chatId, focusMessage, identity],
   );
+
+  const startReply = useCallback(
+    (message: Message, photoId?: string) => {
+      if (editing) cancelEdit();
+      setReply({ message, photoId });
+      const focus = () => textarea.current?.focus({ preventScroll: true });
+      if (photoId) requestAnimationFrame(focus);
+      else focus();
+    },
+    [cancelEdit, editing],
+  );
+
+  const handlePhotoAction = useCallback(
+    ({ action, message, photoId }: PhotoMessageAction) => {
+      if (action === "reply") startReply(message, photoId);
+      else if (action === "forward") setForwarding({ ids: [message.id], photoId });
+      else void jumpToActivity({ messageId: message.id });
+    },
+    [jumpToActivity, startReply],
+  );
+
+  const photoAction = location.state?.photoAction as PhotoMessageAction | undefined;
+  const handledPhotoAction = useRef<string>(undefined);
+  useEffect(() => {
+    if (
+      !history.isSuccess ||
+      history.opening ||
+      !photoAction ||
+      photoAction.message.chatId !== chatId ||
+      handledPhotoAction.current === location.key
+    )
+      return;
+
+    handledPhotoAction.current = location.key;
+    handlePhotoAction(photoAction);
+  }, [chatId, handlePhotoAction, history.isSuccess, history.opening, location.key, photoAction]);
 
   const activityTarget = location.state?.activityTarget as
     | Omit<UnreadActivity, "count">
@@ -633,7 +678,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
     setPhotoError("");
     setSendError("");
     let caption = photoCaption;
-    let replyId = reply?.id;
+    let photoReply = reply;
     let sent = false;
     const draft = sourceDraft.current;
     const refreshPhotos = () => setPhotos([...batch.photos.values()]);
@@ -647,7 +692,11 @@ function ChatRoom({ chatId }: { chatId: number }) {
       setInput((current) => (current === draft ? "" : current));
       setPhotoCaption("");
       if (reply)
-        setReply((current) => (current?.id === reply.id ? undefined : current));
+        setReply((current) =>
+          current?.message.id === reply.message.id && current.photoId === reply.photoId
+            ? undefined
+            : current,
+        );
     };
     try {
       scrollToBottom();
@@ -689,13 +738,13 @@ function ChatRoom({ chatId }: { chatId: number }) {
         updatePhoto(key, { uploaded });
         if (!groupPhotos) {
           updatePhoto(key, { sending: true });
-          await room.send(caption, uploaded.id, replyId);
+          await sendWithReply(caption, uploaded.id, photoReply);
           if (!sent) clearSentCaption();
           sent = true;
           batch.photos.delete(key);
           refreshPhotos();
           caption = "";
-          replyId = undefined;
+          photoReply = undefined;
         }
       }
       if (groupPhotos && batch.photos.size) {
@@ -706,7 +755,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
           batch.photos.set(photo.key, { ...photo, sending: true });
         }
         refreshPhotos();
-        await room.send(caption, ids.length === 1 ? ids[0] : ids, replyId);
+        await sendWithReply(caption, ids.length === 1 ? ids[0] : ids, photoReply);
         sent = true;
         batch.photos.clear();
         refreshPhotos();
@@ -721,6 +770,16 @@ function ChatRoom({ chatId }: { chatId: number }) {
       setPending(false);
       if (batch.photos.size) setPhotoPreview(true);
     }
+  }
+
+  function sendWithReply(
+    content: string,
+    attachment: string | string[] | undefined,
+    target: typeof reply,
+  ) {
+    if (target?.photoId)
+      return room.send(content, attachment, target.message.id, target.photoId);
+    return room.send(content, attachment, target?.message.id);
   }
 
   async function submit() {
@@ -767,9 +826,13 @@ function ChatRoom({ chatId }: { chatId: number }) {
         setUploaded(attachment);
       }
       if (request.signal.aborted) return;
-      if (reply) await room.send(text, attachment?.id, reply.id);
+      if (reply) await sendWithReply(text, attachment?.id, reply);
       else await room.send(text, attachment?.id);
-      setReply(undefined);
+      setReply((current) =>
+        current?.message.id === reply?.message.id && current?.photoId === reply?.photoId
+          ? undefined
+          : current,
+      );
       setFile(undefined);
       setUploaded(undefined);
       setInput((current) => (current === text ? "" : current));
@@ -847,7 +910,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setForwarding(selected)}
+              onClick={() => setForwarding({ ids: selected })}
             >
               <Forward className="size-4" />
               Forward
@@ -1087,13 +1150,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
                               selecting={selected.length > 0}
                               selected={selected.includes(message.id)}
                               onToggle={() => toggleSelected(message.id)}
-                              onReply={() => {
-                                if (editing) cancelEdit();
-                                setReply(message);
-                                textarea.current?.focus({
-                                  preventScroll: true,
-                                });
-                              }}
+                              onReply={() => startReply(message)}
                               onEdit={() => {
                                 if (!editing) savedDraft.current = input;
                                 setReply(undefined);
@@ -1104,7 +1161,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
                                 });
                               }}
                               onDelete={() => setDeleting([message.id])}
-                              onForward={() => setForwarding([message.id])}
+                              onForward={() => setForwarding({ ids: [message.id] })}
                               pinned={pinned}
                               onPin={() => void togglePin(message.id, pinned)}
                               onReact={pickReaction}
@@ -1146,6 +1203,9 @@ function ChatRoom({ chatId }: { chatId: number }) {
                                       }
                                     }}
                                   >
+                                    {message.replyToPhotoId && (
+                                      <ReplyPhotoThumbnail photoId={message.replyToPhotoId} />
+                                    )}
                                     <span className="block font-semibold text-brand">
                                       {displayName(message.replyTo.sender)}
                                     </span>
@@ -1153,14 +1213,14 @@ function ChatRoom({ chatId }: { chatId: number }) {
                                       className="line-clamp-2 max-w-64 whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
                                       dir="auto"
                                     >
-                                      {messageSummary(message.replyTo)}
+                                      {message.replyToPhotoId ? "Photo" : messageSummary(message.replyTo)}
                                     </span>
                                   </button>
                                 )}
                                 <MessagePhotos
                                   photos={photos}
                                   open={(index, trigger) =>
-                                    setGallery({ photos, index, trigger })
+                                    setGallery({ message, photos, index, trigger })
                                   }
                                 />
                                 <MessageAttachmentList
@@ -1352,17 +1412,18 @@ function ChatRoom({ chatId }: { chatId: number }) {
               ) : (
                 <Reply className="size-4 shrink-0 text-brand" />
               )}
+              {reply?.photoId && <ReplyPhotoThumbnail photoId={reply.photoId} />}
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold text-brand">
                   {editing
                     ? "Edit message"
-                    : `Reply to ${displayName(reply?.sender)}`}
+                    : `Reply to ${displayName(reply?.message.sender)}`}
                 </p>
                 <p
                   className="line-clamp-2 whitespace-pre-wrap break-words text-sm leading-5 [overflow-wrap:anywhere]"
                   dir="auto"
                 >
-                  {messageSummary((editing || reply)!)}
+                  {reply?.photoId ? "Photo" : messageSummary((editing || reply?.message)!)}
                 </p>
               </div>
               <Button
@@ -1670,6 +1731,9 @@ function ChatRoom({ chatId }: { chatId: number }) {
           initialIndex={gallery.index}
           trigger={gallery.trigger}
           onClose={() => setGallery(undefined)}
+          onAction={(action, file) =>
+            handlePhotoAction({ action, message: gallery.message, photoId: file.id })
+          }
         />
       )}
       <ConfirmDelete
@@ -1689,19 +1753,23 @@ function ChatRoom({ chatId }: { chatId: number }) {
           setSelected((current) =>
             current.filter((id) => !deleting.includes(id)),
           );
-          if (reply && deleting.includes(reply.id)) setReply(undefined);
+          if (reply && deleting.includes(reply.message.id)) setReply(undefined);
           if (editing && deleting.includes(editing.id)) cancelEdit();
           void cache.invalidateQueries({ queryKey: chatKeys.list(identity) });
         }}
       />
-      {forwarding.length > 0 && (
+      {forwarding && (
         <ForwardDialog
           open={true}
-          count={forwarding.length}
-          onClose={() => setForwarding([])}
+          count={forwarding.ids.length}
+          onClose={() => setForwarding(undefined)}
           onForward={async (target) => {
-            await forwardMessages(chatId, forwarding, target);
-            setSelected([]);
+            if (forwarding.photoId) {
+              await forwardMessages(chatId, forwarding.ids, target, forwarding.photoId);
+            } else {
+              await forwardMessages(chatId, forwarding.ids, target);
+              setSelected([]);
+            }
             void cache.invalidateQueries({ queryKey: chatKeys.list(identity) });
             void cache.invalidateQueries({
               queryKey: chatKeys.history(identity, target),

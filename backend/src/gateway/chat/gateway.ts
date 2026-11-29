@@ -359,6 +359,7 @@ export class ChatGateway implements OnGatewayInit {
       attachmentId?: string;
       attachmentIds?: string[];
       replyToId?: number;
+      replyToPhotoId?: string;
     },
   ) {
     try {
@@ -377,6 +378,7 @@ export class ChatGateway implements OnGatewayInit {
         payload.content,
         payload.attachmentIds ?? payload.attachmentId,
         payload.replyToId,
+        payload.replyToPhotoId,
       );
       this.broadcast(msg);
       this.chatTyping.remove(client.id, payload.chatId);

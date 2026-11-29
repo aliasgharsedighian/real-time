@@ -140,6 +140,7 @@ model Message {
   savedFrom Message? @relation("SavedMessageSource", fields: [savedFromId], references: [id], onDelete: SetNull)
   savedCopies Message[] @relation("SavedMessageSource")
   replyToId Int?
+  replyToPhotoId String?
   replyTo Message? @relation("Replies", fields: [replyToId], references: [id], onDelete: SetNull)
   replies Message[] @relation("Replies")
   kind      MessageKind @default(TEXT)
