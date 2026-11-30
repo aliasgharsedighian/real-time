@@ -1,3 +1,5 @@
+import { Prisma, type MessageReadStatus } from '@prisma/client';
+import { visibleMessages, visibleMessageSql } from '../../modules/polling/message-visibility';
 import { messageInclude } from '../../modules/polling/message-include';
 import {
   maxAlbumPhotos,
@@ -10,7 +12,6 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
-import type { MessageReadStatus, Prisma } from '@prisma/client';
 
 @Injectable()
 export class ChatService {
@@ -40,7 +41,7 @@ export class ChatService {
     const chats = await this.prisma.chat.findMany({
       where: {
         participants: {
-          some: { userId },
+          some: { userId, hidden: false },
         },
       },
       include: {
@@ -54,6 +55,7 @@ export class ChatService {
             messages: {
               where: {
                 kind: 'TEXT',
+                ...visibleMessages(userId),
                 senderId: { not: userId },
                 NOT: [
                   {
@@ -67,6 +69,7 @@ export class ChatService {
           },
         },
         messages: {
+          where: visibleMessages(userId),
           orderBy: { createdAt: 'desc' },
           take: 1,
           include: { attachments: messageAttachments },
@@ -98,6 +101,7 @@ export class ChatService {
           SELECT m.id, m."chatId", m."createdAt", m."reactionVersion"
           FROM "Message" m
           WHERE m."senderId" = ${userId}
+            AND ${visibleMessageSql(Prisma.sql`m.id`, userId)}
             AND m."chatId" = ANY(${conversationIds}::int[])
         ), pending AS (
           SELECT reply."chatId", 'replies' AS kind, reply.id AS "messageId",
@@ -107,6 +111,7 @@ export class ChatService {
             ON reply."replyToId" = owned.id AND reply."chatId" = owned."chatId"
           JOIN "Chat" group_chat ON group_chat.id = owned."chatId" AND group_chat."isGroup"
           WHERE reply.kind = 'TEXT' AND reply."senderId" <> ${userId}
+            AND ${visibleMessageSql(Prisma.sql`reply.id`, userId)}
             AND NOT EXISTS (
               SELECT 1 FROM "MessageReadStatus" receipt
               WHERE receipt."messageId" = reply.id AND receipt."userId" = ${userId}
@@ -194,7 +199,7 @@ export class ChatService {
         (!Number.isSafeInteger(replyToId) ||
           replyToId <= 0 ||
           !(await tx.message.findFirst({
-            where: { id: replyToId, chatId, kind: 'TEXT' },
+            where: { id: replyToId, chatId, kind: 'TEXT', ...visibleMessages(senderId) },
           })))
       )
         throw new BadRequestException('Reply message unavailable.');
@@ -266,7 +271,7 @@ export class ChatService {
     return this.prisma.$transaction(async (tx) => {
       await this.lockReadMembership(tx, userId, chatId);
       const anchor = await tx.message.findFirst({
-        where: { id: throughMessageId, chatId },
+        where: { id: throughMessageId, chatId, ...visibleMessages(userId) },
         select: { id: true },
       });
       if (!anchor)
@@ -279,6 +284,7 @@ export class ChatService {
         WHERE m."chatId" = ${chatId}
           AND m."kind" = 'TEXT'
           AND m."senderId" <> ${userId}
+          AND ${visibleMessageSql(Prisma.sql`m.id`, userId)}
           AND (m."createdAt", m.id) <= (anchor."createdAt", anchor.id)
           AND NOT EXISTS (
             SELECT 1 FROM "MessageReadStatus" r
@@ -291,6 +297,7 @@ export class ChatService {
         where: {
           chatId,
           kind: 'TEXT',
+          ...visibleMessages(userId),
           senderId: { not: userId },
           readStatuses: { none: { userId } },
         },
@@ -315,6 +322,7 @@ export class ChatService {
           id: { in: messageIds },
           chatId,
           kind: 'TEXT',
+          ...visibleMessages(userId),
           senderId: { not: userId },
         },
         select: { id: true },

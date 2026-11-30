@@ -134,6 +134,95 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
     return result.body.data;
   }
 
+  it('hides an incoming message and chat only for the requesting account', async () => {
+    const chat = await create({ participant: [ids[1]], firstMessage: 'Private visibility marker' });
+    const author = await socket(0);
+    const recipient = await socket(1);
+    const otherDevice = await socket(1);
+    const original = await prisma.message.findFirstOrThrow({ where: { chatId: chat.id } });
+    const image = await request(base)
+      .post(`/api/v1/files/chats/${chat.id}`)
+      .auth(tokens[0], { type: 'bearer' })
+      .attach('file', await sharp({
+        create: { width: 8, height: 8, channels: 3, background: '#fff' },
+      }).png().toBuffer(), 'visibility.png')
+      .expect(201);
+    await prisma.uploadFile.update({
+      where: { id: image.body.id },
+      data: { messageId: original.id },
+    });
+    const file = `/api/v1/files/${image.body.id}/content`;
+    await http(1).delete(`chats/${chat.id}/messages`)
+      .send({ messageIds: [original.id] }).expect(400);
+    const retained = await author.emitWithAck('message:send', {
+      chatId: chat.id, content: 'Retained reply', replyToId: original.id,
+    });
+    const deleted = once(otherDevice, 'message:deleted');
+    const authorEvents: unknown[] = [];
+    author.on('message:deleted', (event: unknown) => authorEvents.push(event));
+    await http(1).delete(`chats/${chat.id}/messages`)
+      .send({ scope: 'me', messageIds: [original.id] }).expect(200);
+    expect(await deleted).toEqual({ chatId: chat.id, messageIds: [original.id] });
+    expect(await prisma.message.findUnique({ where: { id: original.id } })).not.toBeNull();
+    const recipientHistory = (await http(1).get(`polling/${chat.id}`).expect(200)).body.data;
+    expect(recipientHistory.chats.map((message: any) => message.id)).toEqual([retained.id]);
+    expect(recipientHistory.chats[0].replyTo).toBeNull();
+    expect((await http(0).get(`polling/${chat.id}`).expect(200)).body.data.chats).toHaveLength(2);
+    const search = await http(1).get(`polling/${chat.id}/search`).query({ q: 'visibility' }).expect(200);
+    expect(search.body.data.messages).toEqual([]);
+    await request(base).get(file).auth(tokens[0], { type: 'bearer' }).expect(200);
+    await request(base).get(file).auth(tokens[1], { type: 'bearer' }).expect(404);
+    const [authorShared, recipientShared] = await Promise.all([
+      http(0).get(`polling/${chat.id}/shared`).expect(200),
+      http(1).get(`polling/${chat.id}/shared`).expect(200),
+    ]);
+    expect(authorShared.body.data.counts.IMAGE).toBe(1);
+    expect(recipientShared.body.data.counts.IMAGE).toBe(0);
+
+
+    await recipient.emitWithAck('chat:join', { chatId: chat.id });
+    const liveReply = once(recipient, 'message:new');
+    await author.emitWithAck('message:send', {
+      chatId: chat.id, content: 'Another reply', replyToId: original.id,
+    });
+    expect((await liveReply).replyTo).toBeNull();
+    expect(authorEvents).toEqual([]);
+
+    const hidden = once(otherDevice, 'chat:hidden');
+    await http(1).delete(`chats/${chat.id}`).send({ scope: 'me' }).expect(200);
+    expect(await hidden).toEqual({ chatId: chat.id });
+    const chatList = async (client: any) => client.emitWithAck('chat:list');
+    expect((await chatList(recipient)).some((entry: any) => entry.id === chat.id)).toBe(false);
+    expect((await chatList(author)).some((entry: any) => entry.id === chat.id)).toBe(true);
+    expect((await http(1).get(`polling/${chat.id}`).expect(200)).body.data.chats).toEqual([]);
+    const next = await author.emitWithAck('message:send', { chatId: chat.id, content: 'New history' });
+    const reappeared = (await chatList(recipient)).find((entry: any) => entry.id === chat.id);
+    expect(reappeared.messages[0].id).toBe(next.id);
+    expect((await http(1).get(`polling/${chat.id}`).expect(200)).body.data.chats.map((m: any) => m.id)).toEqual([next.id]);
+
+    await http(1).delete(`chats/${chat.id}/messages`)
+      .send({ scope: 'everyone', messageIds: [next.id] }).expect(200);
+    expect(await prisma.message.findUnique({ where: { id: next.id } })).toBeNull();
+    await http(1).delete(`chats/${chat.id}`).send({ scope: 'everyone' }).expect(200);
+  });
+
+  it('enforces group-wide deletion permissions atomically across a mixed selection', async () => {
+    const chat = await create({ isGroup: true, name: 'Group scope test', participant: [ids[1]] });
+    const owner = await socket(0);
+    const member = await socket(1);
+    const first = await owner.emitWithAck('message:send', { chatId: chat.id, content: 'Owner message' });
+    const second = await member.emitWithAck('message:send', { chatId: chat.id, content: 'Member message' });
+    const path = `chats/${chat.id}/messages`;
+    await http(1).delete(path).send({ scope: 'everyone', messageIds: [first.id, second.id] }).expect(403);
+    expect(await prisma.message.count({ where: { id: { in: [first.id, second.id] } } })).toBe(2);
+    await http(1).delete(path).send({ scope: 'me', messageIds: [first.id] }).expect(200);
+    await http(1).delete(path).send({ scope: 'everyone', messageIds: [second.id] }).expect(200);
+    const third = await member.emitWithAck('message:send', { chatId: chat.id, content: 'Another member message' });
+    await http(0).delete(path).send({ scope: 'everyone', messageIds: [first.id, third.id] }).expect(200);
+    expect(await prisma.message.count({ where: { id: { in: [first.id, second.id, third.id] } } })).toBe(0);
+    await http(0).delete(`chats/${chat.id}`).send({ scope: 'everyone' }).expect(200);
+  });
+
   it('authorizes permanent direct chat deletion for either member, removes media/receipts/calls and notifies both users', async () => {
     const chat = await create({
       participant: [ids[1]],
@@ -171,7 +260,7 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
     const file = await prisma.uploadFile.findUniqueOrThrow({
       where: { id: upload.body.id },
     });
-    await http(2).delete(`chats/${chat.id}`).expect(404);
+    await http(2).delete(`chats/${chat.id}`).send({ scope: 'everyone' }).expect(404);
     const activeCall = await a.emitWithAck('call:start', {
       chatId: chat.id,
       mode: 'audio',
@@ -179,7 +268,7 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
     expect(activeCall.id).toBeTruthy();
     const removedA = once(a, 'chat:removed');
     const removedB = once(b, 'chat:removed');
-    await http(1).delete(`chats/${chat.id}`).expect(200);
+    await http(1).delete(`chats/${chat.id}`).send({ scope: 'everyone' }).expect(200);
     expect((await removedA).chatId).toBe(chat.id);
     expect((await removedB).chatId).toBe(chat.id);
     expect(app.get(CallsService).pending(ids[1])).toBeNull();
@@ -197,7 +286,7 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
     await http(0).get(`polling/${chat.id}`).expect(403);
     const recreated = await create({ participant: [ids[1]] });
     expect(recreated.id).not.toBe(chat.id);
-    await http(0).delete(`chats/${recreated.id}`).expect(200);
+    await http(0).delete(`chats/${recreated.id}`).send({ scope: 'everyone' }).expect(200);
   });
   it('allows only the group owner to delete a group, including after ownership transfer', async () => {
     const chat = await create({
@@ -205,10 +294,10 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
       name: 'Delete group',
       participant: [ids[1], ids[2]],
     });
-    await http(1).delete(`chats/${chat.id}`).expect(403);
+    await http(1).delete(`chats/${chat.id}`).send({ scope: 'everyone' }).expect(403);
     await http(0).post(`groups/${chat.id}/owner/${ids[1]}`).expect(201);
-    await http(0).delete(`chats/${chat.id}`).expect(403);
-    await http(1).delete(`chats/${chat.id}`).expect(200);
+    await http(0).delete(`chats/${chat.id}`).send({ scope: 'everyone' }).expect(403);
+    await http(1).delete(`chats/${chat.id}`).send({ scope: 'everyone' }).expect(200);
     expect(
       await prisma.chatParticipant.count({ where: { chatId: chat.id } }),
     ).toBe(0);
@@ -257,7 +346,7 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
       content: 'Audible message',
     });
     expect((await notice).body).toBe('Audible message');
-    await http(0).delete(`chats/${chat.id}`).expect(200);
+    await http(0).delete(`chats/${chat.id}`).send({ scope: 'everyone' }).expect(200);
   });
   it('validates replies, restricts editing, broadcasts editedAt and clears reply references on hard deletion', async () => {
     const chat = await create({
@@ -306,15 +395,10 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
       history.body.data.chats.find((m: any) => m.id === reply.id).replyTo
         .content,
     ).toBe('Changed');
-    await http(0)
-      .delete(`chats/${chat.id}/messages`)
-      .send({ messageIds: [original.id, reply.id] })
-      .expect(403);
-    expect(await prisma.message.count({ where: { chatId: chat.id } })).toBe(2);
     const deleted = once(a, 'message:deleted');
     await http(0)
       .delete(`chats/${chat.id}/messages`)
-      .send({ messageIds: [original.id] })
+      .send({ scope: 'everyone', messageIds: [original.id] })
       .expect(200);
     expect((await deleted).messageIds).toEqual([original.id]);
     expect(
@@ -328,9 +412,9 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
     expect(sync.body.data.map((m: any) => m.id)).toEqual([reply.id]);
     await http(1)
       .delete(`chats/${chat.id}/messages`)
-      .send({ messageIds: [reply.id] })
+      .send({ scope: 'everyone', messageIds: [reply.id] })
       .expect(200);
-    await http(1).delete(`chats/${chat.id}`).expect(200);
+    await http(1).delete(`chats/${chat.id}`).send({ scope: 'everyone' }).expect(200);
   });
   it('forwards selected text and media in order with independent files and rejects inaccessible destinations', async () => {
     const source = await create({
@@ -427,14 +511,14 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
     ).toBe(true);
     const copyId = result.body.data[1].attachments[0].id;
     expect(copyId).not.toBe(upload.body.id);
-    await http(1).delete(`chats/${source.id}`).expect(200);
+    await http(1).delete(`chats/${source.id}`).send({ scope: 'everyone' }).expect(200);
     await request(base)
       .get(`/api/v1/files/${copyId}/content`)
       .auth(tokens[2], { type: 'bearer' })
       .expect(200);
     await http(0)
       .delete(`chats/${destination.id}/messages`)
-      .send({ messageIds: result.body.data.map((m: any) => m.id) })
+      .send({ scope: 'everyone', messageIds: result.body.data.map((m: any) => m.id) })
       .expect(200);
     expect(
       await prisma.uploadFile.findUnique({ where: { id: copyId } }),
@@ -513,7 +597,7 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
     await http(0).get(originalPath).expect(200);
     await http(1)
       .delete(`chats/${source.id}/messages`)
-      .send({ messageIds: [original.id] })
+      .send({ scope: 'everyone', messageIds: [original.id] })
       .expect(200);
     await http(0).get(originalPath).expect(404);
     const history = await http(0).get(`polling/${savedId}`).expect(200);
@@ -534,10 +618,10 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
       .get(file)
       .auth(tokens[1], { type: 'bearer' })
       .expect(403);
-    await http(0).delete(`chats/${savedId}`).expect(403);
+    await http(0).delete(`chats/${savedId}`).send({ scope: 'everyone' }).expect(403);
     await http(0)
       .delete(`chats/${savedId}/messages`)
-      .send({ messageIds: [copy.id] })
+      .send({ scope: 'everyone', messageIds: [copy.id] })
       .expect(200);
     await request(base)
       .get(file)
@@ -573,7 +657,7 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
       .expect(201);
     expect(second.body.data[0].forwardedFrom.id).toBe(ids[1]);
     expect(second.body.data[0].senderId).toBe(ids[2]);
-    await http(1).delete(`chats/${source.id}`).expect(200);
+    await http(1).delete(`chats/${source.id}`).send({ scope: 'everyone' }).expect(200);
     const history = await http(3)
       .get(`polling/${third.body.data.id}`)
       .expect(200);
@@ -658,7 +742,7 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
     expect(second.body.data.nextCursor).toBeNull();
     await http(0)
       .delete(`chats/${chat.id}/messages`)
-      .send({ messageIds: [photo.id] })
+      .send({ scope: 'everyone', messageIds: [photo.id] })
       .expect(200);
     expect(
       (await http(1).get(`polling/${chat.id}/shared`).expect(200)).body.data
@@ -666,7 +750,7 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
     ).toBe(0);
     await http(0).delete(`groups/${chat.id}/members/${ids[1]}`).expect(200);
     await http(1).get(`polling/${chat.id}/shared?kind=LINK`).expect(403);
-    await http(0).delete(`chats/${chat.id}`).expect(200);
+    await http(0).delete(`chats/${chat.id}`).send({ scope: 'everyone' }).expect(200);
   });
   it.each([false, true])(
     'shares pins between members and removes deleted pins (group: %s)',
@@ -707,12 +791,12 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
       await http(3).delete(pin(first.id)).expect(200);
       await http(0)
         .delete(`chats/${chat.id}/messages`)
-        .send({ messageIds: [second.id] })
+        .send({ scope: 'everyone', messageIds: [second.id] })
         .expect(200);
       const empty = await http(3).get(pins).expect(200);
       expect(empty.body.data).toEqual([]);
       peer.disconnect();
-      await http(0).delete(`chats/${chat.id}`).expect(200);
+      await http(0).delete(`chats/${chat.id}`).send({ scope: 'everyone' }).expect(200);
     },
   );
 
@@ -875,7 +959,7 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
     expect(removed.body.data.reactions).toEqual([reactor(0, '👍')]);
     await http(0)
       .delete(`chats/${chat.id}/messages`)
-      .send({ messageIds: [message.id] })
+      .send({ scope: 'everyone', messageIds: [message.id] })
       .expect(200);
     expect(
       await prisma.messageReaction.count({ where: { messageId: message.id } }),

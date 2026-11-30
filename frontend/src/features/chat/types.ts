@@ -1,6 +1,8 @@
 import type { MediaFile } from "@/features/uploads/api";
 import type { User } from "@/shared/lib/types";
 
+export type DeletionScope = "me" | "everyone";
+
 export interface ReadReceipt {
   messageId: number;
   userId: number;

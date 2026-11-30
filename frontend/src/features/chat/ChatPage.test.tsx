@@ -1032,7 +1032,7 @@ describe("chat attachments", () => {
     await screen.findByText("Incoming");
     fireEvent.click(screen.getByRole("button", { name: "Message actions 1" }));
     expect(screen.queryByRole("menuitem", { name: "Edit" })).toBeNull();
-    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toBeTruthy();
     fireEvent.click(screen.getByRole("menuitem", { name: "Reply" }));
     fireEvent.change(screen.getByLabelText("Message"), {
       target: { value: "Answer" },
@@ -1061,6 +1061,35 @@ describe("chat attachments", () => {
       (screen.getByLabelText("Message") as HTMLTextAreaElement).value,
     ).toBe("Unsent draft");
   });
+  it("keeps the incoming message visible within the delete popover overlay", async () => {
+    mocks.history.mockResolvedValue({
+      messages: [{
+        id: 10,
+        chatId: 3,
+        senderId: 2,
+        content: "Incoming to remove",
+        createdAt: "2026-11-05T08:00:00Z",
+      }],
+      users: [],
+      unreadIds: [],
+    });
+    mocks.delete.mockResolvedValue(undefined);
+    setup();
+    const text = await screen.findByText("Incoming to remove");
+    const anchor = text.closest<HTMLElement>("[data-swipe-content]")!;
+    vi.spyOn(anchor, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(30, 100, 170, 48),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Message actions 10" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete message" });
+    expect(dialog.style.top).toBe("156px");
+    expect(document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]')?.style.clipPath)
+      .toContain("30px 100px");
+    fireEvent.click(screen.getByRole("button", { name: /Delete for me and/ }));
+    await waitFor(() => expect(mocks.delete).toHaveBeenCalledWith(3, [10], "everyone"));
+  });
+
   it("selects multiple own messages and deletes the selection with confirmation", async () => {
     mocks.history.mockResolvedValue({
       messages: [1, 2].map((id) => ({
@@ -1084,10 +1113,10 @@ describe("chat attachments", () => {
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(
       [...dialog.querySelectorAll("button")].find(
-        (button) => button.textContent === "Delete",
+        (button) => button.textContent === "Delete for me",
       )!,
     );
-    await waitFor(() => expect(mocks.delete).toHaveBeenCalledWith(3, [1, 2]));
+    await waitFor(() => expect(mocks.delete).toHaveBeenCalledWith(3, [1, 2], "me"));
     await waitFor(() => expect(screen.queryByText("Selected 1")).toBeNull());
     expect(screen.queryByText("Selected 2")).toBeNull();
   });

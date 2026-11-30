@@ -7,6 +7,7 @@ import { getPostgresConnectionUri } from 'src/config/database.config';
 export class PrismaService extends PrismaClient {
   constructor(config: ConfigService) {
     super({
+      omit: { chatParticipant: { hidden: true } },
       datasources: {
         db: {
           url: getPostgresConnectionUri(config),

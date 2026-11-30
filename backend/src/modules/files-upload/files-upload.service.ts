@@ -345,6 +345,9 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
       await this.ensureParticipant(file.chatId, userId);
       if (!file.messageId && file.ownerId !== userId)
         throw new ForbiddenException();
+      if (file.messageId && await this.prisma.messageVisibility.findUnique({
+        where: { messageId_userId: { messageId: file.messageId, userId } },
+      })) throw new NotFoundException('File not found.');
     }
     return {
       path: join(uploadRoot(), file.storageKey),

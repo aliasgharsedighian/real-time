@@ -194,7 +194,7 @@ export class FilesUploadController {
     },
   })
   @DocumentEndpoint(
-    'Download attachment or avatar content',
+    'Download a visible attachment or authorized avatar',
     200,
     undefined,
     [400, 403, 404],

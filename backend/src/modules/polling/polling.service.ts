@@ -71,7 +71,7 @@ export class GetMessagesService {
       dto.replyToId,
       dto.replyToPhotoId,
     );
-    this.gateway.broadcast(message);
+    await this.gateway.broadcast(message);
     return {
       statusCode: HttpStatus.CREATED,
       message: 'Message sent',

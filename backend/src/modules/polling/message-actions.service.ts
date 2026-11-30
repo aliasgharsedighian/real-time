@@ -12,6 +12,8 @@ import { extname, join } from 'node:path';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { ChatGateway } from '../../gateway/chat/gateway';
 import { uploadRoot } from '../files-upload/upload.policy';
+import { DeletionScope } from './message-actions.dto';
+import { redactHiddenReferences, visibleMessages } from './message-visibility';
 import { messageInclude, reactionSelect } from './message-include';
 
 @Injectable()
@@ -52,7 +54,7 @@ export class MessageActionsService {
     const data = await this.prisma.$transaction(async (tx) => {
       await this.member(tx, chatId, userId);
       return tx.message.findMany({
-        where: { chatId, pinnedAt: { not: null } },
+        where: { chatId, ...visibleMessages(userId), pinnedAt: { not: null } },
         orderBy: [{ pinnedAt: 'desc' }, { id: 'desc' }],
         select: {
           id: true,
@@ -75,7 +77,7 @@ export class MessageActionsService {
     const { users, changed } = await this.prisma.$transaction(async (tx) => {
       const { users } = await this.member(tx, chatId, userId);
       const message = await tx.message.findFirst({
-        where: { id: messageId, chatId, kind: 'TEXT' },
+        where: { id: messageId, chatId, ...visibleMessages(userId), kind: 'TEXT' },
         select: { pinnedAt: true },
       });
       if (!message) throw new NotFoundException('Message unavailable.');
@@ -106,6 +108,7 @@ export class MessageActionsService {
         where: {
           id: messageId,
           chatId,
+          ...visibleMessages(userId),
           kind: { in: ['TEXT', 'GROUP_PHOTO_CHANGED'] },
         },
         select: { senderId: true },
@@ -143,7 +146,13 @@ export class MessageActionsService {
           reactions: { select: reactionSelect, orderBy: { userId: 'asc' } },
         },
       });
-      return { users, ownerId, data: { chatId, messageId, ...state } };
+      const hidden = await tx.messageVisibility.findMany({ where: { messageId }, select: { userId: true } });
+      const excluded = new Set(hidden.map((row) => row.userId));
+      return {
+        users: users.filter((id) => !excluded.has(id)),
+        ownerId: ownerId !== undefined && !excluded.has(ownerId) ? ownerId : undefined,
+        data: { chatId, messageId, ...state },
+      };
     });
     this.gateway.reactionsChanged(users, data);
     if (ownerId !== undefined) this.gateway.inboxChanged(chatId, ownerId);
@@ -159,7 +168,7 @@ export class MessageActionsService {
     const changed = await this.prisma.$transaction(async (tx) => {
       const { chat } = await this.member(tx, chatId, userId);
       const message = await tx.message.findFirst({
-        where: { id: messageId, chatId, senderId: userId },
+        where: { id: messageId, chatId, ...visibleMessages(userId), senderId: userId },
         select: { reactionVersion: true },
       });
       if (chat.savedOwnerId !== null || !message)
@@ -179,7 +188,7 @@ export class MessageActionsService {
     const readers = await this.prisma.$transaction(async (tx) => {
       await this.member(tx, chatId, userId);
       const message = await tx.message.findFirst({
-        where: { id: messageId, chatId, senderId: userId, kind: 'TEXT' },
+        where: { id: messageId, chatId, ...visibleMessages(userId), senderId: userId, kind: 'TEXT' },
         select: { id: true },
       });
       if (!message) throw new NotFoundException('Message unavailable.');
@@ -209,13 +218,31 @@ export class MessageActionsService {
     const messages = await this.prisma.$transaction(async (tx) => {
       await this.member(tx, chatId, userId);
       return tx.message.findMany({
-        where: { chatId, id: { in: ids } },
+        where: { chatId, id: { in: ids }, ...visibleMessages(userId) },
         include: messageInclude,
       });
     });
-    return { data: messages, message: 'Messages synchronized' };
+    return { data: await redactHiddenReferences(this.prisma, messages, userId), message: 'Messages synchronized' };
   }
-  async deleteChat(chatId: number, userId: number) {
+  async deleteChat(chatId: number, userId: number, scope: DeletionScope) {
+    if (scope === DeletionScope.Me) {
+      await this.prisma.$transaction(async (tx) => {
+        const { chat, member } = await this.member(tx, chatId, userId);
+        if (chat.savedOwnerId !== null)
+          throw new ForbiddenException('Delete individual saved messages instead.');
+        await tx.$executeRaw`
+          INSERT INTO "MessageVisibility" ("messageId", "userId")
+          SELECT id, ${userId} FROM "Message" WHERE "chatId" = ${chatId}
+          ON CONFLICT DO NOTHING
+        `;
+        await tx.chatParticipant.update({
+          where: { id: member.id },
+          data: { hidden: true },
+        });
+      });
+      this.gateway.chatHidden(chatId, userId);
+      return { data: null, message: 'Conversation deleted for you' };
+    }
     const result = await this.prisma.$transaction(async (tx) => {
       const { chat, member, users } = await this.member(tx, chatId, userId);
       if (chat.savedOwnerId !== null)
@@ -259,7 +286,7 @@ export class MessageActionsService {
     const { message, users } = await this.prisma.$transaction(async (tx) => {
       const { users } = await this.member(tx, chatId, userId);
       const old = await tx.message.findFirst({
-        where: { id: messageId, chatId, kind: 'TEXT', senderId: userId },
+        where: { id: messageId, chatId, ...visibleMessages(userId), kind: 'TEXT', senderId: userId },
         include: { attachments: true },
       });
       if (!old)
@@ -273,33 +300,51 @@ export class MessageActionsService {
       });
       return { message, users };
     });
-    this.gateway.messagesChanged(chatId, users, 'message:updated', message);
-    return { data: message, message: 'Message edited' };
+    await this.gateway.messageEdited(message, users);
+    const [data] = await redactHiddenReferences(this.prisma, [message], userId);
+    return { data, message: 'Message edited' };
   }
-  async deleteMessages(chatId: number, userId: number, ids: number[]) {
+  async deleteMessages(
+    chatId: number,
+    userId: number,
+    ids: number[],
+    scope: DeletionScope,
+  ) {
     const result = await this.prisma.$transaction(async (tx) => {
-      const { users } = await this.member(tx, chatId, userId);
+      const { chat, member, users } = await this.member(tx, chatId, userId);
+      const where = { chatId, id: { in: ids }, kind: 'TEXT' as const };
       const messages = await tx.message.findMany({
-        where: { chatId, id: { in: ids }, kind: 'TEXT' },
-        include: { attachments: true },
+        where,
+        select: { id: true, senderId: true, attachments: { select: { storageKey: true } } },
       });
       if (messages.length !== new Set(ids).size)
         throw new NotFoundException('Message unavailable.');
-      if (messages.some((m) => m.senderId !== userId))
-        throw new ForbiddenException('You can only delete your own messages.');
-      const files = messages.flatMap((m) => m.attachments);
+      if (scope === DeletionScope.Me && chat.savedOwnerId === null) {
+        await tx.messageVisibility.createMany({
+          data: messages.map(({ id: messageId }) => ({ messageId, userId })),
+          skipDuplicates: true,
+        });
+        return { users: [userId], keys: [], personal: true };
+      }
+      if (chat.isGroup && member.role !== 'OWNER' &&
+          messages.some((message) => message.senderId !== userId))
+        throw new ForbiddenException('Only the group owner can delete other members’ messages for everyone.');
       await tx.uploadFile.deleteMany({
         where: { messageId: { in: ids }, chatId },
       });
-      await tx.message.deleteMany({ where: { chatId, id: { in: ids } } });
-      return { users, keys: files.map((f) => f.storageKey) };
+      await tx.message.deleteMany({ where });
+      return {
+        users,
+        keys: messages.flatMap((message) => message.attachments.map((file) => file.storageKey)),
+        personal: false,
+      };
     });
     this.gateway.messagesChanged(chatId, result.users, 'message:deleted', {
       chatId,
       messageIds: ids,
     });
     await this.removeFiles(result.keys);
-    return { data: null, message: 'Messages permanently deleted' };
+    return { data: null, message: result.personal ? 'Messages deleted for you' : 'Messages permanently deleted' };
   }
   async forward(
     chatId: number,
@@ -324,7 +369,7 @@ export class MessageActionsService {
             if (id === targetChatId) saving = chat.savedOwnerId === userId;
           }
           const source = await tx.message.findMany({
-            where: { chatId, id: { in: ids }, kind: 'TEXT' },
+            where: { chatId, id: { in: ids }, kind: 'TEXT', ...visibleMessages(userId) },
             orderBy: { id: 'asc' },
             include: { attachments: true },
           });

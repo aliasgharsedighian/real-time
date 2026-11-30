@@ -15,7 +15,8 @@ import {
   SetReactionDto,
   ReadReactionsDto,
   MessageReadersParamsDto,
-  MessageIdsDto,
+  DeleteChatDto,
+  DeleteMessagesDto,
   ForwardMessagesDto,
   EditMessageDto,
   MuteChatDto,
@@ -69,7 +70,7 @@ export class PollingController {
 
   @Get('realtime/chats/:id/pins')
   @DocumentEndpoint(
-    'List pinned messages',
+    'List visible pinned messages',
     200,
     envelope(array(ref('PinnedMessage'))),
     [400, 404],
@@ -150,7 +151,7 @@ export class PollingController {
 
   @Post('realtime/chats/:id/messages/sync')
   @DocumentEndpoint(
-    'Synchronize messages by ID',
+    'Synchronize visible messages by ID',
     201,
     envelope(array(ref('Message'))),
     [400, 404],
@@ -164,13 +165,17 @@ export class PollingController {
   }
   @Delete('realtime/chats/:id')
   @DocumentEndpoint(
-    'Permanently delete a direct or group conversation',
+    'Hide a conversation for yourself or permanently delete it for all participants (group owner only)',
     200,
     envelope(nullData),
     [400, 403, 404],
   )
-  deleteChat(@Param() params: GetChatByIdParamsDto, @GetUser() user: User) {
-    return this.actions.deleteChat(params.id, user.id);
+  deleteChat(
+    @Param() params: GetChatByIdParamsDto,
+    @GetUser() user: User,
+    @Body() body: DeleteChatDto,
+  ) {
+    return this.actions.deleteChat(params.id, user.id, body.scope);
   }
   @Patch('realtime/chats/:id/mute')
   @DocumentEndpoint(
@@ -202,7 +207,7 @@ export class PollingController {
   }
   @Delete('realtime/chats/:id/messages')
   @DocumentEndpoint(
-    'Permanently delete your messages',
+    'Hide messages for yourself or permanently delete them for everyone (group members can globally delete their own messages)',
     200,
     envelope(nullData),
     [400, 403, 404],
@@ -210,9 +215,9 @@ export class PollingController {
   deleteMessages(
     @Param() params: GetChatByIdParamsDto,
     @GetUser() user: User,
-    @Body() body: MessageIdsDto,
+    @Body() body: DeleteMessagesDto,
   ) {
-    return this.actions.deleteMessages(params.id, user.id, body.messageIds);
+    return this.actions.deleteMessages(params.id, user.id, body.messageIds, body.scope);
   }
   @Post('realtime/chats/:id/forward')
   @DocumentEndpoint(
@@ -237,7 +242,7 @@ export class PollingController {
 
   @Get('realtime/polling/:id/shared')
   @DocumentEndpoint(
-    'List shared media and link counts',
+    'List visible shared content and link counts',
     200,
     envelope(ref('SharedContent')),
     [400, 403],
@@ -251,7 +256,7 @@ export class PollingController {
   }
   @Get('realtime/polling/:id/days')
   @DocumentEndpoint(
-    'List message dates in a time zone',
+    'List dates with visible messages in a time zone',
     200,
     envelope(ref('MessageDays'), 200),
     [400, 403],
@@ -267,7 +272,7 @@ export class PollingController {
   @Get('realtime/polling/:id/search')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   @DocumentEndpoint(
-    'Search message text, song titles and artists',
+    'Search visible message text, song titles and artists',
     200,
     envelope(ref('MessageSearch'), 200),
     [400, 403],
@@ -282,7 +287,7 @@ export class PollingController {
 
   @Get('realtime/polling/:id/window')
   @DocumentEndpoint(
-    'Get a window before, after, or around one message ID',
+    'Get a window of visible messages before, after, or around one message ID',
     200,
     envelope(ref('MessageWindow'), 200),
     [400, 403, 404],
@@ -297,7 +302,7 @@ export class PollingController {
 
   @Get(routesV1.polling.message)
   @DocumentEndpoint(
-    'List conversations, including private Saved Messages and personal unread group replies and direct or group reactions',
+    'List visible conversations, including private Saved Messages and personal unread group replies and direct or group reactions',
     200,
     envelope(array(ref('ChatListEntry')), 200),
   )
@@ -308,7 +313,7 @@ export class PollingController {
 
   @Get(routesV1.polling.getChatContentById)
   @DocumentEndpoint(
-    'Get chat history (default page 1, limit 500)',
+    'Get visible chat history (default page 1, limit 500)',
     200,
     envelope(ref('ChatHistory'), 200),
     [400, 403],
@@ -328,7 +333,7 @@ export class PollingController {
 
   @Get(routesV1.polling.getChatIdUnreadMessage)
   @DocumentEndpoint(
-    'List unread messages',
+    'List visible unread messages',
     200,
     envelope(array(ref('UnreadMessage')), 200),
     [400, 403],

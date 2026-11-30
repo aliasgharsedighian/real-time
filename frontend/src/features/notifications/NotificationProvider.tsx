@@ -176,6 +176,7 @@ export default function NotificationProvider({ children }: { children: ReactNode
       if (notice && messageIds.includes(Number(notice.messageId))) dismissChat(String(chatId));
     };
     socket.on("chat:removed", removed);
+    socket.on("chat:hidden", removed);
     socket.on("message:deleted", deleted);
     socket.on("connect", presence);
     socket.on("chat:joined", presence);
@@ -191,6 +192,7 @@ export default function NotificationProvider({ children }: { children: ReactNode
       suspended();
       clearInterval(heartbeat);
       socket.off("chat:removed", removed);
+      socket.off("chat:hidden", removed);
       socket.off("message:deleted", deleted);
       socket.off("connect", presence); socket.off("chat:joined", presence); socket.off("notification:new", show);
       document.removeEventListener("visibilitychange", presence);

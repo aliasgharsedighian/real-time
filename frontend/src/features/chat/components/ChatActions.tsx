@@ -6,69 +6,13 @@ import { Bell, BellOff, Eye, MoreHorizontal, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/shared/ui/dialog";
+import { DeleteOptions } from "./DeleteOptions";
+import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
+import { chatTitle } from "../chat-identity";
 import { Button } from "@/shared/ui/button";
 import { errorMessage } from "@/shared/lib/api";
 import { deleteChat, muteChat } from "../api";
 import type { Chat } from "../types";
-
-export function ConfirmDelete({
-  open,
-  onClose,
-  onConfirm,
-  description,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onConfirm: () => Promise<void>;
-  description: string;
-}) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(value) => {
-        if (!value && !busy) onClose();
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Delete permanently?</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await onConfirm();
-                onClose();
-              } catch (error) {
-                toast.error(errorMessage(error));
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {busy ? "Deleting…" : "Delete"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 export interface MenuAction {
   label: string;
@@ -207,7 +151,9 @@ export function ConversationActions({
   const [busy, setBusy] = useState(false);
   const cache = useQueryClient();
   const navigate = useNavigate();
-  const canDelete = !chat.isGroup || chat.myRole === "OWNER";
+  const canDelete = !chat.savedOwnerId;
+  const canDeleteForEveryone = !chat.isGroup || chat.myRole === "OWNER";
+  const name = chatTitle(chat);
   const swipe = useHorizontalSwipe({
     restingOffset: swiped ? -(canDelete ? 144 : 76) : 0,
     minOffset: -(canDelete ? 144 : 76),
@@ -368,28 +314,39 @@ export function ConversationActions({
             ]}
           />
         )}
-        <ConfirmDelete
-          open={confirm}
-          onClose={() => setConfirm(false)}
-          description={
-            chat.isGroup
-              ? "This group, all messages and media will be removed for every member. This cannot be undone."
-              : "This conversation, all messages and media will be removed for both people. This cannot be undone."
-          }
-          onConfirm={async () => {
-            await deleteChat(chat.id);
-            cache.removeQueries({
-              queryKey: ["messages"],
-              predicate: (query) => query.queryKey[2] === chat.id,
-            });
-            await cache.invalidateQueries({ queryKey: ["chats"] });
-            for (const key of Object.keys(sessionStorage))
-              if (key.startsWith("beam-draft:") && key.endsWith(`:${chat.id}`))
-                sessionStorage.removeItem(key);
-            if (window.location.pathname === `/dashboard/websocket/${chat.id}`)
-              navigate("/dashboard", { replace: true });
-          }}
-        />
+        {confirm && (
+          <DeleteOptions
+            variant="chat"
+            title={chat.isGroup ? "Delete group chat" : "Delete chat"}
+            description={
+              <>Delete your conversation with <strong>{name}</strong>?</>
+            }
+            avatar={
+              <IdentityAvatar
+                name={name}
+                avatarId={chat.isGroup ? chat.avatarId : chat.participants[0]?.user.profile?.avatarId}
+                className="size-16"
+              />
+            }
+            everyoneLabel={canDeleteForEveryone
+              ? chat.isGroup ? "Delete for everyone" : `Delete for me and ${name}`
+              : undefined}
+            onClose={() => setConfirm(false)}
+            onConfirm={async (scope) => {
+              await deleteChat(chat.id, scope);
+              cache.removeQueries({
+                queryKey: ["messages"],
+                predicate: (query) => query.queryKey[2] === chat.id,
+              });
+              await cache.invalidateQueries({ queryKey: ["chats"] });
+              for (const key of Object.keys(sessionStorage))
+                if (key.startsWith("beam-draft:") && key.endsWith(`:${chat.id}`))
+                  sessionStorage.removeItem(key);
+              if (window.location.pathname === `/dashboard/websocket/${chat.id}`)
+                navigate("/dashboard", { replace: true });
+            }}
+          />
+        )}
       </div>
       {preview && (
         <ConversationPreview

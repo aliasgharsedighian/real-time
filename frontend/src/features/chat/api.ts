@@ -4,6 +4,7 @@ import { getSocket } from "./socket";
 import { normalizeHistory } from "./message-cache";
 import type {
   Chat,
+  DeletionScope,
   HistoryResponse,
   PinnedMessage,
   MessageSearchPage,
@@ -181,8 +182,8 @@ export async function transferGroupOwner(id: number, userId: number) {
   );
 }
 
-export async function deleteChat(id: number) {
-  await api.delete(`realtime/chats/${id}`);
+export async function deleteChat(id: number, scope: DeletionScope) {
+  await api.delete(`realtime/chats/${id}`, { data: { scope } });
 }
 export async function muteChat(id: number, muted: boolean) {
   await api.patch(`realtime/chats/${id}/mute`, { muted });
@@ -201,8 +202,8 @@ export async function editMessage(
     ).data,
   );
 }
-export async function deleteMessages(id: number, messageIds: number[]) {
-  await api.delete(`realtime/chats/${id}/messages`, { data: { messageIds } });
+export async function deleteMessages(id: number, messageIds: number[], scope: DeletionScope) {
+  await api.delete(`realtime/chats/${id}/messages`, { data: { messageIds, scope } });
 }
 export async function forwardMessages(
   id: number,

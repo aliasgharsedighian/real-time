@@ -33,6 +33,7 @@ describe('paginated history', () => {
       expect.objectContaining({
         where: {
           chatId: 7,
+          hiddenFor: { none: { userId: 1 } },
           kind: 'TEXT',
           senderId: { not: 1 },
           NOT: [{ readStatuses: { some: { userId: 1 } } }],
@@ -67,6 +68,7 @@ describe('paginated history', () => {
     expect(prisma.message.findFirst).toHaveBeenCalledWith({
       where: {
         chatId: 7,
+        hiddenFor: { none: { userId: 1 } },
         kind: 'TEXT',
         senderId: { not: 1 },
         NOT: [{ readStatuses: { some: { userId: 1 } } }],

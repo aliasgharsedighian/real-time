@@ -36,9 +36,9 @@ Chat IDs and message IDs are positive integers. Call and attachment IDs are UUID
 | `typing:list` | None | `TypingEntry[]` for the user's chats. Also emits `typing:list` to the requester. |
 | `typing:start` | `{ chatId }` | `{ ok: true }` when applied. Requires membership and a joined room. Acknowledgement may be skipped if the socket has left or a newer update supersedes it. The server derives the display name. |
 | `typing:stop` | `{ chatId }` | Same acknowledgement rules as `typing:start`. |
-| `message:send` | `{ chatId, content, attachmentId?, attachmentIds?, replyToId?, replyToPhotoId? }` | `Message`. Requires membership. Send text or a draft attachment. `content` is a string of at most 10,000 characters. Use only one attachment field. Multiple attachments must be images, up to 10. Documents uploaded via REST use the single attachment field. To reply to one photo, supply its attachment UUID as `replyToPhotoId` along with `replyToId`. The photo must belong to that message in the same chat or the send is rejected. |
-| `message:read` | `{ chatId, messageIds }` | `Receipt[]`. Requires membership. Up to 1,000 message IDs. |
-| `message:read-through` | `{ chatId, throughMessageId }` | `{ unreadCount: number }`. Requires membership. The cursor identifies a message in the chat. |
+| `message:send` | `{ chatId, content, attachmentId?, attachmentIds?, replyToId?, replyToPhotoId? }` | `Message`. Requires membership. Send text or a draft attachment. `content` is a string of at most 10,000 characters. Use only one attachment field. Multiple attachments must be images, up to 10. Documents uploaded via REST use the single attachment field. To reply to one photo, supply its attachment UUID as `replyToPhotoId` along with `replyToId`. The reply target must be visible to the sender in the same chat. The photo must belong to that message. |
+| `message:read` | `{ chatId, messageIds }` | `Receipt[]`. Requires membership. Up to 1,000 message IDs. Messages hidden for the reader are skipped. |
+| `message:read-through` | `{ chatId, throughMessageId }` | `{ unreadCount: number }`. Requires membership. The cursor identifies a visible message in the chat. Hidden messages are excluded from the updated receipts and unread count. |
 | `notification:presence` | `{ active: boolean, chatId: number \| null }` | `{ ok: true }`, or `{ ok: false }` on failure. An invalid `active` is ignored without acknowledgement. The web client reports a visible dashboard as active, including an unfocused visible window. A chat counts as open only when the socket has joined its room. |
 | `call:list` | None | `Call[]`. Up to 100 records, newest first, for calls in chats the user still belongs to. |
 | `call:config` | None | `{ iceServers: [{ urls, username?, credential? }] }`. `urls` is a string or array of strings. TURN credentials, when configured, are short-lived. |
@@ -59,21 +59,22 @@ to 65,536 characters.
 | Event | Payload | Audience |
 | --- | --- | --- |
 | `error` | `{ message: string }` | Requesting socket |
-| `chat:list` | `ChatListEntry[]` | Requesting socket |
+| `chat:list` | `ChatListEntry[]` | Requesting socket. Personally deleted conversations and messages are excluded from the list, previews and counts. |
 | `chat:joined` | `{ room: 'chat:<id>', chatId }` | Requesting socket |
 | `chat:updated` | `{ chatId }` | Affected users' connected devices. Refresh the chat summary. |
 | `chat:inbox-updated` | `{ chatId }` | The reader’s devices after message receipts change, or the message author’s devices when their unread reaction summary may have changed. Refresh `chat:list`. |
+| `chat:hidden` | `{ chatId }` | Requesting account’s devices after personal conversation deletion. Clear the local conversation and refresh the chat list. Membership remains active. |
 | `chat:removed` | `{ chatId }` | Removed users' devices. The server also evicts their sockets from the chat room. |
 | `chat:presence` | `PresenceSnapshot` | Requester for a full snapshot, joined chat room for a single-user update |
 | `typing:list` | `TypingEntry[]` | Requesting socket |
 | `typing:start` | `TypingEntry` | Chat participants and joined sockets, or the joining socket during replay |
 | `typing:stop` | `TypingEntry` | Chat participants and joined sockets |
-| `message:new` | `Message` | Joined chat room. Document attachments use `kind: DOCUMENT` and carry the original filename in `title`. Group avatar uploads emit `GROUP_PHOTO_CHANGED` with the historical image in `attachments`. Removing a set avatar emits `GROUP_PHOTO_REMOVED` with empty attachments. |
+| `message:new` | `Message` | Joined chat room. A reply preview is omitted for recipients who deleted its target for themselves. Document attachments use `kind: DOCUMENT` and carry the original filename in `title`. Group avatar uploads emit `GROUP_PHOTO_CHANGED` with the historical image in `attachments`. Removing a set avatar emits `GROUP_PHOTO_REMOVED` with empty attachments. |
 | `message:read` | `Receipt` | Joined chat room, one event per changed receipt |
 | `message:pins` | `{ chatId }` | Chat participants' devices. Refresh the pinned messages. |
-| `message:reactions` | `ReactionState` | Chat participants' devices after a reaction changes on a regular message or a group photo change. |
-| `message:updated` | `Message` | Chat participants' devices |
-| `message:deleted` | `{ chatId, messageIds: number[] }` | Chat participants' devices |
+| `message:reactions` | `ReactionState` | Devices of participants who can see the message after a reaction changes on a regular message or a group photo change. |
+| `message:updated` | `Message` | Devices of participants who can see the message. Hidden reply targets are omitted per account. |
+| `message:deleted` | `{ chatId, messageIds: number[] }` | Requesting account’s devices for personal deletion, or all participants’ devices for permanent deletion. |
 | `notification:new` | `ChatNotification` | One socket reporting a visible dashboard for an unmuted recipient, when no active socket for that account has joined and reported the target chat as open. The server rechecks routing before each FCM batch. |
 | `call:updated` | `Call` | Caller and callee devices |
 | `call:accepted` | `Call` | Caller and accepting callee sockets |

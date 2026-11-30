@@ -39,6 +39,7 @@ model User {
   role        Role             @default(USER)
   profile     Profile?
   chats       ChatParticipant[]
+  hiddenMessages MessageVisibility[]
   savedChat   Chat? @relation("SavedChatOwner")
   messages    Message[]
   reactions MessageReaction[]
@@ -113,6 +114,7 @@ model ChatParticipant {
   role     ChatMemberRole @default(MEMBER)
   joinedAt DateTime @default(now())
   muted Boolean @default(false)
+  hidden Boolean @default(false)
 
   @@index([chatId])
   @@unique([userId, chatId]) // Prevent duplicate participation
@@ -151,6 +153,7 @@ model Message {
   createdAt DateTime @default(now())
   readStatuses MessageReadStatus[]
   reactions MessageReaction[]
+  hiddenFor MessageVisibility[]
   reactionVersion Int @default(0)
 
   @@index([replyToId])
@@ -221,4 +224,14 @@ model PushSubscription {
   createdAt      DateTime @default(now())
 
   @@index([userId, updatedAt])
+}
+
+model MessageVisibility {
+  messageId Int
+  userId Int
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId])
 }

@@ -75,7 +75,7 @@ export function MessageInteraction({
   onToggle?: () => void;
   onReply?: () => void;
   onEdit?: () => void;
-  onDelete?: () => void;
+  onDelete?: (anchor: HTMLElement) => void;
   onForward?: () => void;
   onPin?: () => void;
   pinned?: boolean;
@@ -88,6 +88,7 @@ export function MessageInteraction({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const origin = useRef<{ x: number; y: number } | null>(null);
   const held = useRef(false);
+  const bubble = useRef<HTMLDivElement>(null);
   const swipe = useHorizontalSwipe({
     minOffset: -96,
     maxOffset: 0,
@@ -177,6 +178,7 @@ export function MessageInteraction({
         <Reply className="size-4" />
       </div>
       <div
+        ref={bubble}
         data-swipe-content
         className={
           swipe.dragging
@@ -295,7 +297,9 @@ export function MessageInteraction({
                     label: "Delete",
                     icon: <Trash2 className="size-4" />,
                     destructive: true,
-                    run: onDelete,
+                    run: () => {
+                      if (bubble.current) onDelete(bubble.current);
+                    },
                   },
                 ]
               : []),

@@ -1,3 +1,4 @@
+import { redactHiddenReferences, visibleMessages } from './message-visibility';
 import { messageRelations } from './message-include';
 import { messageAttachments } from '../files-upload/upload.policy';
 import { Injectable } from '@nestjs/common';
@@ -18,7 +19,8 @@ export class PrsimaPollingRepository {
     const skip = (+page - 1) * +limit;
     const chat = await this.prisma.message.findMany({
       where: {
-        chatId: chatId,
+        chatId,
+        ...visibleMessages(userId),
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip,
@@ -63,6 +65,7 @@ export class PrsimaPollingRepository {
     });
     const unreadWhere = {
       chatId,
+      ...visibleMessages(userId),
       kind: 'TEXT' as const,
       senderId: { not: userId },
       NOT: [
@@ -114,15 +117,20 @@ export class PrsimaPollingRepository {
       firstUnreadId: firstUnread?.id ?? null,
       users: users?.participants.filter((p) => p.userId !== userId),
       chat: users,
-      chats: chat.reverse(),
-      unreadMessages,
+      chats: await redactHiddenReferences(this.prisma, chat.reverse(), userId),
+      unreadMessages: await redactHiddenReferences(
+        this.prisma,
+        unreadMessages,
+        userId,
+      ),
     };
   }
 
   async getChatIdUnreadMessage(chatId: number, userId: number) {
     const unreadMessages = await this.prisma.message.findMany({
       where: {
-        chatId: chatId,
+        chatId,
+        ...visibleMessages(userId),
         kind: 'TEXT',
         senderId: {
           not: userId,

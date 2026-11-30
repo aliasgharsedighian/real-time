@@ -104,12 +104,12 @@ function ChatLayoutContent() {
       });
     };
     const removed = ({ chatId }: { chatId: number }) => {
-      void cache.invalidateQueries({ queryKey: ["calls", identity] });
       cache.removeQueries({
         predicate: (query) =>
           [
             "messages",
             "message-readers",
+            "pinned-messages",
             "message-search",
             "message-days",
             "shared-content",
@@ -124,6 +124,10 @@ function ChatLayoutContent() {
       if (Number(match?.params.chatId) === chatId)
         navigate("/dashboard", { replace: true });
     };
+    const permanentlyRemoved = (event: { chatId: number }) => {
+      void cache.invalidateQueries({ queryKey: ["calls", identity] });
+      removed(event);
+    };
     const reactionsChanged = (update: ReactionUpdate) => {
       cache.setQueryData<History>(
         chatKeys.history(identity, update.chatId),
@@ -135,14 +139,16 @@ function ChatLayoutContent() {
     socket.on("chat:inbox-updated", refreshInbox);
     socket.on("message:reactions", reactionsChanged);
     socket.on("chat:updated", updated);
-    socket.on("chat:removed", removed);
+    socket.on("chat:removed", permanentlyRemoved);
+    socket.on("chat:hidden", removed);
     return () => {
       socket.off("connect", refreshInbox);
       socket.off("message:new", refreshInbox);
       socket.off("chat:inbox-updated", refreshInbox);
       socket.off("message:reactions", reactionsChanged);
       socket.off("chat:updated", updated);
-      socket.off("chat:removed", removed);
+      socket.off("chat:removed", permanentlyRemoved);
+      socket.off("chat:hidden", removed);
     };
   }, [cache, identity, match?.params.chatId, navigate]);
   useEffect(() => {

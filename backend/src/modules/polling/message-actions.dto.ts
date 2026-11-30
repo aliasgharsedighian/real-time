@@ -7,6 +7,7 @@ import {
   IsArray,
   IsBoolean,
   IsInt,
+  IsEnum,
   IsUUID,
   IsString,
   Max,
@@ -22,6 +23,7 @@ export class MessageIdsDto {
   @IsInt({ each: true })
   @Min(1, { each: true })
   @Max(2147483647, { each: true })
+  @ApiProperty({ type: [Number], minItems: 1, maxItems: 100 })
   messageIds: number[];
 }
 export class ForwardMessagesDto extends MessageIdsDto {
@@ -34,7 +36,8 @@ export class ForwardMessagesDto extends MessageIdsDto {
   @IsUUID()
   @ApiPropertyOptional({
     format: 'uuid',
-    description: 'Forward only this image from the single supplied message, without the album caption.',
+    description:
+      'Forward only this image from the single supplied message, without the album caption.',
   })
   photoId?: string;
 }
@@ -86,4 +89,25 @@ export class SetReactionDto {
     /^\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*$/u,
   )
   emoji: string | null;
+}
+
+export enum DeletionScope {
+  Me = 'me',
+  Everyone = 'everyone',
+}
+
+export class DeleteChatDto {
+  @ApiProperty({
+    enum: DeletionScope,
+    description:
+      'Hide for the authenticated account, or permanently delete for every participant.',
+  })
+  @IsEnum(DeletionScope)
+  scope: DeletionScope;
+}
+
+export class DeleteMessagesDto extends MessageIdsDto {
+  @ApiProperty({ enum: DeletionScope })
+  @IsEnum(DeletionScope)
+  scope: DeletionScope;
 }

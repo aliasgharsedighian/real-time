@@ -220,8 +220,10 @@ function MusicPlayer({
       if (event.chatId === chatId) stop();
     };
     socket.on("chat:removed", removed);
+    socket.on("chat:hidden", removed);
     return () => {
       socket.off("chat:removed", removed);
+    socket.off("chat:hidden", removed);
     };
   }, [chatId, stop]);
   const playlist = useQuery({

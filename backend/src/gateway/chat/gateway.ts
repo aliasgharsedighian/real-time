@@ -1,3 +1,4 @@
+import { redactReply } from '../../modules/polling/message-visibility';
 import {
   NotificationsService,
   SentMessage,
@@ -299,9 +300,53 @@ export class ChatGateway implements OnGatewayInit {
       return this.failure(client, error);
     }
   }
-  broadcast(message: SentMessage) {
-    this.server.to(`chat:${message.chatId}`).emit('message:new', message);
+  async broadcast(message: SentMessage & { replyToId?: number | null }) {
+    const room = `chat:${message.chatId}`;
+    if (message.replyToId != null) {
+      const hidden = await this.prisma.messageVisibility.findMany({
+        where: { messageId: message.replyToId },
+        select: { userId: true },
+      });
+      const excluded = hidden.map(({ userId }) => `user:${userId}`);
+      if (!excluded.length) {
+        this.server.to(room).emit('message:new', message);
+      } else {
+        const sanitized = redactReply(message);
+        for (const socket of await this.server.in(room).fetchSockets()) {
+          socket.emit('message:new', excluded.some((userRoom) => socket.rooms.has(userRoom)) ? sanitized : message);
+        }
+      }
+    } else {
+      this.server.to(room).emit('message:new', message);
+    }
     this.notifications.dispatch(this.server, message);
+  }
+
+  async messageEdited(
+    message: SentMessage & { replyToId: number | null },
+    users: number[],
+  ) {
+    const hidden = await this.prisma.messageVisibility.findMany({
+      where: {
+        userId: { in: users },
+        messageId: { in: [message.id, ...(message.replyToId == null ? [] : [message.replyToId])] },
+      },
+      select: { userId: true, messageId: true },
+    });
+    const hiddenMessage = new Set(hidden.filter((row) => row.messageId === message.id).map((row) => row.userId));
+    const hiddenReply = new Set(hidden.filter((row) => row.messageId === message.replyToId).map((row) => row.userId));
+    for (const userId of users) {
+      if (!hiddenMessage.has(userId))
+        this.server?.to(`user:${userId}`).emit(
+          'message:updated',
+          hiddenReply.has(userId) ? redactReply(message) : message,
+        );
+    }
+    this.notifyChatChanged(message.chatId, users);
+  }
+
+  chatHidden(chatId: number, userId: number) {
+    this.server?.to(`user:${userId}`).emit('chat:hidden', { chatId });
   }
   notifyChatChanged(chatId: number, userIds: number[]) {
     this.chatTyping.updateAudience(chatId, userIds);
@@ -380,7 +425,7 @@ export class ChatGateway implements OnGatewayInit {
         payload.replyToId,
         payload.replyToPhotoId,
       );
-      this.broadcast(msg);
+      await this.broadcast(msg);
       this.chatTyping.remove(client.id, payload.chatId);
       return msg;
     } catch (error) {

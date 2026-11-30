@@ -208,7 +208,7 @@ describe("conversation actions", () => {
       expect(fireEvent.click(link)).toBe(false);
       expect(screen.getByRole("dialog")).toBeTruthy();
       expect(screen.getByRole("button", { name: "Mute" })).toBeTruthy();
-      expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }
@@ -240,10 +240,12 @@ describe("conversation actions", () => {
     fireEvent.contextMenu(screen.getByText("Conversation"));
     expect(screen.getByRole("menuitem", { name: "Delete chat" })).toBeTruthy();
   });
-  it("hides group deletion from members", () => {
+  it("offers members personal group deletion", () => {
     mount(true);
     fireEvent.contextMenu(screen.getByText("Conversation"));
-    expect(screen.queryByRole("menuitem", { name: "Delete group" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete group" }));
+    expect(screen.getByRole("button", { name: "Delete for me" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete for everyone" })).toBeNull();
   });
   it("lets a group owner open the delete confirmation", () => {
     mount(true, "OWNER");

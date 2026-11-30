@@ -22,7 +22,7 @@ import {
   setMessageReaction,
 } from "./api";
 import type { Chat, History, Message, PhotoMessageAction, UnreadActivity } from "./types";
-import { ConfirmDelete } from "./components/ChatActions";
+import { DeleteOptions } from "./components/DeleteOptions";
 import {
   MessageInteraction,
   ForwardDialog,
@@ -164,15 +164,8 @@ function ChatRoom({ chatId }: { chatId: number }) {
   const [editing, setEditing] = useState<Message>();
   const savedDraft = useRef("");
   const [selected, setSelected] = useState<number[]>([]);
-  const [deleting, setDeleting] = useState<number[]>([]);
+  const [deletion, setDeletion] = useState<{ ids: number[]; anchor?: HTMLElement }>();
   const [forwarding, setForwarding] = useState<{ ids: number[]; photoId?: string }>();
-  const canDeleteSelection =
-    selected.length > 0 &&
-    selected.every((id) =>
-      history.data?.messages.some(
-        (m) => m.id === id && m.senderId === user?.id,
-      ),
-    );
   const toggleSelected = (id: number) =>
     setSelected((current) =>
       current.includes(id)
@@ -881,6 +874,18 @@ function ChatRoom({ chatId }: { chatId: number }) {
       accept: policy.data?.audioMimeTypes ?? [],
     },
   ] as const;
+  const conversation = history.data?.chat;
+  const peer = history.data?.users[0]?.user;
+  const name = conversation?.isGroup ? conversation.name || "Group" : displayName(peer);
+  const groupRole = conversation?.isGroup
+    ? chats.data?.find((chat) => chat.id === chatId)?.myRole ??
+      conversation.participants?.find((member) => member.userId === user?.id)?.role
+    : undefined;
+  const canDeleteForEveryone = !saved && (
+    !conversation?.isGroup || groupRole === "OWNER" || deletion?.ids.every((id) =>
+      history.data?.messages.some((message) => message.id === id && message.senderId === user?.id),
+    )
+  );
   const latestPin = pins.data?.[0];
   const pinnedIds = new Set(pins.data?.map((message) => message.id));
   return (
@@ -918,8 +923,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
             <Button
               variant="ghost"
               size="sm"
-              disabled={!canDeleteSelection}
-              onClick={() => setDeleting(selected)}
+              onClick={() => setDeletion({ ids: selected })}
             >
               <Trash2 className="size-4" />
               Delete
@@ -1145,7 +1149,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
                             <MessageInteraction
                               message={message}
                               own={own}
-                              canDelete={own}
+                              canDelete
                               showReaders={own && !saved}
                               selecting={selected.length > 0}
                               selected={selected.includes(message.id)}
@@ -1160,7 +1164,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
                                   preventScroll: true,
                                 });
                               }}
-                              onDelete={() => setDeleting([message.id])}
+                              onDelete={(anchor) => setDeletion({ ids: [message.id], anchor })}
                               onForward={() => setForwarding({ ids: [message.id] })}
                               pinned={pinned}
                               onPin={() => void togglePin(message.id, pinned)}
@@ -1736,28 +1740,50 @@ function ChatRoom({ chatId }: { chatId: number }) {
           }
         />
       )}
-      <ConfirmDelete
-        open={deleting.length > 0}
-        onClose={() => setDeleting([])}
-        description={`Permanently delete ${deleting.length} message(s) for everyone? This cannot be undone.`}
-        onConfirm={async () => {
-          await deleteMessages(chatId, deleting);
-          void refreshPins();
-          await cache.cancelQueries({
-            queryKey: chatKeys.history(identity, chatId),
-          });
-          cache.setQueryData<History>(
-            chatKeys.history(identity, chatId),
-            (old) => (old ? removeMessagesFromHistory(old, deleting) : old),
-          );
-          setSelected((current) =>
-            current.filter((id) => !deleting.includes(id)),
-          );
-          if (reply && deleting.includes(reply.message.id)) setReply(undefined);
-          if (editing && deleting.includes(editing.id)) cancelEdit();
-          void cache.invalidateQueries({ queryKey: chatKeys.list(identity) });
-        }}
-      />
+      {deletion && (
+        <DeleteOptions
+          variant={deletion.anchor ? "single" : "selection"}
+          anchor={deletion.anchor}
+          title={deletion.ids.length === 1
+            ? "Delete message"
+            : `Delete ${deletion.ids.length} messages`}
+          description={saved
+            ? "Delete from Saved Messages?"
+            : <>Delete from your chat with <strong>{name}</strong>?</>}
+          avatar={!saved && !deletion.anchor && (
+            <IdentityAvatar
+              name={name}
+              avatarId={conversation?.isGroup ? conversation.avatarId : peer?.profile?.avatarId}
+              className="size-14"
+            />
+          )}
+          everyoneLabel={canDeleteForEveryone
+            ? conversation?.isGroup ? "Delete for everyone" : `Delete for me and ${name}`
+            : undefined}
+          onClose={() => setDeletion(undefined)}
+          onConfirm={async (scope) => {
+            const deleting = deletion.ids;
+            await deleteMessages(chatId, deleting, scope);
+            void refreshPins();
+            await cache.cancelQueries({
+              queryKey: chatKeys.history(identity, chatId),
+            });
+            cache.setQueryData<History>(
+              chatKeys.history(identity, chatId),
+              (old) => (old ? removeMessagesFromHistory(old, deleting) : old),
+            );
+            setSelected((current) =>
+              current.filter((id) => !deleting.includes(id)),
+            );
+            if (reply && deleting.includes(reply.message.id)) setReply(undefined);
+            if (editing && deleting.includes(editing.id)) cancelEdit();
+            void cache.invalidateQueries({ queryKey: chatKeys.list(identity) });
+            for (const key of ["shared-content", "message-search", "message-days"]) {
+              void cache.invalidateQueries({ queryKey: [key, identity, chatId] });
+            }
+          }}
+        />
+      )}
       {forwarding && (
         <ForwardDialog
           open={true}

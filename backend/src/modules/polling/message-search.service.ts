@@ -1,3 +1,4 @@
+import { redactHiddenReferences, visibleMessages, visibleMessageSql } from './message-visibility';
 import { SharedContentDto } from './shared-content.dto';
 import { messageRelations } from './message-include';
 import {
@@ -38,6 +39,7 @@ export class MessageSearchService {
     };
     const where: Prisma.MessageWhereInput = {
       chatId,
+      ...visibleMessages(userId),
       kind: 'TEXT',
       ...(query.kind === 'LINK'
         ? links
@@ -50,11 +52,11 @@ export class MessageSearchService {
       Promise.all(
         ['IMAGE', 'VIDEO', 'AUDIO', 'MUSIC'].map((kind) =>
           this.prisma.uploadFile.count({
-            where: { chatId, messageId: { not: null }, kind },
+            where: { chatId, message: { is: visibleMessages(userId) }, kind },
           }),
         ),
       ),
-      this.prisma.message.count({ where: { chatId, kind: 'TEXT', ...links } }),
+      this.prisma.message.count({ where: { chatId, kind: 'TEXT', ...links, ...visibleMessages(userId) } }),
       query.kind
         ? this.prisma.message.findMany({
             where,
@@ -78,7 +80,7 @@ export class MessageSearchService {
           MUSIC: mediaCounts[3],
           LINK: linkCount,
         },
-        messages: page,
+        messages: await redactHiddenReferences(this.prisma, page, userId),
         nextCursor: messages.length > 20 ? page.at(-1)!.id : null,
       },
       message: 'Shared content loaded',
@@ -112,6 +114,7 @@ export class MessageSearchService {
           "id" AS "messageId"
         FROM "Message"
         WHERE "chatId" = ${chatId}
+          AND ${visibleMessageSql(Prisma.sql`"Message".id`, userId)}
           AND "createdAt" >= (${from.toISOString()}::timestamptz AT TIME ZONE 'UTC')
           AND "createdAt" < (${to.toISOString()}::timestamptz AT TIME ZONE 'UTC')
         ORDER BY "date", "createdAt", "id"
@@ -148,6 +151,7 @@ export class MessageSearchService {
           ), '[]'::json) AS "music"
         FROM "Message" m
         WHERE m."chatId" = ${chatId} AND m."kind" = 'TEXT'
+          AND ${visibleMessageSql(Prisma.sql`m.id`, userId)}
           AND (
             m."content" ILIKE ${pattern}
             OR EXISTS (
@@ -199,7 +203,7 @@ export class MessageSearchService {
       query.afterId
         ? []
         : this.prisma.message.findMany({
-            where: { chatId, id: { lt: cursor } },
+            where: { chatId, ...visibleMessages(userId), id: { lt: cursor } },
             include,
             orderBy: { id: 'desc' },
             take: query.aroundId ? 25 : 50,
@@ -209,6 +213,7 @@ export class MessageSearchService {
         : this.prisma.message.findMany({
             where: {
               chatId,
+              ...visibleMessages(userId),
               id: query.aroundId ? { gte: cursor } : { gt: cursor },
             },
             include,
@@ -224,12 +229,12 @@ export class MessageSearchService {
     const lastId = messages.at(-1)?.id ?? cursor;
     const [older, newer] = await Promise.all([
       this.prisma.message.findFirst({
-        where: { chatId, id: { lt: firstId } },
+        where: { chatId, ...visibleMessages(userId), id: { lt: firstId } },
         select: { id: true },
         orderBy: { id: 'desc' },
       }),
       this.prisma.message.findFirst({
-        where: { chatId, id: { gt: lastId } },
+        where: { chatId, ...visibleMessages(userId), id: { gt: lastId } },
         select: { id: true },
         orderBy: { id: 'asc' },
       }),
@@ -238,7 +243,7 @@ export class MessageSearchService {
       statusCode: 200,
       message: 'Message context loaded',
       data: {
-        messages,
+        messages: await redactHiddenReferences(this.prisma, messages, userId),
         unreadIds: messages
           .filter(
             (message) =>

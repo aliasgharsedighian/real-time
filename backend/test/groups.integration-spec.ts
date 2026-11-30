@@ -470,7 +470,7 @@ describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
     ).rejects.toThrow('Invalid message IDs');
     await http()
       .delete(`chats/${group.id}/messages`)
-      .send({ messageIds: [message.id] })
+      .send({ scope: 'everyone', messageIds: [message.id] })
       .expect(200);
     await http().get(url).expect(404);
     expect(
