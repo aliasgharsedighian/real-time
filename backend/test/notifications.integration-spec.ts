@@ -331,7 +331,7 @@ describe('message notification integration', () => {
         });
         expect(message.id).toBeGreaterThan(0);
         await until(() => inboxUpdates.mock.calls.length > 0);
-        expect(inboxUpdates).toHaveBeenCalledWith({ chatId });
+        expect(inboxUpdates).toHaveBeenCalledWith({ chatId, messageId: message.id });
       }
       expect(banners).not.toHaveBeenCalled();
       expect(sent).toHaveLength(baseline);

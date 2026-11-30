@@ -125,3 +125,12 @@ export function isUnauthorized(error: unknown) {
     (error instanceof ApiError && error.status === 401)
   );
 }
+
+export function isResourceUnavailable(error: unknown) {
+  const status = axios.isAxiosError(error)
+    ? error.response?.status
+    : error instanceof ApiError
+      ? error.status
+      : undefined;
+  return status === 403 || status === 404;
+}

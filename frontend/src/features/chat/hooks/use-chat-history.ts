@@ -82,21 +82,13 @@ export function useChatHistory(chatId: number, userId?: number) {
         }
         if (old?.window) old = undefined;
       }
-      let synchronized = old
-        ? await syncMessages(
-            chatId,
-            [
-              ...new Set(
-                [
-                  ...old.messages,
-                  ...(old.window?.afterId ? [] : latest.messages),
-                ].map((message) => message.id),
-              ),
-            ],
-            signal,
-          )
-        : [];
+      let synchronized: Message[] = [];
       if (old) {
+        const ids = new Set(
+          [...old.messages, ...(old.window?.afterId ? [] : latest.messages)]
+            .map((message) => message.id),
+        );
+        synchronized = await syncMessages(chatId, [...ids], signal);
         const current = cache.getQueryData<History>(key);
         synchronized = preserveReactions(synchronized, current?.messages);
         const previous = new Map(
@@ -119,6 +111,14 @@ export function useChatHistory(chatId: number, userId?: number) {
           .filter((message) => !existing.has(message.id))
           .map((message) => message.id);
         if (removed.length) old = removeMessagesFromHistory(old, removed);
+        if (current && !old.window?.afterId) {
+          const live = current.messages.filter(({ id }) => !ids.has(id));
+          synchronized = mergeMessages(synchronized, live);
+          old = {
+            ...old,
+            unreadIds: [...old.unreadIds, ...current.unreadIds.filter((id) => !ids.has(id))],
+          };
+        }
       }
       opened.current = true;
       // A search window has a gap to the latest history. Never join those lists.
@@ -132,18 +132,24 @@ export function useChatHistory(chatId: number, userId?: number) {
           users: latest.users,
         };
       const latestIds = new Set(latest.messages.map((message) => message.id));
+      const unreadIds = old
+        ? remainingUnread(
+            [
+              ...old.unreadIds.filter((id) => !latestIds.has(id)),
+              ...latest.unreadIds,
+            ],
+            synchronized,
+            userId,
+          )
+        : latest.unreadIds;
       return old
         ? {
             ...latest,
             messages: mergeMessages(synchronized),
-            unreadIds: remainingUnread(
-              [
-                ...old.unreadIds.filter((id) => !latestIds.has(id)),
-                ...latest.unreadIds,
-              ],
-              synchronized,
-              userId,
-            ),
+            unreadIds,
+            unreadCount: latest.unreadCount === undefined
+              ? undefined
+              : Math.max(latest.unreadCount, unreadIds.length),
             nextPage: old.nextPage,
             olderCursor: old.olderCursor,
             window: old.window,
@@ -151,8 +157,11 @@ export function useChatHistory(chatId: number, userId?: number) {
         : latest;
     },
     staleTime: 30_000,
-    refetchOnMount: "always",
+    gcTime: 5 * 60_000,
+    // Search and unread windows deliberately reopen at the current unread/latest view.
+    refetchOnMount: (query) => query.state.data?.window ? "always" : true,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: false,
   });
 
@@ -329,7 +338,7 @@ export function useChatHistory(chatId: number, userId?: number) {
   }
   return {
     ...history,
-    opening: history.isFetching && !history.isFetchedAfterMount,
+    opening: history.isFetching && !history.isFetchedAfterMount && !!history.data?.window,
     loadOlder,
     loadingOlder,
     olderError,

@@ -32,6 +32,10 @@ existing request, response, error, authorization rule, or emitted event.
    generated OpenAPI JSON or Swagger UI. Check required parameters, auth,
    success and error statuses, and the example response against the handler.
 
+For personalized responses kept only in the app's in-memory cache, pass
+`{ noStore: true }` to `@DocumentEndpoint` to emit and document
+`Cache-Control: private, no-store`.
+
 ## Socket.IO events
 
 1. Update [socket-io.md](../backend/src/documentation/socket-io.md) whenever

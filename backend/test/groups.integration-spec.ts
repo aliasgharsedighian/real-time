@@ -308,7 +308,15 @@ describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
     await access(join(directory, stored.storageKey));
     await read(1).expect(200);
     await read(2).expect(403);
-    const history = await http(1).get(`polling/${chat.id}`).expect(200);
+    const history = await http(1)
+      .get(`polling/${chat.id}`)
+      .expect(200)
+      .expect('Cache-Control', 'private, no-store');
+    await http(1)
+      .post(`chats/${chat.id}/messages/sync`)
+      .send({ messageIds: [event.id] })
+      .expect(201)
+      .expect('Cache-Control', 'private, no-store');
     expect(history.body.data.chats).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -839,6 +847,9 @@ describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
     expect(stillWritable.id).toBeDefined();
 
     const docs = await ownerRequest.get('/v1/documentations/openapi.json').expect(200);
+    const historyEndpoint = docs.body.paths['/api/v1/realtime/polling/{id}'].get;
+    expect(historyEndpoint.responses['200'].headers['Cache-Control'].schema.example)
+      .toBe('private, no-store');
     const operation = docs.body.paths[accountPath].delete;
     expect(operation.security).toEqual([{ bearer: [] }]);
     expect(operation.responses['204'].content).toBeUndefined();

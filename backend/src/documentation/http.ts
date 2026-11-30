@@ -1,4 +1,4 @@
-import { applyDecorators } from '@nestjs/common';
+import { applyDecorators, Header } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -41,10 +41,22 @@ export function DocumentEndpoint(
   status: number,
   schema?: SchemaObject | ReferenceObject,
   errorStatuses: number[] = [],
+  { noStore = false }: { noStore?: boolean } = {},
 ) {
+  const cacheControl = 'private, no-store';
   return applyDecorators(
     ApiOperation({ summary }),
-    ApiResponse({ status, description: summary, schema }),
+    ApiResponse({
+      status,
+      description: summary,
+      schema,
+      ...(noStore && {
+        headers: {
+          'Cache-Control': { schema: { type: 'string', example: cacheControl } },
+        },
+      }),
+    }),
+    ...(noStore ? [Header('Cache-Control', cacheControl)] : []),
     ...[...errorStatuses, 429].map(documentError),
   );
 }

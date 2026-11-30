@@ -66,7 +66,7 @@ import { useSession } from "@/features/auth/session-context";
 import { Button } from "@/shared/ui/button";
 import { BrandLoading } from "@/shared/components/BrandLoading";
 import { formatMessageTime, localDateKey } from "@/shared/lib/date";
-import { errorMessage } from "@/shared/lib/api";
+import { errorMessage, isResourceUnavailable } from "@/shared/lib/api";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { displayName } from "@/shared/lib/types";
 import NotFoundPage from "@/pages/NotFoundPage";
@@ -139,7 +139,8 @@ function ChatRoom({ chatId }: { chatId: number }) {
   const location = useLocation();
   const navigate = useNavigate();
   const history = useChatHistory(chatId, user?.id);
-  const room = useChatRoom(chatId, history.isSuccess && !history.opening);
+  const unavailable = isResourceUnavailable(history.error);
+  const room = useChatRoom(chatId, !!history.data && !history.opening && !unavailable);
   const saved = !!history.data?.chat?.savedOwnerId;
   const chats = useChatList(!!history.data?.chat && !saved);
   const inboxChat = chats.data?.find((chat) => chat.id === chatId);
@@ -160,6 +161,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
     queryKey: chatKeys.pins(identity, chatId),
     queryFn: ({ signal }) => getPinnedMessages(chatId, signal),
     enabled: history.isSuccess,
+    staleTime: 60_000,
   });
   const [pinsOpen, setPinsOpen] = useState(false);
   const pinListTrigger = useRef<HTMLButtonElement>(null);
@@ -209,17 +211,9 @@ function ChatRoom({ chatId }: { chatId: number }) {
         current?.message.id === message.id ? { ...current, message } : current,
       );
     };
-    const pinsChanged = (event: { chatId: number }) => {
-      if (event.chatId === chatId) void refreshPins();
-    };
-    const reconnected = () => void refreshPins();
-    socket.on("message:pins", pinsChanged);
-    socket.on("connect", reconnected);
     socket.on("message:updated", updated);
     socket.on("message:deleted", deleted);
     return () => {
-      socket.off("message:pins", pinsChanged);
-      socket.off("connect", reconnected);
       socket.off("message:updated", updated);
       socket.off("message:deleted", deleted);
     };
@@ -854,7 +848,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
   }
   if (history.isPending || history.opening)
     return <BrandLoading message="Loading messages…" />;
-  if (history.isError && !history.data)
+  if (history.isError && (!history.data || unavailable))
     return (
       <div className="space-y-4 p-6 text-center">
         <h1 className="text-xl font-semibold">

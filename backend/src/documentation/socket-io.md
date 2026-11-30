@@ -61,7 +61,7 @@ to 65,536 characters.
 | `error` | `{ message: string }` | Requesting socket |
 | `chat:list` | `ChatListEntry[]` | Requesting socket. Personally deleted conversations and messages are excluded from the list, previews and counts. |
 | `chat:joined` | `{ room: 'chat:<id>', chatId }` | Requesting socket |
-| `chat:updated` | `{ chatId }` | Affected users' devices, including remaining members after account deletion. Refresh the chat summary and open history. |
+| `chat:updated` | `{ chatId, messageId? }` | Affected users' devices, including remaining members after account deletion. After a new text/media message is saved, `messageId` identifies it so clients that already applied `message:new` can reuse the room history. Without `messageId`, refresh the chat summary and revalidate room data. |
 | `account:deleted` | None | All connected devices of the deleted account after deletion commits. Clear the session. The server then disconnects these sockets. |
 | `chat:inbox-updated` | `{ chatId }` | The reader’s devices after message receipts change, or the message author’s devices when their unread reaction summary may have changed. Refresh `chat:list`. |
 | `chat:hidden` | `{ chatId }` | Requesting account’s devices after personal conversation deletion. Clear the local conversation and refresh the chat list. Membership remains active. |

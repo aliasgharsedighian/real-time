@@ -53,8 +53,8 @@ export function ChatDateNavigation({
     queryKey: ["message-days", identity, chatId, range],
     queryFn: ({ signal }) => getMessageDays(chatId, range, signal),
     enabled: open,
-    staleTime: 0,
-    gcTime: 60_000,
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
     retry: false,
   });
   const available = new Map(

@@ -12,8 +12,9 @@ export function useChatList(enabled = true) {
     queryKey: chatKeys.list(identity),
     queryFn: () => getChats(user!.id),
     enabled: enabled && !!user && connected,
-    // Refresh periodically if a socket update was missed.
-    refetchInterval: 10_000,
+    staleTime: 60_000,
+    // Keep a slower fallback for changes missed by the live event stream.
+    refetchInterval: 60_000,
     retry: 1,
   });
 }

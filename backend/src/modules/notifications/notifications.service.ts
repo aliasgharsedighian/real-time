@@ -122,7 +122,7 @@ export class NotificationsService {
     for (const { userId, muted } of chat.participants) {
       server
         .to(`user:${userId}`)
-        .emit('chat:updated', { chatId: message.chatId });
+        .emit('chat:updated', { chatId: message.chatId, messageId: message.id });
       if (userId === message.senderId || muted) continue;
       if (route(userId) === 'push') pushRecipients.push(userId);
     }

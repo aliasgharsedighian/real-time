@@ -129,11 +129,13 @@ export function useChatRoom(chatId: number, enabled: boolean) {
           });
         return;
       }
+      const unreadIds = new Set(data?.unreadIds);
       markRead(
         data?.messages
           .filter(
             (message) =>
               visibility.ids.has(message.id) &&
+              unreadIds.has(message.id) &&
               message.senderId !== userId &&
               !message.readStatuses?.some((receipt) => receipt.userId === userId) &&
               (!message.kind || message.kind === "TEXT"),
@@ -339,7 +341,6 @@ export function useChatRoom(chatId: number, enabled: boolean) {
         ? { ...old, messages: mergeMessages(old.messages, [message]) }
         : old,
     );
-    void cache.invalidateQueries({ queryKey: chatKeys.list(identity) });
     stopTyping();
   }
   return {

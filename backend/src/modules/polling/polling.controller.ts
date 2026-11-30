@@ -74,6 +74,7 @@ export class PollingController {
     200,
     envelope(array(ref('PinnedMessage'))),
     [400, 404],
+    { noStore: true },
   )
   pinnedMessages(@Param() params: GetChatByIdParamsDto, @GetUser() user: User) {
     return this.actions.pinnedMessages(params.id, user.id);
@@ -141,6 +142,7 @@ export class PollingController {
     200,
     envelope(array(ref('Reader'))),
     [400, 404],
+    { noStore: true },
   )
   messageReaders(
     @Param() params: MessageReadersParamsDto,
@@ -151,10 +153,11 @@ export class PollingController {
 
   @Post('realtime/chats/:id/messages/sync')
   @DocumentEndpoint(
-    'Synchronize visible messages by ID',
+    'Synchronize visible messages by ID (personal response)',
     201,
     envelope(array(ref('Message'))),
     [400, 404],
+    { noStore: true },
   )
   syncMessages(
     @Param() params: GetChatByIdParamsDto,
@@ -246,6 +249,7 @@ export class PollingController {
     200,
     envelope(ref('SharedContent')),
     [400, 403],
+    { noStore: true },
   )
   sharedContent(
     @Param() params: GetChatByIdParamsDto,
@@ -260,6 +264,7 @@ export class PollingController {
     200,
     envelope(ref('MessageDays'), 200),
     [400, 403],
+    { noStore: true },
   )
   messageDays(
     @Param() params: GetChatByIdParamsDto,
@@ -276,6 +281,7 @@ export class PollingController {
     200,
     envelope(ref('MessageSearch'), 200),
     [400, 403],
+    { noStore: true },
   )
   searchMessages(
     @Param() params: GetChatByIdParamsDto,
@@ -291,6 +297,7 @@ export class PollingController {
     200,
     envelope(ref('MessageWindow'), 200),
     [400, 403, 404],
+    { noStore: true },
   )
   messageWindow(
     @Param() params: GetChatByIdParamsDto,
@@ -305,6 +312,8 @@ export class PollingController {
     'List visible conversations, including private Saved Messages and personal unread group replies and direct or group reactions',
     200,
     envelope(array(ref('ChatListEntry')), 200),
+    [],
+    { noStore: true },
   )
   async getMessage(@GetUser() user: User) {
     const result = await this.messageService.getMessage(user.id);
@@ -317,6 +326,7 @@ export class PollingController {
     200,
     envelope(ref('ChatHistory'), 200),
     [400, 403],
+    { noStore: true },
   )
   async getMessageById(
     @Param() params: GetChatByIdParamsDto,
@@ -337,6 +347,7 @@ export class PollingController {
     200,
     envelope(array(ref('UnreadMessage')), 200),
     [400, 403],
+    { noStore: true },
   )
   async GetUnreadChatMessage(
     @Param() params: GetChatByIdParamsDto,

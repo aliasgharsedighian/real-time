@@ -31,6 +31,7 @@ describe('paginated history', () => {
     expect(prisma.message.findMany).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
+        select: { id: true },
         where: {
           chatId: 7,
           hiddenFor: { none: { userId: 1 } },

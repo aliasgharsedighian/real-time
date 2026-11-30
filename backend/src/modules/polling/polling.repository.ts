@@ -79,38 +79,22 @@ export class PrsimaPollingRepository {
             select: { id: true },
           })
         : null;
-    const unreadMessages = await this.prisma.message.findMany({
-      where: { ...unreadWhere, id: { in: chat.map((message) => message.id) } },
-      include: {
-        ...messageRelations,
-        attachments: messageAttachments,
-        sender: {
-          select: chatUserSelect,
-        },
-        readStatuses: {
-          where: {
-            userId: {
-              not: userId,
-            },
-          },
-        },
-      },
-      orderBy: {
-        createdAt: 'asc',
-      },
-    });
+    const unreadOnPage = unreadCount && chat.length
+      ? await this.prisma.message.findMany({
+          where: { ...unreadWhere, id: { in: chat.map((message) => message.id) } },
+          select: { id: true },
+        })
+      : [];
+    const unreadIds = new Set(unreadOnPage.map(({ id }) => id));
+    const messages = await redactHiddenReferences(this.prisma, chat.reverse(), userId);
 
     return {
       unreadCount,
       firstUnreadId: firstUnread?.id ?? null,
       users: users?.participants.filter((p) => p.userId !== userId),
       chat: users,
-      chats: await redactHiddenReferences(this.prisma, chat.reverse(), userId),
-      unreadMessages: await redactHiddenReferences(
-        this.prisma,
-        unreadMessages,
-        userId,
-      ),
+      chats: messages,
+      unreadMessages: messages.filter(({ id }) => unreadIds.has(id)),
     };
   }
 

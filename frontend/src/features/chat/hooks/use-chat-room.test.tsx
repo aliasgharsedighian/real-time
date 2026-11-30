@@ -295,7 +295,7 @@ describe("chat room events", () => {
     act(() =>
       cache.setQueryData<History>(key, {
         users: [],
-        unreadIds: [],
+        unreadIds: [8, 9],
         messages: [
           {
             id: 8,
@@ -343,6 +343,16 @@ describe("chat room events", () => {
       fake.emit.mock.calls.filter(([event]) => event === "message:read"),
     ).toHaveLength(1);
     act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(
+      fake.emit.mock.calls.filter(([event]) => event === "message:read"),
+    ).toHaveLength(1);
+    act(() => fake.handlers.get("message:read")!({
+      chatId: 7,
+      messageId: 8,
+      userId: 1,
+      readAt: "2026-11-05T10:02:00.000Z",
+    } as never));
+    act(() => fake.handlers.get("chat:joined")!({ chatId: 7 } as never));
     expect(
       fake.emit.mock.calls.filter(([event]) => event === "message:read"),
     ).toHaveLength(1);

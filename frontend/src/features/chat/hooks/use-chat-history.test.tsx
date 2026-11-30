@@ -26,14 +26,15 @@ function page(ids: number[], nextPage: number | null) {
 }
 function mount(
   cache = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  chatId = 7,
 ) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={cache}>{children}</QueryClientProvider>
   );
   return {
-    ...renderHook(() => useChatHistory(7), { wrapper }),
+    ...renderHook(() => useChatHistory(chatId), { wrapper }),
     cache,
-    key: chatKeys.history("refresh", 7),
+    key: chatKeys.history("refresh", chatId),
   };
 }
 beforeEach(() => {
@@ -65,7 +66,25 @@ describe("incremental chat history", () => {
     expect(result.current.data?.window?.afterId).toBe(31);
   });
 
-  it("rechecks unread messages when reopening with a warm history cache", async () => {
+  it("reuses fresh history on reopening, without another history or sync request", async () => {
+    get.mockResolvedValueOnce(page([10, 11, 12], null));
+    const first = mount();
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+    first.unmount();
+
+    get.mockResolvedValueOnce(page([20], null));
+    const other = mount(first.cache, 8);
+    await waitFor(() => expect(other.result.current.data?.messages[0]?.id).toBe(20));
+    other.unmount();
+
+    const second = mount(first.cache);
+    expect(second.result.current.data?.messages.map(({ id }) => id)).toEqual([10, 11, 12]);
+    expect(second.result.current.isFetching).toBe(false);
+    expect(get.mock.calls.map(([chatId]) => chatId)).toEqual([7, 8]);
+    expect(syncMessages).not.toHaveBeenCalled();
+  });
+
+  it("rechecks unread messages on reopening after a socket invalidation", async () => {
     get.mockResolvedValueOnce(page([10, 11, 12], null));
     const first = mount();
     await waitFor(() =>
@@ -74,13 +93,46 @@ describe("incremental chat history", () => {
     first.unmount();
 
     get.mockResolvedValueOnce({ ...page([10, 11, 12], null), unreadIds: [12] });
+    await first.cache.invalidateQueries({ queryKey: first.key, refetchType: "none" });
     const second = mount(first.cache);
+    expect(second.result.current.data?.unreadIds).toEqual([10, 11, 12]);
+    expect(second.result.current.opening).toBe(false);
     await waitFor(() => expect(second.result.current.data?.unreadIds).toEqual([12]));
     second.unmount();
 
     get.mockResolvedValueOnce({ ...page([10, 11, 12], null), unreadIds: [] });
+    await first.cache.invalidateQueries({ queryKey: first.key, refetchType: "none" });
     const third = mount(first.cache);
     await waitFor(() => expect(third.result.current.data?.unreadIds).toEqual([]));
+  });
+
+  it("keeps a live message arriving while a history sync is in flight", async () => {
+    get.mockResolvedValue({ ...page([10], null), unreadCount: 1 });
+    const { result, cache, key } = mount();
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    let completeSync!: (messages: Message[]) => void;
+    vi.mocked(syncMessages).mockImplementationOnce(
+      () => new Promise((resolve) => { completeSync = resolve; }),
+    );
+    let refetch!: ReturnType<typeof result.current.refetch>;
+    act(() => { refetch = result.current.refetch(); });
+    await waitFor(() => expect(syncMessages).toHaveBeenCalledTimes(1));
+    act(() =>
+      cache.setQueryData<History>(key, (old) => ({
+        ...old!,
+        messages: [...old!.messages, message(12)],
+        unreadIds: [10, 12],
+        unreadCount: 2,
+      })),
+    );
+    await act(async () => {
+      completeSync([message(10)]);
+      await refetch;
+    });
+    await waitFor(() => expect(result.current.data?.unreadIds).toEqual([10, 12]));
+    expect(result.current.data?.messages.map(({ id }) => id)).toEqual([10, 12]);
+    expect(result.current.data?.unreadCount).toBe(2);
   });
 
   it("opens an old result directly and traverses its context without merging the disconnected latest history", async () => {

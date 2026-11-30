@@ -2,7 +2,7 @@ import { applyReactionUpdate } from "@/features/chat/message-cache";
 import { useChatViewport } from "@/shared/hooks/use-chat-viewport";
 import { UserInfoDialog } from "@/features/chat/components/UserInfoDialog";
 import NotificationProvider from "@/features/notifications/NotificationProvider";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { Link, Outlet, useMatch, useNavigate } from "react-router-dom";
 import { ArrowLeft, Search } from "lucide-react";
@@ -34,6 +34,7 @@ import { ChatStatus } from "@/features/chat/components/ChatStatus";
 import { SavedMessagesAvatar } from "@/features/chat/components/SavedMessagesAvatar";
 import { SharedContentSection } from "@/features/chat/components/SharedContentSection";
 import { savedMessagesTitle } from "@/features/chat/chat-identity";
+import { isResourceUnavailable } from "@/shared/lib/api";
 import {
   Dialog,
   DialogContent,
@@ -47,6 +48,16 @@ import {
   VoicePlaybackProvider,
 } from "@/features/chat/components/VoicePlayback";
 import { MusicPlaybackBar } from "@/features/chat/components/MusicPlayback";
+
+const roomQueries = new Set([
+  "messages",
+  "message-readers",
+  "pinned-messages",
+  "message-search",
+  "message-days",
+  "shared-content",
+  "conversation-preview",
+]);
 
 export default function ChatLayout() {
   const { user } = useSession();
@@ -64,6 +75,10 @@ export default function ChatLayout() {
 function ChatLayoutContent() {
   const viewport = useChatViewport();
   const match = useMatch("/dashboard/websocket/:chatId");
+  const currentChatId = useRef<number>(NaN);
+  useEffect(() => {
+    currentChatId.current = Number(match?.params.chatId);
+  }, [match?.params.chatId]);
   const profile = useMatch("/dashboard/profile");
   const calls = useMatch("/dashboard/calls/*");
   const identity = useSessionStore((state) => state.tokens?.refreshToken);
@@ -74,10 +89,11 @@ function ChatLayoutContent() {
   });
   const cache = useQueryClient();
   const navigate = useNavigate();
-  const group = history.data?.chat?.isGroup ? history.data.chat : undefined;
-  const saved = !!history.data?.chat?.savedOwnerId;
+  const room = isResourceUnavailable(history.error) ? undefined : history.data;
+  const group = room?.chat?.isGroup ? room.chat : undefined;
+  const saved = !!room?.chat?.savedOwnerId;
   const [savedInfoOpen, setSavedInfoOpen] = useState(false);
-  const participants = history.data?.users ?? [];
+  const participants = room?.users ?? [];
   const peer = participants[0]?.user;
   const deleted = !saved && !group && !!peer?.deletedAt;
   const title = saved
@@ -87,49 +103,68 @@ function ChatLayoutContent() {
       : displayName(peer);
   useEffect(() => {
     const socket = getSocket();
+    const inboxKey = chatKeys.list(identity);
+    let inboxTimer: ReturnType<typeof setTimeout> | undefined;
+    const belongsToRoom = (key: readonly unknown[], chatId?: number) =>
+      roomQueries.has(String(key[0])) &&
+      key[1] === identity &&
+      (chatId === undefined || key[2] === chatId);
     const refreshInbox = () => {
-      void cache.invalidateQueries({ queryKey: chatKeys.list(identity) });
+      if (inboxTimer !== undefined) return;
+      inboxTimer = setTimeout(() => {
+        inboxTimer = undefined;
+        if (!socket.connected) return;
+        if (cache.isFetching({ queryKey: inboxKey })) refreshInbox();
+        else void cache.invalidateQueries({ queryKey: inboxKey });
+      }, 350);
     };
-    const cancelInbox = () => {
-      void cache.cancelQueries({ queryKey: chatKeys.list(identity) });
+    const reconnected = () => {
+      refreshInbox();
+      void cache.invalidateQueries({
+        predicate: ({ queryKey }) =>
+          belongsToRoom(queryKey) && queryKey[0] !== "messages",
+      });
     };
-    const updated = ({ chatId }: { chatId: number }) => {
+    const disconnected = () => {
+      void cache.cancelQueries({ queryKey: inboxKey });
       void cache.invalidateQueries({
-        queryKey: ["shared-content", identity, chatId],
+        predicate: ({ queryKey }) => belongsToRoom(queryKey),
+        refetchType: "none",
       });
+    };
+    const inboxUpdated = ({ chatId }: { chatId: number }) => {
+      refreshInbox();
+      if (chatId !== currentChatId.current)
+        void cache.invalidateQueries({
+          queryKey: chatKeys.history(identity, chatId),
+          refetchType: "none",
+        });
+    };
+    const updated = ({ chatId, messageId }: { chatId: number; messageId?: number }) => {
+      refreshInbox();
+      const historyKey = chatKeys.history(identity, chatId);
+      const received = messageId !== undefined && cache
+        .getQueryData<History>(historyKey)?.messages.some(({ id }) => id === messageId);
       void cache.invalidateQueries({
-        queryKey: ["message-search", identity, chatId],
+        predicate: ({ queryKey }) => belongsToRoom(queryKey, chatId) &&
+          (messageId === undefined || !["pinned-messages", "message-readers"].includes(String(queryKey[0]))) &&
+          (queryKey[0] !== "messages" || !received),
       });
-      void cache.invalidateQueries({
-        queryKey: ["message-days", identity, chatId],
-      });
-      void cache.invalidateQueries({ queryKey: ["user-profile", identity] });
+      if (messageId === undefined)
+        void cache.invalidateQueries({ queryKey: ["user-profile", identity] });
+    };
+    const pinsChanged = ({ chatId }: { chatId: number }) => {
       void cache.invalidateQueries({ queryKey: chatKeys.pins(identity, chatId) });
-      void cache.invalidateQueries({ queryKey: ["message-readers", identity, chatId] });
-      void cache.invalidateQueries({ queryKey: chatKeys.list(identity) });
-      void cache.invalidateQueries({
-        queryKey: chatKeys.history(identity, chatId),
-      });
     };
     const removed = ({ chatId }: { chatId: number }) => {
       cache.removeQueries({
-        predicate: (query) =>
-          [
-            "messages",
-            "message-readers",
-            "pinned-messages",
-            "message-search",
-            "message-days",
-            "shared-content",
-          ].includes(String(query.queryKey[0])) &&
-          query.queryKey[1] === identity &&
-          query.queryKey[2] === chatId,
+        predicate: ({ queryKey }) => belongsToRoom(queryKey, chatId),
       });
       for (const key of Object.keys(sessionStorage))
         if (key.startsWith("beam-draft:") && key.endsWith(`:${chatId}`))
           sessionStorage.removeItem(key);
-      void cache.invalidateQueries({ queryKey: chatKeys.list(identity) });
-      if (Number(match?.params.chatId) === chatId)
+      refreshInbox();
+      if (currentChatId.current === chatId)
         navigate("/dashboard", { replace: true });
     };
     const permanentlyRemoved = (event: { chatId: number }) => {
@@ -137,30 +172,38 @@ function ChatLayoutContent() {
       removed(event);
     };
     const reactionsChanged = (update: ReactionUpdate) => {
+      const queryKey = chatKeys.history(identity, update.chatId);
+      const state = cache.getQueryState(queryKey);
       cache.setQueryData<History>(
-        chatKeys.history(identity, update.chatId),
+        queryKey,
         (old) => applyReactionUpdate(old, update),
+        { updatedAt: state?.dataUpdatedAt },
       );
+      if (state?.isInvalidated)
+        void cache.invalidateQueries({ queryKey, refetchType: "none" });
     };
-    socket.on("connect", refreshInbox);
-    socket.on("disconnect", cancelInbox);
+    socket.on("connect", reconnected);
+    socket.on("disconnect", disconnected);
     socket.on("message:new", refreshInbox);
-    socket.on("chat:inbox-updated", refreshInbox);
+    socket.on("chat:inbox-updated", inboxUpdated);
+    socket.on("message:pins", pinsChanged);
     socket.on("message:reactions", reactionsChanged);
     socket.on("chat:updated", updated);
     socket.on("chat:removed", permanentlyRemoved);
     socket.on("chat:hidden", removed);
     return () => {
-      socket.off("connect", refreshInbox);
-      socket.off("disconnect", cancelInbox);
+      clearTimeout(inboxTimer);
+      socket.off("connect", reconnected);
+      socket.off("disconnect", disconnected);
       socket.off("message:new", refreshInbox);
-      socket.off("chat:inbox-updated", refreshInbox);
+      socket.off("chat:inbox-updated", inboxUpdated);
+      socket.off("message:pins", pinsChanged);
       socket.off("message:reactions", reactionsChanged);
       socket.off("chat:updated", updated);
       socket.off("chat:removed", permanentlyRemoved);
       socket.off("chat:hidden", removed);
     };
-  }, [cache, identity, match?.params.chatId, navigate]);
+  }, [cache, identity, navigate]);
   return (
     <SidebarProvider
       ref={viewport}
