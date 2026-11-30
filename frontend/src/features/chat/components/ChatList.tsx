@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { Skeleton } from "@/shared/ui/skeleton";
+import { ChatListSkeleton } from "./ChatLoading";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { deletedAccountName } from "@/shared/lib/types";
 import { chatTitle, deletedPeer } from "../chat-identity";
@@ -145,17 +145,7 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        {chats.isPending && (
-          <div role="status" className="space-y-4 p-3">
-            <span className="sr-only">Loading chats…</span>
-            {[1, 2, 3, 4].map((id) => (
-              <div key={id} className="flex items-center gap-3">
-                <Skeleton className="size-11 rounded-full" />
-                <Skeleton className="h-12 flex-1" />
-              </div>
-            ))}
-          </div>
-        )}
+        {chats.isPending && <ChatListSkeleton />}
         {chats.isError && (
           <div className="space-y-3 p-4 text-center text-sm">
             <p role="alert">{errorMessage(chats.error)}</p>

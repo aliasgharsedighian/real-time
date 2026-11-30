@@ -1,8 +1,13 @@
 import { lazy, Suspense } from "react";
-import { Outlet, type RouteObject } from "react-router-dom";
+import { Outlet, useMatch, type RouteObject } from "react-router-dom";
 import { ProtectedRoute } from "@/features/auth/ProtectedRoute";
 import HomePage from "@/pages/HomePage";
 import { BrandLoading } from "@/shared/components/BrandLoading";
+import {
+  ChatHeaderSkeleton,
+  ChatListSkeleton,
+  ChatRoomSkeleton,
+} from "@/features/chat/components/ChatLoading";
 
 const ChatLayout = lazy(() => import("./layouts/ChatLayout"));
 const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
@@ -14,10 +19,30 @@ const CallPage = lazy(() => import("@/features/calls/CallPage"));
 const NotFoundPage = lazy(() => import("@/pages/NotFoundPage"));
 
 function RouteBoundary() {
+  const chat = useMatch("/dashboard/websocket/:chatId");
+  const inbox = useMatch("/dashboard");
   return (
     <Suspense
       fallback={
-        <BrandLoading />
+        chat || inbox ? (
+          <div className="flex h-dvh overflow-hidden">
+            <div
+              className={`${chat ? "hidden md:block" : "block"} w-full shrink-0 border-r border-border bg-sidebar px-2 pt-20 md:w-[21rem]`}
+            >
+              <ChatListSkeleton />
+            </div>
+            <div
+              className={`${chat ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col`}
+            >
+              <div className="flex min-h-18 items-center border-b border-border px-5">
+                {chat && <ChatHeaderSkeleton />}
+              </div>
+              {chat && <ChatRoomSkeleton />}
+            </div>
+          </div>
+        ) : (
+          <BrandLoading />
+        )
       }
     >
       <Outlet />

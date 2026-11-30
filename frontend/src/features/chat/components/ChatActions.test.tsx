@@ -8,9 +8,10 @@ import {
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ConversationActions } from "./ChatActions";
-import { getHistory, muteChat } from "../api";
-vi.mock("../api", () => ({
+import { ChatHeaderActions, ConversationActions } from "./ChatActions";
+import { chatKeys, deleteChat, getHistory, muteChat } from "../api";
+vi.mock("../api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api")>()),
   muteChat: vi.fn(),
   deleteChat: vi.fn(),
   getHistory: vi.fn(),
@@ -45,6 +46,41 @@ function touch(element: HTMLElement, type: string, x: number, y = 100) {
 }
 describe("conversation actions", () => {
   beforeEach(() => vi.clearAllMocks());
+  it("offers profile, mute and confirmed deletion from the chat header", async () => {
+    vi.mocked(muteChat).mockResolvedValue(undefined);
+    const chat = {
+      id: 1,
+      isGroup: false,
+      muted: false,
+      createdAt: "2026-11-05T00:00:00Z",
+      participants: [],
+      messages: [],
+    };
+    const cache = new QueryClient();
+    cache.setQueryData(chatKeys.list(undefined), [chat]);
+    const onViewProfile = vi.fn();
+    render(
+      <QueryClientProvider client={cache}>
+        <MemoryRouter>
+          <ChatHeaderActions chat={chat} onViewProfile={onViewProfile} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Chat actions" });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: "View profile" }));
+    expect(onViewProfile).toHaveBeenCalledOnce();
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: "Mute chat" }));
+    await waitFor(() => expect(muteChat).toHaveBeenCalledWith(1, true));
+    fireEvent.click(trigger);
+    expect(await screen.findByRole("button", { name: "Unmute chat" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Delete chat" }));
+    expect(screen.getByRole("button", { name: "Delete for me" })).toBeTruthy();
+    expect(deleteChat).not.toHaveBeenCalled();
+  });
   it("previews history in a separate cache and keeps the unread badge when scrolling", async () => {
     vi.mocked(getHistory).mockResolvedValue({
       messages: [

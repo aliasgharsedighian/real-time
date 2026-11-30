@@ -64,7 +64,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { SendIcon, Paperclip, X, Mic, Smile, ChevronDown, Image, FileText, Music } from "lucide-react";
 import { useSession } from "@/features/auth/session-context";
 import { Button } from "@/shared/ui/button";
-import { BrandLoading } from "@/shared/components/BrandLoading";
+import { ChatMessageSkeleton, ChatRoomSkeleton } from "./components/ChatLoading";
 import { formatMessageTime, localDateKey } from "@/shared/lib/date";
 import { errorMessage, isResourceUnavailable } from "@/shared/lib/api";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
@@ -847,7 +847,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
     }
   }
   if (history.isPending || history.opening)
-    return <BrandLoading message="Loading messages…" />;
+    return <ChatRoomSkeleton />;
   if (history.isError && (!history.data || unavailable))
     return (
       <div className="space-y-4 p-6 text-center">
@@ -960,7 +960,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
           </div>
         )}
         {history.navigating && (
-          <BrandLoading compact message="Opening conversation…" />
+          <ChatMessageSkeleton message="Opening conversation…" />
         )}
         {!!history.navigationError && (
           <p role="alert" className="px-4 py-2 text-xs text-destructive">
@@ -994,7 +994,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
           >
             <div ref={content}>
               {history.loadingOlder ? (
-                <BrandLoading compact message="Loading earlier messages…" />
+                <ChatMessageSkeleton message="Loading earlier messages…" />
               ) : (history.data?.window?.beforeId ??
                 history.data?.olderCursor ??
                 history.data?.nextPage) ? (
@@ -1310,7 +1310,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
                 );
               })}
               {history.loadingNewer ? (
-                <BrandLoading compact message="Loading newer messages…" />
+                <ChatMessageSkeleton message="Loading newer messages…" />
               ) : history.data?.window?.afterId ? (
                 <div className="py-3 text-center">
                   <Button

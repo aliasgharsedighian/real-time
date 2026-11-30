@@ -4,7 +4,6 @@ import AuthButton from "@/features/auth/components/AuthButton";
 import { Button } from "@/shared/ui/button";
 import { errorMessage } from "@/shared/lib/api";
 import { useSessionStore } from "@/features/auth/session-store";
-import { ThemeToggle } from "@/shared/components/ThemeToggle";
 import { Brand } from "@/shared/components/Brand";
 import { BrandLoading } from "@/shared/components/BrandLoading";
 import { Link } from "react-router-dom";
@@ -16,7 +15,6 @@ export default function LoginPage() {
   return (
     <main className="brand-scene grid min-h-dvh place-items-center p-5">
       <div className="brand-panel flex w-full max-w-md flex-col items-center gap-6 rounded-[2rem] p-6 py-10 text-center sm:p-10">
-        <ThemeToggle />
         <Link to="/" aria-label="BatGram home">
           <Brand variant="vertical" className="w-56" />
         </Link>

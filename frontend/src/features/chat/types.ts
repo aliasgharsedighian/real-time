@@ -76,6 +76,7 @@ export interface Participant {
   chatId: number;
   user: User;
   role?: "OWNER" | "MEMBER";
+  muted?: boolean;
   joinedAt?: string;
 }
 export interface UnreadActivity {

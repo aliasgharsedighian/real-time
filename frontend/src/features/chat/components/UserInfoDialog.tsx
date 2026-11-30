@@ -35,6 +35,8 @@ export function UserInfoDialog({
   label,
   presenceChatId,
   onLeaveForSharedPhoto,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   userId: number;
   children: ReactNode;
@@ -42,8 +44,12 @@ export function UserInfoDialog({
   label?: string;
   presenceChatId?: number;
   onLeaveForSharedPhoto?: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
+  const setOpen = onOpenChange ?? setLocalOpen;
   return (
     <>
       <button

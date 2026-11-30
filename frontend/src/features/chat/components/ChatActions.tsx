@@ -2,7 +2,15 @@ import { ConversationPreview } from "./ConversationPreview";
 import { useHorizontalSwipe } from "../hooks/use-horizontal-swipe";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Bell, BellOff, Eye, MoreHorizontal, Trash2 } from "lucide-react";
+import {
+  Bell,
+  BellOff,
+  Eye,
+  MoreHorizontal,
+  MoreVertical,
+  Trash2,
+  UserRound,
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -10,9 +18,13 @@ import { DeleteOptions } from "./DeleteOptions";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { chatTitle, deletedPeer } from "../chat-identity";
 import { Button } from "@/shared/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { errorMessage } from "@/shared/lib/api";
-import { deleteChat, muteChat } from "../api";
-import type { Chat } from "../types";
+import { useSessionStore } from "@/features/auth/session-store";
+import { chatKeys, deleteChat, muteChat } from "../api";
+import { useChatList } from "../hooks/use-chat-list";
+import { useSession } from "@/features/auth/session-context";
+import type { Chat, ChatDetails, History } from "../types";
 
 export interface MenuAction {
   label: string;
@@ -129,6 +141,183 @@ export function ActionMenu({
   );
 }
 
+function useConversationMute(chat: Pick<ChatDetails, "id" | "muted">) {
+  const [busy, setBusy] = useState(false);
+  const cache = useQueryClient();
+  const identity = useSessionStore((state) => state.tokens?.refreshToken);
+
+  async function toggleMute() {
+    const muted = !chat.muted;
+    setBusy(true);
+    try {
+      await muteChat(chat.id, muted);
+      const listKey = chatKeys.list(identity);
+      cache.setQueryData<Chat[]>(listKey, (list) =>
+        list?.map((item) => item.id === chat.id ? { ...item, muted } : item),
+      );
+      cache.setQueryData<History>(chatKeys.history(identity, chat.id), (history) =>
+        history?.chat ? { ...history, chat: { ...history.chat, muted } } : history,
+      );
+      await cache.invalidateQueries({ queryKey: listKey });
+      return true;
+    } catch (error) {
+      toast.error(errorMessage(error));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return { busy, toggleMute };
+}
+
+function DeleteConversation({
+  chat,
+  onClose,
+}: {
+  chat: ChatDetails;
+  onClose: () => void;
+}) {
+  const cache = useQueryClient();
+  const navigate = useNavigate();
+  const name = chatTitle(chat);
+  const canDeleteForEveryone = !chat.isGroup || chat.myRole === "OWNER";
+
+  return (
+    <DeleteOptions
+      variant="chat"
+      title={chat.isGroup ? "Delete group chat" : "Delete chat"}
+      description={
+        <>Delete your conversation with <strong>{name}</strong>?</>
+      }
+      avatar={
+        <IdentityAvatar
+          name={name}
+          deleted={deletedPeer(chat)}
+          avatarId={chat.isGroup ? chat.avatarId : chat.participants[0]?.user.profile?.avatarId}
+          className="size-16"
+        />
+      }
+      everyoneLabel={canDeleteForEveryone
+        ? chat.isGroup ? "Delete for everyone" : `Delete for me and ${name}`
+        : undefined}
+      onClose={onClose}
+      onConfirm={async (scope) => {
+        await deleteChat(chat.id, scope);
+        cache.removeQueries({
+          queryKey: ["messages"],
+          predicate: (query) => query.queryKey[2] === chat.id,
+        });
+        await cache.invalidateQueries({ queryKey: ["chats"] });
+        for (const key of Object.keys(sessionStorage))
+          if (key.startsWith("beam-draft:") && key.endsWith(`:${chat.id}`))
+            sessionStorage.removeItem(key);
+        if (window.location.pathname === `/dashboard/websocket/${chat.id}`)
+          navigate("/dashboard", { replace: true });
+      }}
+    />
+  );
+}
+
+export function ChatHeaderActions({
+  chat,
+  onViewProfile,
+}: {
+  chat: ChatDetails;
+  onViewProfile: () => void;
+}) {
+  const { user } = useSession();
+  const chats = useChatList();
+  const listedChat = chats.data?.find((item) => item.id === chat.id);
+  const membership = chat.participants.find((member) => member.userId === user?.id);
+  const muted = listedChat?.muted ?? chat.muted ?? membership?.muted;
+  const { busy, toggleMute } = useConversationMute({ id: chat.id, muted });
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const openingDialog = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  function showDialog(show: () => void) {
+    openingDialog.current = true;
+    setOpen(false);
+    show();
+  }
+
+  return (
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            ref={trigger}
+            variant="ghost"
+            size="icon"
+            className="size-11"
+            aria-label="Chat actions"
+          >
+            <MoreVertical />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          aria-label="Chat actions"
+          className="w-48 rounded-xl p-1.5"
+          onCloseAutoFocus={(event) => {
+            if (openingDialog.current) event.preventDefault();
+            openingDialog.current = false;
+          }}
+        >
+          {!chat.savedOwnerId && (
+            <Button
+              variant="ghost"
+              className="h-11 w-full justify-start text-destructive hover:text-destructive"
+              onClick={() => showDialog(() => setConfirm(true))}
+            >
+              <Trash2 />
+              Delete chat
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            className="h-11 w-full justify-start"
+            disabled={busy || muted === undefined}
+            onClick={() => {
+              setOpen(false);
+              void toggleMute();
+            }}
+          >
+            {muted ? <Bell /> : <BellOff />}
+            {muted ? "Unmute chat" : "Mute chat"}
+          </Button>
+          <Button
+            variant="ghost"
+            className="h-11 w-full justify-start"
+            onClick={() => showDialog(onViewProfile)}
+          >
+            <UserRound />
+            {chat.savedOwnerId
+              ? "View saved messages"
+              : chat.isGroup
+                ? "View group info"
+                : "View profile"}
+          </Button>
+        </PopoverContent>
+      </Popover>
+      {confirm && (
+        <DeleteConversation
+          chat={{
+            ...chat,
+            myRole: listedChat?.myRole ?? chat.myRole ?? membership?.role,
+          }}
+          onClose={() => {
+            setConfirm(false);
+            trigger.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 export function ConversationActions({
   chat,
   children,
@@ -148,12 +337,8 @@ export function ConversationActions({
   useEffect(() => cancelHold, []);
   const [swiped, setSwiped] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const cache = useQueryClient();
-  const navigate = useNavigate();
+  const { busy, toggleMute } = useConversationMute(chat);
   const canDelete = !chat.savedOwnerId;
-  const canDeleteForEveryone = !chat.isGroup || chat.myRole === "OWNER";
-  const name = chatTitle(chat);
   const swipe = useHorizontalSwipe({
     restingOffset: swiped ? -(canDelete ? 144 : 76) : 0,
     minOffset: -(canDelete ? 144 : 76),
@@ -162,17 +347,8 @@ export function ConversationActions({
     enabled: !position && !confirm && !preview,
     onCommit: (direction) => setSwiped(direction === "left"),
   });
-  async function toggleMute() {
-    setBusy(true);
-    try {
-      await muteChat(chat.id, !chat.muted);
-      await cache.invalidateQueries({ queryKey: ["chats"] });
-      setSwiped(false);
-    } catch (error) {
-      toast.error(errorMessage(error));
-    } finally {
-      setBusy(false);
-    }
+  async function toggleRowMute() {
+    if (await toggleMute()) setSwiped(false);
   }
   return (
     <>
@@ -197,7 +373,7 @@ export function ConversationActions({
             tabIndex={swiped ? 0 : -1}
             className="h-full w-16 flex-col gap-1 bg-amber-500 text-white hover:bg-amber-600"
             disabled={busy}
-            onClick={() => void toggleMute()}
+            onClick={() => void toggleRowMute()}
           >
             {chat.muted ? <Bell /> : <BellOff />}
             <span className="text-xs">{chat.muted ? "Unmute" : "Mute"}</span>
@@ -299,7 +475,7 @@ export function ConversationActions({
                   ? "Unmute notifications"
                   : "Mute notifications",
                 icon: <BellOff className="size-4" />,
-                run: () => void toggleMute(),
+                run: () => void toggleRowMute(),
               },
               ...(canDelete
                 ? [
@@ -315,38 +491,7 @@ export function ConversationActions({
           />
         )}
         {confirm && (
-          <DeleteOptions
-            variant="chat"
-            title={chat.isGroup ? "Delete group chat" : "Delete chat"}
-            description={
-              <>Delete your conversation with <strong>{name}</strong>?</>
-            }
-            avatar={
-              <IdentityAvatar
-                name={name}
-                deleted={deletedPeer(chat)}
-                avatarId={chat.isGroup ? chat.avatarId : chat.participants[0]?.user.profile?.avatarId}
-                className="size-16"
-              />
-            }
-            everyoneLabel={canDeleteForEveryone
-              ? chat.isGroup ? "Delete for everyone" : `Delete for me and ${name}`
-              : undefined}
-            onClose={() => setConfirm(false)}
-            onConfirm={async (scope) => {
-              await deleteChat(chat.id, scope);
-              cache.removeQueries({
-                queryKey: ["messages"],
-                predicate: (query) => query.queryKey[2] === chat.id,
-              });
-              await cache.invalidateQueries({ queryKey: ["chats"] });
-              for (const key of Object.keys(sessionStorage))
-                if (key.startsWith("beam-draft:") && key.endsWith(`:${chat.id}`))
-                  sessionStorage.removeItem(key);
-              if (window.location.pathname === `/dashboard/websocket/${chat.id}`)
-                navigate("/dashboard", { replace: true });
-            }}
-          />
+          <DeleteConversation chat={chat} onClose={() => setConfirm(false)} />
         )}
       </div>
       {preview && (
@@ -360,7 +505,7 @@ export function ConversationActions({
                   variant="ghost"
                   className="w-full justify-start"
                   disabled={busy}
-                  onClick={() => void toggleMute()}
+                  onClick={() => void toggleRowMute()}
                 >
                   {chat.muted ? <Bell /> : <BellOff />}
                   {chat.muted ? "Unmute" : "Mute"}

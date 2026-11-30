@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import AuthButton from "@/features/auth/components/AuthButton";
-import { ThemeToggle } from "./ThemeToggle";
 import { Brand } from "./Brand";
 
 export default function Header() {
@@ -10,7 +9,6 @@ export default function Header() {
         <Brand className="w-36 sm:w-48" />
       </Link>
       <div className="flex items-center gap-3">
-        <ThemeToggle />
         <Link
           className="hidden text-sm hover:text-brand sm:block"
           to="/dashboard"

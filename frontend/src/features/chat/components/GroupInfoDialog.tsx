@@ -45,11 +45,17 @@ type Confirmation = {
 export function GroupInfoDialog({
   chat,
   trigger,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   chat: ChatDetails;
   trigger?: ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
+  const setOpen = onOpenChange ?? setLocalOpen;
   return (
     <>
       {trigger ? (

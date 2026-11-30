@@ -2,7 +2,7 @@ import { applyReactionUpdate } from "@/features/chat/message-cache";
 import { useChatViewport } from "@/shared/hooks/use-chat-viewport";
 import { UserInfoDialog } from "@/features/chat/components/UserInfoDialog";
 import NotificationProvider from "@/features/notifications/NotificationProvider";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { Link, Outlet, useMatch, useNavigate } from "react-router-dom";
 import { ArrowLeft, Search } from "lucide-react";
@@ -24,7 +24,11 @@ import { chatKeys } from "@/features/chat/api";
 import type { History, ReactionUpdate } from "@/features/chat/types";
 import { useSessionStore } from "@/features/auth/session-store";
 import { displayName } from "@/shared/lib/types";
-import { ThemeToggle } from "@/shared/components/ThemeToggle";
+import { ChatHeaderActions } from "@/features/chat/components/ChatActions";
+import {
+  ChatHeaderSkeleton,
+  ChatRoomSkeleton,
+} from "@/features/chat/components/ChatLoading";
 import { Brand } from "@/shared/components/Brand";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { Button } from "@/shared/ui/button";
@@ -75,15 +79,16 @@ export default function ChatLayout() {
 function ChatLayoutContent() {
   const viewport = useChatViewport();
   const match = useMatch("/dashboard/websocket/:chatId");
+  const chatId = Number(match?.params.chatId);
   const currentChatId = useRef<number>(NaN);
   useEffect(() => {
-    currentChatId.current = Number(match?.params.chatId);
-  }, [match?.params.chatId]);
+    currentChatId.current = chatId;
+  }, [chatId]);
   const profile = useMatch("/dashboard/profile");
   const calls = useMatch("/dashboard/calls/*");
   const identity = useSessionStore((state) => state.tokens?.refreshToken);
   const history = useQuery<History>({
-    queryKey: chatKeys.history(identity, Number(match?.params.chatId)),
+    queryKey: chatKeys.history(identity, chatId),
     queryFn: skipToken,
     enabled: false,
   });
@@ -92,7 +97,12 @@ function ChatLayoutContent() {
   const room = isResourceUnavailable(history.error) ? undefined : history.data;
   const group = room?.chat?.isGroup ? room.chat : undefined;
   const saved = !!room?.chat?.savedOwnerId;
-  const [savedInfoOpen, setSavedInfoOpen] = useState(false);
+  const [infoChatId, setInfoChatId] = useState<number>();
+  const infoOpen = infoChatId === chatId;
+  useEffect(() => setInfoChatId(undefined), [chatId]);
+  function setInfoOpen(open: boolean) {
+    setInfoChatId(open ? chatId : undefined);
+  }
   const participants = room?.users ?? [];
   const peer = participants[0]?.user;
   const deleted = !saved && !group && !!peer?.deletedAt;
@@ -236,8 +246,10 @@ function ChatLayoutContent() {
             />
             <Separator orientation="vertical" className="hidden h-6 md:block" />
             {match ? (
-              saved ? (
-                <Dialog open={savedInfoOpen} onOpenChange={setSavedInfoOpen}>
+              history.isPending && Number.isSafeInteger(chatId) && chatId > 0 ? (
+                <ChatHeaderSkeleton />
+              ) : saved ? (
+                <Dialog open={infoOpen} onOpenChange={setInfoOpen}>
                   <DialogTrigger className="flex min-w-0 items-center gap-3 rounded-xl py-2 text-left hover:bg-muted/60">
                     <SavedMessagesAvatar className="size-10" />
                     <h1 className="truncate text-sm font-semibold">{title}</h1>
@@ -248,14 +260,16 @@ function ChatLayoutContent() {
                   >
                     <DialogTitle>{savedMessagesTitle}</DialogTitle>
                     <SharedContentSection
-                      chatId={Number(match.params.chatId)}
-                      onClose={() => setSavedInfoOpen(false)}
+                      chatId={chatId}
+                      onClose={() => setInfoOpen(false)}
                     />
                   </DialogContent>
                 </Dialog>
               ) : group ? (
                 <GroupInfoDialog
                   chat={group}
+                  open={infoOpen}
+                  onOpenChange={setInfoOpen}
                   trigger={
                     <>
                       <IdentityAvatar
@@ -279,6 +293,8 @@ function ChatLayoutContent() {
               ) : (
                 <UserInfoDialog
                   userId={participants[0]?.userId ?? 0}
+                  open={infoOpen}
+                  onOpenChange={setInfoOpen}
                   label="User info"
                   className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-2 text-left hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
                 >
@@ -295,7 +311,7 @@ function ChatLayoutContent() {
                     ) : (
                       <ChatStatus
                         key={match.params.chatId}
-                        chatId={Number(match.params.chatId)}
+                        chatId={chatId}
                         peerId={participants[0]?.userId}
                       />
                     )}
@@ -308,11 +324,17 @@ function ChatLayoutContent() {
               <Brand className="w-36" />
             )}
             <div className="ml-auto flex shrink-0 items-center gap-1">
-              {match && history.data?.chat && !group && !saved && !deleted && (
-                <CallButton chatId={Number(match.params.chatId)} />
+              {match && room?.chat && !group && !saved && !deleted && (
+                <CallButton chatId={chatId} />
               )}
-              {match && <SearchMessagesButton />}
-              <ThemeToggle />
+              {match && room && <SearchMessagesButton />}
+              {match && room?.chat && (
+                <ChatHeaderActions
+                  key={room.chat.id}
+                  chat={room.chat}
+                  onViewProfile={() => setInfoOpen(true)}
+                />
+              )}
             </div>
           </header>
           <VoicePlaybackBar />
@@ -320,7 +342,13 @@ function ChatLayoutContent() {
           <div
             className={`flex min-h-0 flex-1 flex-col ${match ? "overflow-hidden" : "overflow-y-auto"}`}
           >
-            <Outlet />
+            {match ? (
+              <Suspense fallback={<ChatRoomSkeleton />}>
+                <Outlet />
+              </Suspense>
+            ) : (
+              <Outlet />
+            )}
           </div>
         </SidebarInset>
       </MessageSearchProvider>
