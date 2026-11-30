@@ -90,6 +90,9 @@ function ChatLayoutContent() {
     const refreshInbox = () => {
       void cache.invalidateQueries({ queryKey: chatKeys.list(identity) });
     };
+    const cancelInbox = () => {
+      void cache.cancelQueries({ queryKey: chatKeys.list(identity) });
+    };
     const updated = ({ chatId }: { chatId: number }) => {
       void cache.invalidateQueries({
         queryKey: ["shared-content", identity, chatId],
@@ -140,6 +143,7 @@ function ChatLayoutContent() {
       );
     };
     socket.on("connect", refreshInbox);
+    socket.on("disconnect", cancelInbox);
     socket.on("message:new", refreshInbox);
     socket.on("chat:inbox-updated", refreshInbox);
     socket.on("message:reactions", reactionsChanged);
@@ -148,6 +152,7 @@ function ChatLayoutContent() {
     socket.on("chat:hidden", removed);
     return () => {
       socket.off("connect", refreshInbox);
+      socket.off("disconnect", cancelInbox);
       socket.off("message:new", refreshInbox);
       socket.off("chat:inbox-updated", refreshInbox);
       socket.off("message:reactions", reactionsChanged);
@@ -156,13 +161,6 @@ function ChatLayoutContent() {
       socket.off("chat:hidden", removed);
     };
   }, [cache, identity, match?.params.chatId, navigate]);
-  useEffect(() => {
-    const socket = getSocket();
-    socket.connect();
-    return () => {
-      socket.disconnect();
-    };
-  }, []);
   return (
     <SidebarProvider
       ref={viewport}

@@ -26,7 +26,7 @@ vi.mock("@/features/chat/socket", () => {
     timeout: () => socket,
     emitWithAck: async () => [],
   };
-  return { getSocket: () => socket, disconnectSocket: vi.fn() };
+  return { getSocket: () => socket, disconnectSocket: vi.fn(), setSocketActive: vi.fn() };
 });
 
 describe("application routes", () => {

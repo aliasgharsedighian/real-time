@@ -4,6 +4,7 @@ import { env } from "@/shared/lib/env";
 import { useSessionStore } from "@/features/auth/session-store";
 
 let socket: Socket | null = null;
+let connectionWanted = false;
 
 export function getSocket() {
   if (!socket) {
@@ -17,6 +18,7 @@ export function getSocket() {
     const recover = async () => {
       if (
         recovering ||
+        !connectionWanted ||
         socket !== current ||
         !useSessionStore.getState().tokens
       )
@@ -25,7 +27,7 @@ export function getSocket() {
       try {
         // This authenticated request shares the normal access-token refresh flow.
         await api.get("auth/user-info");
-        if (socket === current && useSessionStore.getState().tokens)
+        if (connectionWanted && socket === current && useSessionStore.getState().tokens)
           current.connect();
       } catch {
         /* Session validation handles rejected credentials; network recovery can retry. */
@@ -46,7 +48,15 @@ export function getSocket() {
   return socket;
 }
 
+export function setSocketActive(current: Socket, active: boolean) {
+  if (socket !== current) return;
+  connectionWanted = active && !!useSessionStore.getState().tokens;
+  if (connectionWanted) current.connect();
+  else current.disconnect();
+}
+
 export function disconnectSocket() {
+  connectionWanted = false;
   socket?.disconnect();
   socket?.removeAllListeners();
   socket = null;

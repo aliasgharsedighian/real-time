@@ -30,6 +30,7 @@ import {
   messageSummary,
 } from "./components/MessageActions";
 import { getSocket } from "./socket";
+import { holdSocketForOperation } from "./socket-activity";
 import { AtSign, Heart, Reply, Pencil, Forward, Trash2, ArrowUpRight } from "lucide-react";
 import { Media, LocalPreview, useFileUrl } from "@/features/uploads/Media";
 import { MusicMessage } from "./components/MusicPlayback";
@@ -700,6 +701,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
             : current,
         );
     };
+    const releaseSocket = holdSocketForOperation();
     try {
       scrollToBottom();
       refreshPhotos();
@@ -766,6 +768,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
     } catch (error) {
       if (!request.signal.aborted) setPhotoError(errorMessage(error));
     } finally {
+      releaseSocket();
       photoBatch.current = null;
       if (sent && !request.signal.aborted) showSentMessage();
       setUploadingPhotos(false);
@@ -796,6 +799,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
     const text = input;
     setPending(true);
     setSendError("");
+    const releaseSocket = holdSocketForOperation();
     try {
       if (editing) {
         const updated = await editMessage(chatId, editing.id, text);
@@ -844,6 +848,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
       if (!uploadController.current?.signal.aborted)
         setSendError(errorMessage(error));
     } finally {
+      releaseSocket();
       setPending(false);
     }
   }
@@ -970,7 +975,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
         )}
         {!room.connected && (
           <p role="status" className="bg-muted px-4 py-2 text-center text-sm">
-            Connecting… Your draft is saved on this device.
+            Live updates are paused. Your draft is saved on this device.
           </p>
         )}
         <div className="relative flex min-h-0 flex-1 flex-col">

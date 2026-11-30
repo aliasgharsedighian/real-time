@@ -263,7 +263,6 @@ export function useChatRoom(chatId: number, enabled: boolean) {
     document.addEventListener("visibilitychange", readLoaded);
     root?.addEventListener("scroll", readLoaded, { passive: true });
     if (socket.connected) join();
-    else socket.connect();
     return () => {
       active = false;
       if (socket.connected) {

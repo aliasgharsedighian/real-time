@@ -41,7 +41,7 @@ export async function setMessagePin(
 
 export async function getChats(userId: number): Promise<Chat[]> {
   const socket = getSocket();
-  if (!socket.connected) socket.connect();
+  if (!socket.connected) throw new Error("Chat connection is unavailable.");
   // Nest returns an acknowledgement in addition to the legacy chat:list emission.
   const chats: Chat[] = await socket
     .timeout(8000)

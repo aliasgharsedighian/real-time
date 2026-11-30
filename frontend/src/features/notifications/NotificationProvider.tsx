@@ -21,8 +21,8 @@ function currentChatId() {
   return /^\/dashboard\/websocket\/(\d+)\/?$/.exec(window.location.pathname)?.[1] || null;
 }
 function isActive() {
-  // A visible desktop window can still receive messages while another window has focus.
-  return document.visibilityState === "visible";
+  // A visible window with a live connection takes precedence over browser push.
+  return document.visibilityState === "visible" && getSocket().connected;
 }
 
 export default function NotificationProvider({ children }: { children: ReactNode }) {

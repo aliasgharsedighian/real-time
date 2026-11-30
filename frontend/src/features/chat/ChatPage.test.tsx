@@ -71,6 +71,7 @@ vi.mock("./api", () => ({
   getMessageDays: (...args: unknown[]) => mocks.days(...args),
 }));
 vi.mock("./hooks/use-inbox-typing", () => ({ useInboxTyping: () => [] }));
+vi.mock("./hooks/use-socket-connected", () => ({ useSocketConnected: () => true }));
 vi.mock("./hooks/use-chat-room", () => ({
   useChatRoom: () => ({
     connected: true,

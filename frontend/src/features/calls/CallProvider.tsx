@@ -10,6 +10,7 @@ import { Phone, PhoneOff, Video } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/session-context";
 import { getSocket } from "@/features/chat/socket";
+import { holdSocketForOperation, trackSocketActivity } from "@/features/chat/socket-activity";
 import { useChatList } from "@/features/chat/hooks/use-chat-list";
 import { CallRing } from "./CallRing";
 import { displayName } from "@/shared/lib/types";
@@ -17,6 +18,11 @@ import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { Button } from "@/shared/ui/button";
 import { CallController } from "./controller";
 import { CallContext } from "./context";
+import type { CallView } from "./types";
+
+function isCallInProgress({ phase }: CallView) {
+  return ["preparing", "ringing", "connecting", "active"].includes(phase);
+}
 
 export default function CallProvider({ children }: { children: ReactNode }) {
   const { user } = useSession();
@@ -42,14 +48,24 @@ export default function CallProvider({ children }: { children: ReactNode }) {
     const refresh = () => {
       void cache.invalidateQueries({ queryKey: ["calls"] });
     };
+    const cancel = () => {
+      void cache.cancelQueries({ queryKey: ["calls"] });
+    };
     socket.on("call:updated", refresh);
+    socket.on("connect", refresh);
+    socket.on("disconnect", cancel);
     return () => {
       socket.off("call:updated", refresh);
+      socket.off("connect", refresh);
+      socket.off("disconnect", cancel);
     };
   }, [cache]);
-  const active = ["preparing", "ringing", "connecting", "active"].includes(
-    view.phase,
-  );
+  useEffect(() => trackSocketActivity(getSocket()), [controller]);
+  const active = isCallInProgress(view);
+  const busy = !!view.incoming || active;
+  useEffect(() => {
+    if (busy) return holdSocketForOperation();
+  }, [busy]);
   return (
     <CallContext value={{ controller, view }}>
       {children}

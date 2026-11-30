@@ -5,6 +5,7 @@ import { useSession } from "@/features/auth/session-context";
 import { useChatList } from "@/features/chat/hooks/use-chat-list";
 import { useSessionStore } from "@/features/auth/session-store";
 import { getSocket } from "@/features/chat/socket";
+import { useSocketConnected } from "@/features/chat/hooks/use-socket-connected";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { displayName } from "@/shared/lib/types";
 import { Button } from "@/shared/ui/button";
@@ -16,9 +17,11 @@ export default function CallsPage() {
   const { user } = useSession();
   const identity = useSessionStore((s) => s.tokens?.refreshToken);
   const chats = useChatList();
+  const connected = useSocketConnected();
   const calls = useQuery({
     queryKey: ["calls", identity],
     queryFn: () => callRequest<CallRecord[]>(getSocket(), "call:list"),
+    enabled: connected,
     refetchInterval: 10_000,
     retry: 1,
   });
