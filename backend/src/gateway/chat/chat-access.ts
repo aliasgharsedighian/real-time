@@ -1,0 +1,43 @@
+import { Prisma } from '@prisma/client';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+
+export async function lockChatAccounts(tx: Prisma.TransactionClient, ids: number[]) {
+  if (!ids.length) return;
+  // Take account locks before chat row locks when changing membership.
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id IN (${Prisma.join(ids)})
+    ORDER BY id FOR NO KEY UPDATE`;
+}
+
+export async function lockActiveAccount(tx: Prisma.TransactionClient, id: number) {
+  await lockChatAccounts(tx, [id]);
+  if (!(await tx.user.findUnique({
+    where: { id, deletedAt: null },
+    select: { id: true },
+  }))) throw new UnauthorizedException();
+}
+
+export async function requireWritableChat(
+  db: Pick<Prisma.TransactionClient, 'chatParticipant'>,
+  chatId: number,
+  userId: number,
+) {
+  const membership = await db.chatParticipant.findUnique({
+    where: { userId_chatId: { userId, chatId }, user: { deletedAt: null } },
+    select: {
+      chat: {
+        select: {
+          isGroup: true,
+          participants: {
+            where: { user: { deletedAt: { not: null } } },
+            select: { id: true },
+            take: 1,
+          },
+        },
+      },
+    },
+  });
+  if (!membership)
+    throw new ForbiddenException('Conversation unavailable.');
+  if (!membership.chat.isGroup && membership.chat.participants.length)
+    throw new ForbiddenException('This conversation is read-only because the account was deleted.');
+}

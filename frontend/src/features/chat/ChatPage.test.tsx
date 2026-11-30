@@ -280,6 +280,32 @@ describe("chat attachments", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
+  it("keeps both sides of a direct history and removes the composer after account deletion", async () => {
+    const deleted = { id: 2, email: null, profile: null, deletedAt: "2026-11-30T12:00:00Z" };
+    const members = [{ id: 10, userId: 2, chatId: 3, user: deleted }];
+    const chat = { id: 3, isGroup: false, participants: members };
+    const messages = ["From my account", "From the deleted account"].map((content, index) => ({
+      id: index + 1,
+      chatId: 3,
+      senderId: index + 1,
+      sender: index === 1 ? deleted : undefined,
+      content,
+      createdAt: "2026-11-29T12:00:00Z",
+    }));
+    mocks.history.mockResolvedValue({ chat, messages, users: members, unreadIds: [] });
+    mocks.chats.mockResolvedValue([{ ...chat, messages: [messages[1]] }]);
+    setup();
+    await screen.findByText("This conversation is read-only.");
+    expect(screen.getByText("From my account")).toBeTruthy();
+    expect(screen.getByText("From the deleted account")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(mocks.startTyping).not.toHaveBeenCalled();
+
+    setup(undefined, "/dashboard");
+    const entry = await screen.findByRole("link", { name: /Deleted Account/ });
+    expect(entry.querySelector("svg.lucide-ghost")).toBeTruthy();
+  });
+
   it("opens the original chat at an older saved source after confirming access", async () => {
     const original = {
       id: 19,

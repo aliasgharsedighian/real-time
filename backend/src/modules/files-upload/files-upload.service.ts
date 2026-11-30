@@ -10,6 +10,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { lockActiveAccount, requireWritableChat } from '../../gateway/chat/chat-access';
 import { ChatGateway } from '../../gateway/chat/gateway';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
@@ -67,7 +68,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
     let output: string | undefined;
     let saved = false;
     try {
-      await this.ensureParticipant(chatId, ownerId);
+      await requireWritableChat(this.prisma, chatId, ownerId);
       const title = Buffer.from(file.originalname, 'latin1').toString('utf8');
       const filename = title.includes('�') ? file.originalname : title;
       validateDocumentFormat(filename);
@@ -112,7 +113,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
     try {
       if (groupAvatar)
         await this.ensureGroupOwner(this.prisma, chatId!, ownerId);
-      else if (!avatar) await this.ensureParticipant(chatId, ownerId);
+      else if (!avatar) await requireWritableChat(this.prisma, chatId, ownerId);
       const { image, audio } = validateUploadFormat(
         file.mimetype,
         avatar,
@@ -181,7 +182,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
       }
       const result = await this.prisma.$transaction(async (tx) => {
         // Serialize replacements, including requests from different browser tabs/processes.
-        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${ownerId} FOR UPDATE`;
+        await lockActiveAccount(tx, ownerId);
         const old = await tx.profile.findUnique({
           where: { userId: ownerId },
           select: { avatarId: true },
@@ -296,7 +297,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
 
   async removeAvatar(userId: number) {
     const { profile, oldId } = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      await lockActiveAccount(tx, userId);
       const old = await tx.profile.findUnique({
         where: { userId },
         select: { avatarId: true },

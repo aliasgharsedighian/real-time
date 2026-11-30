@@ -1,4 +1,11 @@
 import { messageAttachments } from '../files-upload/upload.policy';
+export const chatUserSelect = {
+  id: true,
+  email: true,
+  deletedAt: true,
+  profile: true,
+} as const;
+
 export const reactionSelect = {
   userId: true,
   emoji: true,
@@ -6,6 +13,7 @@ export const reactionSelect = {
     select: {
       id: true,
       email: true,
+      deletedAt: true,
       profile: { select: { firstname: true, lastname: true, avatarId: true } },
     },
   },
@@ -13,17 +21,17 @@ export const reactionSelect = {
 export const messageRelations = {
   reactions: { select: reactionSelect, orderBy: { userId: 'asc' } },
   savedFrom: { select: { id: true, chatId: true } },
-  forwardedFrom: { select: { id: true, email: true, profile: true } },
+  forwardedFrom: { select: chatUserSelect },
   replyTo: {
     include: {
-      sender: { select: { id: true, email: true, profile: true } },
+      sender: { select: chatUserSelect },
       attachments: messageAttachments,
     },
   },
 } as const;
 export const messageInclude = {
   ...messageRelations,
-  sender: { select: { id: true, email: true, profile: true } },
+  sender: { select: chatUserSelect },
   attachments: messageAttachments,
   readStatuses: true,
 } as const;

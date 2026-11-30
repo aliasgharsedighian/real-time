@@ -80,13 +80,13 @@ export class PollingController {
   }
 
   @Put('realtime/chats/:id/messages/:messageId/pin')
-  @DocumentEndpoint('Pin a message', 200, envelope(nullData), [400, 404])
+  @DocumentEndpoint('Pin a message in a writable conversation', 200, envelope(nullData), [400, 403, 404])
   pinMessage(@Param() params: MessageReadersParamsDto, @GetUser() user: User) {
     return this.actions.setPin(params.id, user.id, params.messageId, true);
   }
 
   @Delete('realtime/chats/:id/messages/:messageId/pin')
-  @DocumentEndpoint('Unpin a message', 200, envelope(nullData), [400, 404])
+  @DocumentEndpoint('Unpin a message in a writable conversation', 200, envelope(nullData), [400, 403, 404])
   unpinMessage(
     @Param() params: MessageReadersParamsDto,
     @GetUser() user: User,
@@ -96,10 +96,10 @@ export class PollingController {
 
   @Put('realtime/chats/:id/messages/:messageId/reaction')
   @DocumentEndpoint(
-    'Set or remove a reaction on a regular message or group photo change',
+    'Set or remove a reaction on a message or group photo change in a writable conversation',
     200,
     envelope(ref('ReactionState')),
-    [400, 404],
+    [400, 403, 404],
   )
   setReaction(
     @Param() params: MessageReadersParamsDto,
@@ -193,7 +193,7 @@ export class PollingController {
   }
   @Patch('realtime/chats/:id/messages')
   @DocumentEndpoint(
-    'Edit your message',
+    'Edit your message in a writable conversation',
     200,
     envelope(ref('Message')),
     [400, 403, 404],
@@ -221,7 +221,7 @@ export class PollingController {
   }
   @Post('realtime/chats/:id/forward')
   @DocumentEndpoint(
-    'Forward messages or a single photo to a chat, including private Saved Messages',
+    'Forward messages or a photo to a writable chat, including private Saved Messages',
     201,
     envelope(array(ref('Message'))),
     [400, 403, 404],
@@ -351,7 +351,7 @@ export class PollingController {
 
   @Post(routesV1.polling.message)
   @DocumentEndpoint(
-    'Send a message with optional drafts, a reply, or a reply to a specific photo',
+    'Send a message with optional drafts or a reply. Direct chats with deleted accounts are read-only',
     201,
     envelope(ref('Message'), 201),
     [400, 403],
@@ -366,7 +366,7 @@ export class PollingController {
 
   @Post(routesV1.polling.createChat)
   @DocumentEndpoint(
-    'Create a direct chat or a named group',
+    'Create a direct chat or named group with active accounts',
     201,
     envelope(ref('ChatWithMembers'), 201),
     [400],
@@ -393,7 +393,7 @@ export class PollingController {
 
   @Post('realtime/groups/:id/members')
   @DocumentEndpoint(
-    'Add group members as owner',
+    'Add active accounts to a group as owner',
     201,
     envelope(ref('ChatWithMembers')),
     [400, 403, 404],

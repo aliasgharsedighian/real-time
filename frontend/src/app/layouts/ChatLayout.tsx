@@ -78,11 +78,13 @@ function ChatLayoutContent() {
   const saved = !!history.data?.chat?.savedOwnerId;
   const [savedInfoOpen, setSavedInfoOpen] = useState(false);
   const participants = history.data?.users ?? [];
+  const peer = participants[0]?.user;
+  const deleted = !saved && !group && !!peer?.deletedAt;
   const title = saved
     ? savedMessagesTitle
     : group
       ? group.name || "Group"
-      : displayName(participants[0]?.user);
+      : displayName(peer);
   useEffect(() => {
     const socket = getSocket();
     const refreshInbox = () => {
@@ -98,6 +100,9 @@ function ChatLayoutContent() {
       void cache.invalidateQueries({
         queryKey: ["message-days", identity, chatId],
       });
+      void cache.invalidateQueries({ queryKey: ["user-profile", identity] });
+      void cache.invalidateQueries({ queryKey: chatKeys.pins(identity, chatId) });
+      void cache.invalidateQueries({ queryKey: ["message-readers", identity, chatId] });
       void cache.invalidateQueries({ queryKey: chatKeys.list(identity) });
       void cache.invalidateQueries({
         queryKey: chatKeys.history(identity, chatId),
@@ -237,17 +242,22 @@ function ChatLayoutContent() {
                   className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-2 text-left hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <IdentityAvatar
-                    avatarId={participants[0]?.user.profile?.avatarId}
+                    avatarId={peer?.profile?.avatarId}
                     name={title}
+                    deleted={deleted}
                     className="size-10"
                   />
                   <div className="min-w-0">
                     <h1 className="truncate text-sm font-semibold">{title}</h1>
-                    <ChatStatus
-                      key={match.params.chatId}
-                      chatId={Number(match.params.chatId)}
-                      peerId={participants[0]?.userId}
-                    />
+                    {deleted ? (
+                      <p className="text-xs text-muted-foreground">Last seen a long time ago</p>
+                    ) : (
+                      <ChatStatus
+                        key={match.params.chatId}
+                        chatId={Number(match.params.chatId)}
+                        peerId={participants[0]?.userId}
+                      />
+                    )}
                   </div>
                 </UserInfoDialog>
               )
@@ -257,7 +267,7 @@ function ChatLayoutContent() {
               <Brand className="w-36" />
             )}
             <div className="ml-auto flex shrink-0 items-center gap-1">
-              {match && history.data?.chat && !group && !saved && (
+              {match && history.data?.chat && !group && !saved && !deleted && (
                 <CallButton chatId={Number(match.params.chatId)} />
               )}
               {match && <SearchMessagesButton />}

@@ -8,17 +8,21 @@ import { EditUserService } from './commands/update-user/update-user.service';
 import { EditUserByAdminHttpController } from './commands/update-user/update-user.http.controller';
 import { PresenceModule } from '../presence/presence.module';
 
+import { ChatModule } from '../../gateway/chat/chat.module';
+import { DeleteAccountController, DeleteAccountService } from './commands/delete-account';
+
 const httpControllers = [
   FindUserHttpController,
   UpdateProfileHttpController,
   EditUserByAdminHttpController,
+  DeleteAccountController,
 ];
-const commandHandlers: Provider[] = [UpdateProfileService, EditUserService];
+const commandHandlers: Provider[] = [UpdateProfileService, EditUserService, DeleteAccountService];
 const queryHandlers: Provider[] = [FindUserService];
 const repositories: Provider[] = [PrismaUserRepository];
 
 @Module({
-  imports: [PresenceModule],
+  imports: [PresenceModule, ChatModule],
   controllers: [...httpControllers],
   providers: [...commandHandlers, ...queryHandlers, ...repositories],
 })

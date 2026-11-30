@@ -1,3 +1,4 @@
+import { lockActiveAccount } from '../../gateway/chat/chat-access';
 import { Injectable, Logger } from '@nestjs/common';
 import { Server } from 'socket.io';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
@@ -37,6 +38,7 @@ export class NotificationsService {
   async register(userId: number, dto: RegisterPushDto) {
     // Serialize changes to an installation; token uniqueness also prevents duplicate devices.
     await this.prisma.$transaction(async (tx) => {
+      await lockActiveAccount(tx, userId);
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${dto.installationId}))`;
       await tx.pushSubscription.deleteMany({
         where: {
@@ -78,7 +80,10 @@ export class NotificationsService {
       select: {
         isGroup: true,
         name: true,
-        participants: { select: { userId: true, muted: true } },
+        participants: {
+          where: { user: { deletedAt: null } },
+          select: { userId: true, muted: true },
+        },
       },
     });
     if (!chat) return;

@@ -54,8 +54,13 @@ const userAccount = {
   createdAt: timestamp,
   updatedAt: timestamp,
 };
+const deletedAt = {
+  ...nullable(timestamp),
+  description: 'Deletion timestamp for an anonymized historical account; null for active accounts.',
+};
 const chatUser = object({
   ...user,
+  deletedAt,
   profile: nullable(
     object({ ...profileSummary, showLastSeen: boolean, userId: integer }),
   ),
@@ -124,6 +129,7 @@ export const schemas = {
   User: object({ ...userAccount, profile: nullable(object(profileSummary)) }),
   UserWithPresenceSetting: object({
     ...userAccount,
+    deletedAt,
     profile: nullable(object({ ...profileSummary, showLastSeen: boolean })),
   }),
   ChatUser: chatUser,
@@ -163,7 +169,7 @@ export const schemas = {
         'Personal unread replies in groups and unread reactions in direct or group chats. Each category counts messages and identifies its oldest target.',
     },
     messages: array(
-      object({ ...message, attachments: array(component('Attachment')) }),
+      object({ ...message, attachments: array(component('Attachment')), sender: component('ChatUser') }),
     ),
   }),
   Attachment: object({
@@ -208,6 +214,7 @@ export const schemas = {
   }),
   ReaderUser: object({
     ...user,
+    deletedAt,
     profile: nullable(
       object({
         firstname: nullable(text),
@@ -254,7 +261,7 @@ export const schemas = {
     },
     ['readStatuses'],
   ),
-  UnreadMessage: object({ ...message, sender: object(user) }),
+  UnreadMessage: object({ ...message, sender: object({ ...user, deletedAt }) }),
   PinnedMessage: object({
     id: integer,
     content: text,

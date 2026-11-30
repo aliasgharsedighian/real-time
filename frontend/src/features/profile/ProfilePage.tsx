@@ -1,4 +1,5 @@
 import { NotificationSettings } from "@/features/notifications/NotificationSettings";
+import { DeleteAccount } from "./DeleteAccount";
 import { AvatarEditor } from "./AvatarEditor";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -157,6 +158,7 @@ export default function ProfilePage() {
         <ThemePicker />
       </section>
       <NotificationSettings />
+      <DeleteAccount />
       <Brand className="mx-auto mt-8 w-32 opacity-70" />
     </div>
   );

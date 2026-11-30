@@ -1,6 +1,6 @@
 import { redactHiddenReferences, visibleMessages, visibleMessageSql } from './message-visibility';
 import { SharedContentDto } from './shared-content.dto';
-import { messageRelations } from './message-include';
+import { chatUserSelect, messageRelations } from './message-include';
 import {
   BadRequestException,
   ForbiddenException,
@@ -65,7 +65,7 @@ export class MessageSearchService {
             include: {
               ...messageRelations,
               attachments: messageAttachments,
-              sender: { select: { id: true, email: true, profile: true } },
+              sender: { select: chatUserSelect },
             },
           })
         : Promise.resolve([]),
@@ -170,7 +170,7 @@ export class MessageSearchService {
     const page = rows.slice(0, 20);
     const senders = await this.prisma.user.findMany({
       where: { id: { in: [...new Set(page.map((row) => row.senderId))] } },
-      select: { id: true, email: true, profile: true },
+      select: chatUserSelect,
     });
     return {
       statusCode: 200,
@@ -196,7 +196,7 @@ export class MessageSearchService {
     const include = {
       ...messageRelations,
       attachments: messageAttachments,
-      sender: { select: { id: true, email: true, profile: true } },
+      sender: { select: chatUserSelect },
       readStatuses: true,
     };
     const [before, after] = await Promise.all([

@@ -101,7 +101,7 @@ export class CallsService implements OnModuleInit, OnModuleDestroy {
       throw new Error('Invalid call.');
     const chat = await this.prisma.chat.findUnique({
       where: { id: payload.chatId },
-      include: { participants: true },
+      include: { participants: { include: { user: { select: { deletedAt: true } } } } },
     });
     if (
       !chat ||
@@ -110,36 +110,47 @@ export class CallsService implements OnModuleInit, OnModuleDestroy {
       !chat.participants.some((p) => p.userId === userId)
     )
       throw new Error('Calls are only available in one-to-one conversations.');
+    if (chat.participants.some((p) => p.user.deletedAt))
+      throw new Error('Calls are unavailable for deleted accounts.');
     const calleeId = chat.participants.find((p) => p.userId !== userId)!.userId;
     if (this.busy.has(userId) || this.busy.has(calleeId))
       throw new Error('Already in another call.');
     // Reserve both users before the asynchronous insert, including simultaneous calls.
     this.busy.add(userId);
     this.busy.add(calleeId);
-    try {
-      const record = await this.prisma.call.create({
-        data: {
-          id: randomUUID(),
-          chatId: chat.id,
-          callerId: userId,
-          calleeId,
-          mode: payload.mode,
-        },
-      });
-      this.calls.set(record.id, {
-        record,
-        callerSocket: client.id,
-        timer: this.later(record.id, 'MISSED'),
-        connected: new Set(),
-      });
-      this.publish(record);
-      if (!client.connected) await this.finish(record.id, 'CANCELLED');
-      return record;
-    } catch (error) {
+    const record = await this.prisma.call.create({
+      data: {
+        id: randomUUID(),
+        chatId: chat.id,
+        callerId: userId,
+        calleeId,
+        mode: payload.mode,
+      },
+    }).catch((error: unknown) => {
       this.busy.delete(userId);
       this.busy.delete(calleeId);
       throw error;
+    });
+    this.calls.set(record.id, {
+      record,
+      callerSocket: client.id,
+      timer: this.later(record.id, 'MISSED'),
+      connected: new Set(),
+    });
+    try {
+      // A deletion may have committed between reading the chat and reserving the call.
+      const active = await this.prisma.user.count({
+        where: { id: { in: [userId, calleeId] }, deletedAt: null },
+      });
+      if (active !== 2 || !this.calls.has(record.id))
+        throw new Error('Call unavailable.');
+    } catch (error) {
+      await this.finish(record.id, 'FAILED');
+      throw error;
     }
+    this.publish(record);
+    if (!client.connected) await this.finish(record.id, 'CANCELLED');
+    return record;
   }
   async accept(client: Socket, userId: number, id: string) {
     const call = this.live(id, userId, client.id, true);
@@ -258,6 +269,14 @@ export class CallsService implements OnModuleInit, OnModuleDestroy {
       )
       .emit('call:signal', payload);
     return { id: payload.id };
+  }
+  accountDeleted(userId: number) {
+    for (const [id, { record }] of this.calls) {
+      if (record.callerId === userId || record.calleeId === userId)
+        void this.finish(id, 'FAILED').catch((error: unknown) =>
+          this.logger.error(error),
+        );
+    }
   }
   disconnect(client: Socket) {
     for (const [id, call] of this.calls) {

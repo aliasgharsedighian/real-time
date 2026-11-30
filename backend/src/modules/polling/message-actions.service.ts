@@ -10,6 +10,7 @@ import { cp, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { extname, join } from 'node:path';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
+import { requireWritableChat } from '../../gateway/chat/chat-access';
 import { ChatGateway } from '../../gateway/chat/gateway';
 import { uploadRoot } from '../files-upload/upload.policy';
 import { DeletionScope } from './message-actions.dto';
@@ -76,6 +77,7 @@ export class MessageActionsService {
   ) {
     const { users, changed } = await this.prisma.$transaction(async (tx) => {
       const { users } = await this.member(tx, chatId, userId);
+      await requireWritableChat(tx, chatId, userId);
       const message = await tx.message.findFirst({
         where: { id: messageId, chatId, ...visibleMessages(userId), kind: 'TEXT' },
         select: { pinnedAt: true },
@@ -104,6 +106,7 @@ export class MessageActionsService {
   ) {
     const { users, ownerId, data } = await this.prisma.$transaction(async (tx) => {
       const { chat, users } = await this.member(tx, chatId, userId);
+      await requireWritableChat(tx, chatId, userId);
       const message = await tx.message.findFirst({
         where: {
           id: messageId,
@@ -202,6 +205,7 @@ export class MessageActionsService {
             select: {
               id: true,
               email: true,
+              deletedAt: true,
               profile: {
                 select: { firstname: true, lastname: true, avatarId: true },
               },
@@ -285,6 +289,7 @@ export class MessageActionsService {
   ) {
     const { message, users } = await this.prisma.$transaction(async (tx) => {
       const { users } = await this.member(tx, chatId, userId);
+      await requireWritableChat(tx, chatId, userId);
       const old = await tx.message.findFirst({
         where: { id: messageId, chatId, ...visibleMessages(userId), kind: 'TEXT', senderId: userId },
         include: { attachments: true },
@@ -368,6 +373,7 @@ export class MessageActionsService {
             const { chat } = await this.member(tx, id, userId);
             if (id === targetChatId) saving = chat.savedOwnerId === userId;
           }
+          await requireWritableChat(tx, targetChatId, userId);
           const source = await tx.message.findMany({
             where: { chatId, id: { in: ids }, kind: 'TEXT', ...visibleMessages(userId) },
             orderBy: { id: 'asc' },

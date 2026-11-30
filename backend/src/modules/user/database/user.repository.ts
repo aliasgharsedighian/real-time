@@ -1,3 +1,4 @@
+import { lockActiveAccount } from '../../../gateway/chat/chat-access';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/libs/db/prisma/prisma.service';
 import { UpdateUserRequestDto } from '../commands/update-profile/update-profile.request.dto';
@@ -16,6 +17,7 @@ export class PrismaUserRepository {
         select: {
           id: true,
           email: true,
+          deletedAt: true,
           phoneNumber: true,
           role: true,
           createdAt: true,
@@ -42,6 +44,7 @@ export class PrismaUserRepository {
   async findByEmail(email: string, currentUserId: number) {
     const user = await this.prisma.user.findMany({
       where: {
+        deletedAt: null,
         AND: [
           {
             id: {
@@ -93,10 +96,13 @@ export class PrismaUserRepository {
     if (profile.address !== undefined) updateData.address = profile.address;
     if (profile.showLastSeen !== undefined) updateData.showLastSeen = profile.showLastSeen;
 
-    return this.prisma.profile.upsert({
-      where: { userId: id },
-      create: { ...updateData, userId: id },
-      update: updateData,
+    return this.prisma.$transaction(async (tx) => {
+      await lockActiveAccount(tx, id);
+      return tx.profile.upsert({
+        where: { userId: id },
+        create: { ...updateData, userId: id },
+        update: updateData,
+      });
     });
   }
 
@@ -111,6 +117,7 @@ export class PrismaUserRepository {
       const updatedUser = await this.prisma.user.update({
         where: {
           id: userId,
+          deletedAt: null,
         },
         data: {
           email: updateData.email,

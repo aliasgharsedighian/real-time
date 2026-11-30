@@ -66,7 +66,7 @@ export class PresenceService implements OnModuleDestroy {
     // on presence writes would reveal a private last seen through another field.
     void this.prisma
       .$executeRaw`UPDATE "User" SET "lastSeenAt" = ${new Date(now)}
-        WHERE "id" = ${userId} AND ("lastSeenAt" IS NULL OR "lastSeenAt" < ${new Date(now)})`.catch(
+        WHERE "id" = ${userId} AND "deletedAt" IS NULL AND ("lastSeenAt" IS NULL OR "lastSeenAt" < ${new Date(now)})`.catch(
       () => this.logger.warn('Could not persist presence heartbeat'),
     );
   }
@@ -75,7 +75,7 @@ export class PresenceService implements OnModuleDestroy {
     const task = (this.pending.get(userId) ?? Promise.resolve())
       .then(async () => {
         await this.prisma
-          .$executeRaw`UPDATE "User" SET "lastSeenAt" = ${new Date()} WHERE "id" = ${userId}`;
+          .$executeRaw`UPDATE "User" SET "lastSeenAt" = ${new Date()} WHERE "id" = ${userId} AND "deletedAt" IS NULL`;
         await this.publish(userId);
       })
       .catch((error: unknown) => {
@@ -92,7 +92,7 @@ export class PresenceService implements OnModuleDestroy {
   }
   async snapshot(chatId: number) {
     const members = await this.prisma.chatParticipant.findMany({
-      where: { chatId },
+      where: { chatId, user: { deletedAt: null } },
       select: {
         user: {
           select: {
@@ -113,7 +113,7 @@ export class PresenceService implements OnModuleDestroy {
   async publish(userId: number) {
     if (!this.server) return;
     const user = await this.prisma.user.findUnique({
-      where: { id: userId },
+      where: { id: userId, deletedAt: null },
       select: {
         id: true,
         lastSeenAt: true,

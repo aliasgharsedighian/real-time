@@ -13,13 +13,17 @@ describe('call coordinator', () => {
     jest.useFakeTimers();
     emit = jest.fn();
     db = {
+      user: { count: jest.fn().mockResolvedValue(2) },
       chat: {
         findUnique: jest
           .fn()
           .mockResolvedValue({
             id: 1,
             isGroup: false,
-            participants: [{ userId: 10 }, { userId: 20 }],
+            participants: [
+              { userId: 10, user: { deletedAt: null } },
+              { userId: 20, user: { deletedAt: null } },
+            ],
           }),
       },
       call: {

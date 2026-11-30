@@ -13,6 +13,7 @@ import { FilesUploadService } from './files-upload.service';
 import { MediaProcessorService } from './media-processor.service';
 import { ChatService } from '../../gateway/chat/chat.service';
 
+const writableMembership = { id: 1, chat: { isGroup: false, participants: [] } };
 const prisma = {
   call: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
   chatParticipant: { findUnique: jest.fn() },
@@ -73,7 +74,7 @@ describe('private media uploads', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     authorized = true;
-    prisma.chatParticipant.findUnique.mockResolvedValue({ id: 1 });
+    prisma.chatParticipant.findUnique.mockResolvedValue(writableMembership);
     prisma.uploadFile.create.mockImplementation(async ({ data }) => ({
       id: 'file-id',
       ...data,
@@ -295,7 +296,7 @@ describe('private media uploads', () => {
   it('rejects an attachment inside the send transaction when it belongs to someone else, another room, or is already used', async () => {
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([]),
-      chatParticipant: { findUnique: jest.fn().mockResolvedValue({ id: 1 }) },
+      chatParticipant: { findUnique: jest.fn().mockResolvedValue(writableMembership) },
       message: {
         create: jest.fn().mockResolvedValue({ id: 5 }),
         findUniqueOrThrow: jest.fn(),

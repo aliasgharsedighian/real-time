@@ -7,11 +7,13 @@ import {
 import { Prisma, type Message } from '@prisma/client';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { ChatGateway } from '../../gateway/chat/gateway';
+import { lockChatAccounts } from '../../gateway/chat/chat-access';
+import { chatUserSelect } from './message-include';
 import { CreateChatRequestDto } from './polling.request.dto';
 
 const includeMembers = {
   participants: {
-    include: { user: { select: { id: true, email: true, profile: true } } },
+    include: { user: { select: chatUserSelect } },
   },
 } satisfies Prisma.ChatInclude;
 
@@ -46,10 +48,9 @@ export class GroupsService {
     if (isGroup && !dto.name?.trim())
       throw new BadRequestException('A group name is required.');
     const chat = await this.prisma.$transaction(async (tx) => {
+      await lockChatAccounts(tx, ids);
       await this.validateUsers(tx, ids);
       if (!isGroup) {
-        // Serialize direct-chat creation for the same pair, including reversed requests.
-        await tx.$queryRaw`SELECT id FROM "User" WHERE id IN (${Prisma.join([...ids].sort((a, b) => a - b))}) ORDER BY id FOR UPDATE`;
         const existing = await tx.chat.findFirst({
           where: {
             isGroup: false,
@@ -82,7 +83,7 @@ export class GroupsService {
   }
 
   private async validateUsers(tx: Prisma.TransactionClient, ids: number[]) {
-    const count = await tx.user.count({ where: { id: { in: ids } } });
+    const count = await tx.user.count({ where: { id: { in: ids }, deletedAt: null } });
     if (count !== ids.length)
       throw new BadRequestException('One or more users do not exist.');
   }
@@ -125,6 +126,7 @@ export class GroupsService {
 
   async add(chatId: number, userId: number, participants: number[]) {
     const { chat, events } = await this.prisma.$transaction(async (tx) => {
+      await lockChatAccounts(tx, participants);
       const group = await this.group(tx, chatId, userId);
       const added = [...new Set(participants)].filter(
         (id) => !group.participants.some((p) => p.userId === id),
@@ -151,7 +153,7 @@ export class GroupsService {
               content: `${memberName(member.user)} was added to the group.`,
             },
             include: {
-              sender: { select: { id: true, email: true, profile: true } },
+              sender: { select: chatUserSelect },
               attachments: true,
               readStatuses: true,
             },
@@ -197,7 +199,7 @@ export class GroupsService {
             : `${memberName(actor.user)} removed ${memberName(target.user)} from the group.`,
         },
         include: {
-          sender: { select: { id: true, email: true, profile: true } },
+          sender: { select: chatUserSelect },
           attachments: true,
           readStatuses: true,
         },

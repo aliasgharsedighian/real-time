@@ -5,6 +5,7 @@ import request = require('supertest');
 import sharp = require('sharp');
 import { FilesUploadService } from '../src/modules/files-upload/files-upload.service';
 import { ChatService } from '../src/gateway/chat/chat.service';
+import { setupApiDocumentation } from '../src/documentation/setup';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/libs/db/prisma/prisma.service';
 import { mkdtemp, rm, access, readdir } from 'node:fs/promises';
@@ -35,10 +36,11 @@ describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
         forbidNonWhitelisted: true,
       }),
     );
+    setupApiDocumentation(app);
     await app.listen(0, '127.0.0.1');
     base = await app.getUrl();
     prisma = app.get(PrismaService);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const user = await prisma.user.create({
         data: {
           email: `groups-${Date.now()}-${i}@example.invalid`,
@@ -760,5 +762,86 @@ describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
       .post(`groups/${id}/members`)
       .send({ participant: [ids[1]] })
       .expect(404);
+  });
+
+  it('anonymizes a deleted account, preserves shared history and closes direct messaging', async () => {
+    const ownerIndex = 4;
+    const peerIndex = 5;
+    const ownerId = ids[ownerIndex];
+    const peerId = ids[peerIndex];
+    const owner = await socket(ownerIndex);
+    const anotherDevice = await socket(ownerIndex);
+    const peer = await socket(peerIndex);
+    const ownerRequest = request(base);
+    const accountPath = '/api/v1/auth/account';
+    const direct = (await http(ownerIndex).post('polling/create-chat')
+      .send({ participant: [peerId] }).expect(201)).body.data;
+    const group = (await http(ownerIndex).post('polling/create-chat')
+      .send({ participant: [peerId], isGroup: true, name: 'Shared history' })
+      .expect(201)).body.data;
+    chatIds.push(direct.id, group.id);
+    const upload = await ownerRequest.post(`/api/v1/files/chats/${direct.id}/document`)
+      .auth(tokens[ownerIndex], { type: 'bearer' })
+      .attach('file', Buffer.from('%PDF-1.4\n%%EOF\n'), 'history.pdf')
+      .expect(201);
+    const sent = await owner.timeout(5000).emitWithAck('message:send', {
+      chatId: direct.id, content: 'From the deleted account', attachmentId: upload.body.id,
+    });
+    expect(sent.id).toBeDefined();
+    const reply = await peer.timeout(5000).emitWithAck('message:send', {
+      chatId: direct.id, content: 'From the remaining account', replyToId: sent.id,
+    });
+    expect(reply.id).toBeDefined();
+    const groupMessage = await owner.timeout(5000).emitWithAck('message:send', {
+      chatId: group.id, content: 'Group history',
+    });
+    expect(groupMessage.id).toBeDefined();
+    const refreshToken = await app.get(JwtService).signAsync(
+      { sub: ownerId }, { secret: process.env.JWT_REFRESH_SECRET, expiresIn: '5m' },
+    );
+    const deletedOnOtherDevice = once(anotherDevice, 'account:deleted');
+    const disconnected = once(owner, 'disconnect');
+    const updated = once(peer, 'chat:updated');
+    await ownerRequest.delete(accountPath).expect(401);
+    const response = await ownerRequest.delete(accountPath)
+      .auth(tokens[ownerIndex], { type: 'bearer' }).expect(204);
+    expect(response.text).toBe('');
+    await Promise.all([deletedOnOtherDevice, disconnected, updated]);
+
+    await ownerRequest.get('/api/v1/auth/user-info')
+      .auth(tokens[ownerIndex], { type: 'bearer' }).expect(401);
+    await ownerRequest.post('/api/v1/auth/refresh-token').send({ refreshToken }).expect(401);
+    await expect(socket(ownerIndex)).rejects.toThrow('Unauthorized');
+    const inbox = await peer.timeout(5000).emitWithAck('chat:list');
+    const identity = inbox.find((chat: any) => chat.id === direct.id).participants[0].user;
+    expect(identity).toMatchObject({ id: ownerId, email: null, profile: null, deletedAt: expect.any(String) });
+    const history = (await http(peerIndex).get(`polling/${direct.id}`).expect(200)).body.data;
+    expect(history.chats.map((m: any) => m.id)).toEqual([sent.id, reply.id]);
+    expect(history.chats[1].replyTo.sender).toEqual(identity);
+    await ownerRequest.get(`/api/v1/files/${upload.body.id}/content`)
+      .auth(tokens[peerIndex], { type: 'bearer' }).expect(200);
+    const rejected = await peer.timeout(5000).emitWithAck('message:send', {
+      chatId: direct.id, content: 'Should fail',
+    });
+    expect(rejected.message).toMatch(/read-only/);
+    await http(peerIndex).post('polling').send({ chatId: direct.id, content: 'Should fail' }).expect(403);
+    await http(peerIndex).post(`chats/${direct.id}/forward`)
+      .send({ targetChatId: direct.id, messageIds: [reply.id] }).expect(403);
+    await http(peerIndex).post('polling/create-chat').send({ participant: [ownerId] }).expect(400);
+    const currentGroup = (await http(peerIndex).get(`polling/${group.id}`).expect(200)).body.data;
+    expect(currentGroup.chat.participants).toEqual([
+      expect.objectContaining({ userId: peerId, role: 'OWNER' }),
+    ]);
+    expect(currentGroup.chats[0].sender).toEqual(identity);
+    const stillWritable = await peer.timeout(5000).emitWithAck('message:send', {
+      chatId: group.id, content: 'The group remains active',
+    });
+    expect(stillWritable.id).toBeDefined();
+
+    const docs = await ownerRequest.get('/v1/documentations/openapi.json').expect(200);
+    const operation = docs.body.paths[accountPath].delete;
+    expect(operation.security).toEqual([{ bearer: [] }]);
+    expect(operation.responses['204'].content).toBeUndefined();
+    expect(docs.body.components.schemas.ChatUser.properties.deletedAt.nullable).toBe(true);
   });
 });

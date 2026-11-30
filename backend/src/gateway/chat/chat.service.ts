@@ -1,6 +1,7 @@
 import { Prisma, type MessageReadStatus } from '@prisma/client';
 import { visibleMessages, visibleMessageSql } from '../../modules/polling/message-visibility';
-import { messageInclude } from '../../modules/polling/message-include';
+import { requireWritableChat } from './chat-access';
+import { chatUserSelect, messageInclude } from '../../modules/polling/message-include';
 import {
   maxAlbumPhotos,
   messageAttachments,
@@ -26,6 +27,10 @@ export class ChatService {
       // Serialize first-time provisioning for this account across HTTP and sockets.
       await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
       if (await tx.chat.findUnique({ where, select: { id: true } })) return;
+      if (!(await tx.user.findUnique({
+        where: { id: userId, deletedAt: null },
+        select: { id: true },
+      }))) return;
       await tx.chat.create({
         data: {
           savedOwnerId: userId,
@@ -47,7 +52,7 @@ export class ChatService {
       include: {
         participants: {
           include: {
-            user: { select: { id: true, email: true, profile: true } },
+            user: { select: chatUserSelect },
           },
         },
         _count: {
@@ -72,7 +77,7 @@ export class ChatService {
           where: visibleMessages(userId),
           orderBy: { createdAt: 'desc' },
           take: 1,
-          include: { attachments: messageAttachments },
+          include: { attachments: messageAttachments, sender: { select: chatUserSelect } },
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -149,7 +154,7 @@ export class ChatService {
 
   async ensureParticipant(chatId: number, userId: number): Promise<boolean> {
     const participant = await this.prisma.chatParticipant.findFirst({
-      where: { chatId, userId },
+      where: { chatId, userId, user: { deletedAt: null } },
       select: { id: true },
     });
     return !!participant;
@@ -188,12 +193,7 @@ export class ChatService {
       );
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Chat" WHERE id = ${chatId} FOR UPDATE`;
-      if (
-        !(await tx.chatParticipant.findUnique({
-          where: { userId_chatId: { userId: senderId, chatId } },
-        }))
-      )
-        throw new BadRequestException('Conversation unavailable.');
+      await requireWritableChat(tx, chatId, senderId);
       if (
         replyToId !== undefined &&
         (!Number.isSafeInteger(replyToId) ||

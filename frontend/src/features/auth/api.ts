@@ -25,6 +25,10 @@ export async function authenticate(
   return unwrap(data);
 }
 
+export async function deleteAccount() {
+  await api.delete("auth/account");
+}
+
 export async function getCurrentUser(signal?: AbortSignal) {
   const { data } = await api.get<ApiResponse<User>>("auth/user-info", {
     signal,

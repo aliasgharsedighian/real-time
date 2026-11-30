@@ -129,6 +129,7 @@ function UserInfo({
         <IdentityAvatar
           avatarId={user.profile?.avatarId}
           name={displayName(user)}
+          deleted={!!user.deletedAt}
           className="size-24 text-3xl"
         />
         <h2
@@ -137,10 +138,11 @@ function UserInfo({
         >
           {displayName(user)}
         </h2>
-        {(direct || presenceChatId) && (
+        {user.deletedAt && <p className="text-xs text-muted-foreground">Last seen a long time ago</p>}
+        {!user.deletedAt && (direct || presenceChatId) && (
           <ChatStatus chatId={direct?.id ?? presenceChatId!} peerId={userId} />
         )}
-        {ownUser?.id !== userId && (
+        {!user.deletedAt && ownUser?.id !== userId && (
           <div className="flex items-center justify-center gap-2">
             <Button
               variant="secondary"
@@ -222,6 +224,7 @@ function UserInfo({
         <div className="px-3">
           <SharedContentSection
             chatId={direct.id}
+            canReply={!user.deletedAt}
             onClose={() => {
               onClose();
               onLeaveForSharedPhoto?.();

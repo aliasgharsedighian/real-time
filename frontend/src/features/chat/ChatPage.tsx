@@ -1,4 +1,5 @@
 import { MessageAttachmentList } from "./components/MessageAttachmentList";
+import { deletedPeer } from "./chat-identity";
 import { ReactionChips } from "./components/ReactionPicker";
 import { MessageReaders } from "./components/MessageReaders";
 import { UserInfoDialog } from "./components/UserInfoDialog";
@@ -140,7 +141,13 @@ function ChatRoom({ chatId }: { chatId: number }) {
   const room = useChatRoom(chatId, history.isSuccess && !history.opening);
   const saved = !!history.data?.chat?.savedOwnerId;
   const chats = useChatList(!!history.data?.chat && !saved);
-  const attention = chats.data?.find((chat) => chat.id === chatId)?.attention;
+  const inboxChat = chats.data?.find((chat) => chat.id === chatId);
+  const attention = inboxChat?.attention;
+  const readOnly = !!(
+    (history.data?.chat && !saved && !history.data.chat.isGroup &&
+      history.data.users[0]?.user.deletedAt) ||
+    (inboxChat && deletedPeer(inboxChat))
+  );
   const [input, setInput] = useState(
     () => sessionStorage.getItem(`beam-draft:${user?.id}:${chatId}`) ?? "",
   );
@@ -219,9 +226,9 @@ function ChatRoom({ chatId }: { chatId: number }) {
   const hasDraft = input.length > 0;
   const { startTyping, stopTyping } = room;
   useEffect(() => {
-    if (hasDraft && !saved) startTyping();
+    if (hasDraft && !saved && !readOnly) startTyping();
     else stopTyping();
-  }, [hasDraft, saved, startTyping, stopTyping]);
+  }, [hasDraft, readOnly, saved, startTyping, stopTyping]);
   const policy = useUploadPolicy();
   const [file, setFile] = useState<File>();
   const recordedFile = useRef<File>(undefined);
@@ -359,13 +366,14 @@ function ChatRoom({ chatId }: { chatId: number }) {
 
   const startReply = useCallback(
     (message: Message, photoId?: string) => {
+      if (readOnly) return;
       if (editing) cancelEdit();
       setReply({ message, photoId });
       const focus = () => textarea.current?.focus({ preventScroll: true });
       if (photoId) requestAnimationFrame(focus);
       else focus();
     },
-    [cancelEdit, editing],
+    [cancelEdit, editing, readOnly],
   );
 
   const handlePhotoAction = useCallback(
@@ -651,6 +659,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
   }
 
   async function sendPhotos() {
+    if (readOnly) return;
     if (!photos.length || pending || photoBatch.current || !room.connected)
       return;
     const request = new AbortController();
@@ -776,6 +785,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
   }
 
   async function submit() {
+    if (readOnly) return;
     if (
       (!input.trim() && !file && !uploaded && !editing?.attachments?.length) ||
       pending ||
@@ -1136,6 +1146,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
                           <IdentityAvatar
                             avatarId={sender?.profile?.avatarId}
                             name={displayName(sender)}
+                            deleted={!!sender?.deletedAt}
                             className="hidden size-7 text-[10px] sm:inline-flex"
                           />
                           <div
@@ -1154,8 +1165,8 @@ function ChatRoom({ chatId }: { chatId: number }) {
                               selecting={selected.length > 0}
                               selected={selected.includes(message.id)}
                               onToggle={() => toggleSelected(message.id)}
-                              onReply={() => startReply(message)}
-                              onEdit={() => {
+                              onReply={readOnly ? undefined : () => startReply(message)}
+                              onEdit={readOnly ? undefined : () => {
                                 if (!editing) savedDraft.current = input;
                                 setReply(undefined);
                                 setEditing(message);
@@ -1167,8 +1178,8 @@ function ChatRoom({ chatId }: { chatId: number }) {
                               onDelete={(anchor) => setDeletion({ ids: [message.id], anchor })}
                               onForward={() => setForwarding({ ids: [message.id] })}
                               pinned={pinned}
-                              onPin={() => void togglePin(message.id, pinned)}
-                              onReact={pickReaction}
+                              onPin={readOnly ? undefined : () => void togglePin(message.id, pinned)}
+                              onReact={readOnly ? undefined : pickReaction}
                               ownReaction={ownReaction}
                             >
                               <div
@@ -1262,7 +1273,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
                                     reactions={message.reactions}
                                     selected={ownReaction}
                                     selecting={selected.length > 0}
-                                    onPick={pickReaction}
+                                    onPick={readOnly ? undefined : pickReaction}
                                   />
                                   <div className="ml-auto flex shrink-0 items-center gap-1 text-[10px] leading-4 whitespace-nowrap text-muted-foreground">
                                     {message.editedAt && <span>edited</span>}
@@ -1399,7 +1410,13 @@ function ChatRoom({ chatId }: { chatId: number }) {
             )}
           </div>
         </div>
+        {readOnly && (
+          <p role="status" className="shrink-0 border-t border-border bg-card/90 px-3 py-3 pb-[max(.75rem,var(--chat-safe-bottom,env(safe-area-inset-bottom)))] text-center text-sm text-muted-foreground">
+            This conversation is read-only.
+          </p>
+        )}
         <form
+          hidden={readOnly}
           className="relative max-h-[60%] shrink-0 overflow-y-auto overscroll-y-contain border-t border-border bg-card/90 p-3 pb-[max(.75rem,var(--chat-safe-bottom,env(safe-area-inset-bottom)))]"
           onSubmit={(event) => {
             event.preventDefault();
@@ -1710,7 +1727,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
           )}
         </form>
       </section>
-      {photoPreview && photos.length > 0 && (
+      {!readOnly && photoPreview && photos.length > 0 && (
         <PhotoPreview
           photos={photos}
           mimeTypes={policy.data?.imageMimeTypes ?? []}
@@ -1733,6 +1750,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
         <PhotoGallery
           photos={gallery.photos}
           initialIndex={gallery.index}
+          canReply={!readOnly}
           trigger={gallery.trigger}
           onClose={() => setGallery(undefined)}
           onAction={(action, file) =>
@@ -1753,6 +1771,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
           avatar={!saved && !deletion.anchor && (
             <IdentityAvatar
               name={name}
+              deleted={readOnly}
               avatarId={conversation?.isGroup ? conversation.avatarId : peer?.profile?.avatarId}
               className="size-14"
             />

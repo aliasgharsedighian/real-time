@@ -16,6 +16,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Server, Socket } from 'socket.io';
 import type { Prisma } from '@prisma/client';
 import type { reactionSelect } from '../../modules/polling/message-include';
+import { requireWritableChat } from './chat-access';
 import { ChatService } from './chat.service';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { CallsService } from './calls.service';
@@ -50,7 +51,7 @@ export class ChatGateway implements OnGatewayInit {
       );
     });
   }
-  handleConnection(client: Socket) {
+  async handleConnection(client: Socket) {
     const data = client.data as {
       userId: number;
       expiresAt: number;
@@ -61,7 +62,11 @@ export class ChatGateway implements OnGatewayInit {
       Math.min(2_147_483_647, Math.max(0, data.expiresAt - Date.now())),
     );
     data.expiryTimer.unref();
-    return this.chatPresence.connect(client.id, data.userId);
+    if (!(await this.activeAccount(data.userId).catch(() => null))) {
+      client.disconnect(true);
+      return;
+    }
+    if (client.connected) await this.chatPresence.connect(client.id, data.userId);
   }
   handleDisconnect(client: Socket) {
     clearTimeout(
@@ -172,16 +177,25 @@ export class ChatGateway implements OnGatewayInit {
     if (
       !Number.isSafeInteger(payload.sub) ||
       !Number.isFinite(payload.exp) ||
-      !(await this.prisma.user.findUnique({
-        where: { id: payload.sub },
-        select: { id: true },
-      }))
+      !(await this.activeAccount(payload.sub))
     )
       throw new Error('Unauthorized');
     const data = client.data as { userId: number; expiresAt: number };
     data.userId = payload.sub;
     data.expiresAt = payload.exp * 1000;
     await client.join(`user:${payload.sub}`);
+  }
+  private activeAccount(id: number) {
+    return this.prisma.user.findUnique({
+      where: { id, deletedAt: null },
+      select: { id: true },
+    });
+  }
+  accountDeleted(userId: number) {
+    this.calls.accountDeleted(userId);
+    const devices = this.server?.in(`user:${userId}`);
+    devices?.emit('account:deleted');
+    devices?.disconnectSockets(true);
   }
   private userId(client: Socket): number {
     const data = client.data as { userId?: number; expiresAt?: number };
@@ -515,6 +529,7 @@ export class ChatGateway implements OnGatewayInit {
       if (event === 'typing:stop')
         this.chatTyping.stop(client.id, payload.chatId);
       else {
+        await requireWritableChat(this.prisma, payload.chatId, userId);
         const user = await this.prisma.user.findUniqueOrThrow({
           where: { id: userId },
           select: {

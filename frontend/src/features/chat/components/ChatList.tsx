@@ -17,7 +17,8 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
-import { chatTitle } from "../chat-identity";
+import { deletedAccountName } from "@/shared/lib/types";
+import { chatTitle, deletedPeer } from "../chat-identity";
 import { SavedMessagesAvatar } from "./SavedMessagesAvatar";
 import { formatDateBasedOnToday } from "@/shared/lib/date";
 import { errorMessage } from "@/shared/lib/api";
@@ -193,7 +194,8 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
           {visible.map((chat) => {
             const title = chatTitle(chat);
             const lastMessage = chat.messages?.[0];
-            const typists = typing.filter((entry) => entry.chatId === chat.id);
+            const deleted = deletedPeer(chat);
+            const typists = deleted ? [] : typing.filter((entry) => entry.chatId === chat.id);
             const typingText = typists.length
               ? chat.isGroup
                 ? `${typists.map((entry) => entry.username || "Someone").join(", ")} is typing`
@@ -217,6 +219,7 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
                           : chat.participants[0]?.user.profile?.avatarId
                       }
                       name={title}
+                      deleted={deleted}
                     />
                   )}
                   <div className="min-w-0 flex-1">
@@ -252,10 +255,11 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
                         {typingText ||
                           (lastMessage &&
                           (lastMessage.content || lastMessage.attachments?.length)
-                            ? messageSummary(lastMessage)
+                            ? (chat.isGroup && lastMessage.sender?.deletedAt
+                                ? `${deletedAccountName}: ` : "") + messageSummary(lastMessage)
                             : chat.savedOwnerId
                               ? "Save messages and media here"
-                              : "Start the conversation")}
+                              : deleted ? "Read-only conversation" : "Start the conversation")}
                       </p>
                     </div>
                   </div>

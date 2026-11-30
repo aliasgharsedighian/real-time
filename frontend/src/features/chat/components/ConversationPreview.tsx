@@ -69,6 +69,7 @@ export function ConversationPreview({
     });
 
   const peer = chat.participants[0]?.user;
+  const deleted = !chat.isGroup && !!peer?.deletedAt;
   const title = chat.isGroup ? chat.name || "Group" : displayName(peer);
   const unread =
     history.data?.pages.at(-1)?.unreadCount ?? chat._count?.messages ?? 0;
@@ -90,6 +91,7 @@ export function ConversationPreview({
             <header className="flex shrink-0 items-center gap-3 border-b border-border bg-card/95 px-4 py-2">
               <IdentityAvatar
                 name={title}
+                deleted={deleted}
                 avatarId={
                   chat.isGroup ? chat.avatarId : peer?.profile?.avatarId
                 }

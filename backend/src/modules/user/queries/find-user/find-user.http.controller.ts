@@ -49,7 +49,7 @@ export class FindUserHttpController {
   @HttpCode(HttpStatus.OK)
   @Post(routesV1.search.searchContact)
   @DocumentEndpoint(
-    'Search users by email',
+    'Search active users by email',
     200,
     envelope(array(ref('User')), 200),
     [400],
@@ -67,7 +67,7 @@ export class FindUserHttpController {
   }
 
   @Get(routesV1.user.findUserById)
-  @DocumentEndpoint('Get a user by ID', 200, {
+  @DocumentEndpoint('Get a user by ID, including anonymized deleted accounts', 200, {
     oneOf: [envelope(ref('UserWithPresenceSetting'), 200), userNotFound],
   })
   @ApiParam({ name: 'id', schema: integer })

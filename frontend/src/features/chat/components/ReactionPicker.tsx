@@ -136,7 +136,7 @@ export function ReactionChips({
   reactions?: Reaction[];
   selected?: string;
   selecting: boolean;
-  onPick: (emoji: string) => void;
+  onPick?: (emoji: string) => void;
 }) {
   if (!reactions?.length) return null;
   const groups = new Map<string, Reaction[]>();
@@ -175,7 +175,7 @@ function ReactionChip({
   reactors: Reaction[];
   selected: boolean;
   selecting: boolean;
-  onPick: (emoji: string) => void;
+  onPick?: (emoji: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const press = useRef<{
@@ -255,8 +255,10 @@ function ReactionChip({
           onClick={(event) => {
             event.preventDefault();
             if (selecting || suppressClick.current) return;
-            setOpen(false);
-            onPick(emoji);
+            if (onPick) {
+              setOpen(false);
+              onPick(emoji);
+            } else setOpen(true);
           }}
         >
           <span className="text-base leading-none">{emoji}</span>

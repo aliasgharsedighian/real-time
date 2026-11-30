@@ -25,7 +25,7 @@ import {
 } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { useChatList } from "../hooks/use-chat-list";
-import { chatTitle } from "../chat-identity";
+import { chatTitle, deletedPeer } from "../chat-identity";
 import { SavedMessagesAvatar } from "./SavedMessagesAvatar";
 import { errorMessage } from "@/shared/lib/api";
 import type { Message } from "../types";
@@ -362,7 +362,7 @@ export function ForwardDialog({
           )}
           {chats.data
             ?.filter((chat) =>
-              chatTitle(chat)
+              !deletedPeer(chat) && chatTitle(chat)
                 .toLocaleLowerCase()
                 .includes(query.toLocaleLowerCase()),
             )

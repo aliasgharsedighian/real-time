@@ -10,6 +10,7 @@ export const routesV1 = {
     signin: `auth/signin`,
     signup: `auth/signup`,
     userInfo: `auth/user-info`,
+    deleteAccount: `auth/account`,
     requestOtp: `auth/request-otp`,
     verifyOtp: `auth/verify-otp`,
     refreshToken: `auth/refresh-token`,

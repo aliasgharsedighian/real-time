@@ -29,7 +29,7 @@ export class OtpController {
     'Request a one-time code',
     200,
     object({ message: text, userId: integer }),
-    [403],
+    [401, 403],
   )
   @ApiBody({ required: true, schema: object({ mobileNumber: text }) })
   async request(@Body('mobileNumber') mobileNumber: string) {

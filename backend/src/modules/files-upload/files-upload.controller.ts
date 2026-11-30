@@ -115,7 +115,7 @@ export class FilesUploadController {
   @Post('chats/:chatId')
   @UseInterceptors(interceptor(uploadPolicy.videoMaxBytes))
   @DocumentEndpoint(
-    'Upload a draft chat attachment',
+    'Upload a draft attachment in a writable conversation',
     201,
     ref('Attachment'),
     [400, 403, 413, 503],
@@ -132,7 +132,7 @@ export class FilesUploadController {
   @Post('chats/:chatId/music')
   @UseInterceptors(interceptor(uploadPolicy.audioMaxBytes))
   @DocumentEndpoint(
-    'Upload a draft music attachment',
+    'Upload draft music in a writable conversation',
     201,
     ref('Attachment'),
     [400, 403, 413, 503],
@@ -149,7 +149,7 @@ export class FilesUploadController {
   @Post('chats/:chatId/document')
   @UseInterceptors(interceptor(uploadPolicy.documentMaxBytes))
   @DocumentEndpoint(
-    'Upload a draft document as a chat member. Allowed filename extensions and size are listed in the upload policy.',
+    'Upload a draft document in a writable conversation. Limits are listed in the upload policy.',
     201,
     ref('Attachment'),
     [400, 403, 413],

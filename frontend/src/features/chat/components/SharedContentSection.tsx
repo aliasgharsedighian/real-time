@@ -31,9 +31,11 @@ const categories = [
 export function SharedContentSection({
   chatId,
   onClose,
+  canReply = true,
 }: {
   chatId: number;
   onClose: () => void;
+  canReply?: boolean;
 }) {
   const navigate = useNavigate();
   const identity = useSessionStore((s) => s.tokens?.refreshToken);
@@ -58,6 +60,7 @@ export function SharedContentSection({
             key={kind}
             chatId={chatId}
             kind={kind}
+            canReply={canReply}
             onPhotoAction={(photoAction) => {
               onClose();
               navigate(`/dashboard/websocket/${chatId}`, { state: { photoAction } });
@@ -103,10 +106,12 @@ export function SharedContentSection({
 function SharedItems({
   chatId,
   kind,
+  canReply,
   onPhotoAction,
 }: {
   chatId: number;
   kind: SharedKind;
+  canReply: boolean;
   onPhotoAction: (action: PhotoMessageAction) => void;
 }) {
   const identity = useSessionStore((s) => s.tokens?.refreshToken);
@@ -206,6 +211,7 @@ function SharedItems({
         <PhotoGallery
           photos={gallery.photos}
           initialIndex={gallery.index}
+          canReply={canReply}
           trigger={gallery.trigger}
           onClose={() => setGallery(undefined)}
           onAction={(action, file) =>

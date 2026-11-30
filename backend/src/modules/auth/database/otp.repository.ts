@@ -1,3 +1,4 @@
+import { lockActiveAccount } from '../../../gateway/chat/chat-access';
 import { Injectable } from '@nestjs/common';
 import { OTP } from '../domain/entities/otp.entity';
 import { PrismaService } from 'src/libs/db/prisma/prisma.service';
@@ -7,12 +8,15 @@ export class OTPRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   async save(otp: OTP): Promise<void> {
-    await this.prisma.oTP.create({
-      data: {
-        userId: otp.userId,
-        code: otp.code,
-        expiresAt: otp.expiresAt,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await lockActiveAccount(tx, otp.userId);
+      await tx.oTP.create({
+        data: {
+          userId: otp.userId,
+          code: otp.code,
+          expiresAt: otp.expiresAt,
+        },
+      });
     });
   }
 

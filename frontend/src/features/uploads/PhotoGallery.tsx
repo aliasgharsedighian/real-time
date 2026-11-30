@@ -157,12 +157,14 @@ export function PhotoGallery({
   trigger,
   onClose,
   onAction,
+  canReply = true,
 }: {
   photos: MediaFile[];
   initialIndex: number;
   trigger: HTMLButtonElement;
   onClose: () => void;
   onAction: (action: PhotoAction, file: MediaFile) => void;
+  canReply?: boolean;
 }) {
   const [index, setIndex] = useState(initialIndex);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -216,7 +218,7 @@ export function PhotoGallery({
                 if (actionSelected.current) event.preventDefault();
               }}
             >
-              {photoActions.map(({ action, label, icon: Icon }) => (
+              {photoActions.filter(({ action }) => canReply || action !== "reply").map(({ action, label, icon: Icon }) => (
                 <Button
                   key={action}
                   variant="ghost"

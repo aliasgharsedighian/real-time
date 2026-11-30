@@ -8,7 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { DeleteOptions } from "./DeleteOptions";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
-import { chatTitle } from "../chat-identity";
+import { chatTitle, deletedPeer } from "../chat-identity";
 import { Button } from "@/shared/ui/button";
 import { errorMessage } from "@/shared/lib/api";
 import { deleteChat, muteChat } from "../api";
@@ -324,6 +324,7 @@ export function ConversationActions({
             avatar={
               <IdentityAvatar
                 name={name}
+                deleted={deletedPeer(chat)}
                 avatarId={chat.isGroup ? chat.avatarId : chat.participants[0]?.user.profile?.avatarId}
                 className="size-16"
               />

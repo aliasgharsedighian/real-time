@@ -27,6 +27,7 @@ export class VerifyOTPUseCase {
     const user = await this.prisma.user.findUnique({
       where: {
         id: userId,
+        deletedAt: null,
       },
       select: {
         id: true,

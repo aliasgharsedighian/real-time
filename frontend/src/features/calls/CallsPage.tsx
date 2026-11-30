@@ -85,6 +85,7 @@ export default function CallsPage() {
                 <IdentityAvatar
                   avatarId={peer?.profile?.avatarId}
                   name={displayName(peer)}
+                  deleted={!!peer?.deletedAt}
                   className="size-12"
                 />
                 <div className="min-w-0">
@@ -118,7 +119,7 @@ export default function CallsPage() {
               ) : (
                 <Phone className="hidden size-4 text-muted-foreground sm:block" />
               )}
-              <CallButton chatId={call.chatId} />
+              {!peer?.deletedAt && <CallButton chatId={call.chatId} />}
             </li>
           );
         })}

@@ -1,5 +1,5 @@
 import { redactHiddenReferences, visibleMessages } from './message-visibility';
-import { messageRelations } from './message-include';
+import { chatUserSelect, messageRelations } from './message-include';
 import { messageAttachments } from '../files-upload/upload.policy';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/libs/db/prisma/prisma.service';
@@ -29,11 +29,7 @@ export class PrsimaPollingRepository {
         ...messageRelations,
         attachments: messageAttachments,
         sender: {
-          select: {
-            id: true,
-            email: true,
-            profile: true,
-          },
+          select: chatUserSelect,
         },
         readStatuses: {
           where: {
@@ -53,11 +49,7 @@ export class PrsimaPollingRepository {
         participants: {
           include: {
             user: {
-              select: {
-                id: true,
-                email: true,
-                profile: true,
-              },
+              select: chatUserSelect,
             },
           },
         },
@@ -93,11 +85,7 @@ export class PrsimaPollingRepository {
         ...messageRelations,
         attachments: messageAttachments,
         sender: {
-          select: {
-            id: true,
-            email: true,
-            profile: true,
-          },
+          select: chatUserSelect,
         },
         readStatuses: {
           where: {
@@ -146,6 +134,7 @@ export class PrsimaPollingRepository {
           select: {
             id: true,
             email: true,
+            deletedAt: true,
           },
         },
       },

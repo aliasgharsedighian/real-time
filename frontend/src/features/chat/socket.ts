@@ -33,6 +33,9 @@ export function getSocket() {
         recovering = false;
       }
     };
+    current.on("account:deleted", () => {
+      if (socket === current) useSessionStore.getState().clear();
+    });
     current.on("connect_error", (error) => {
       if (error.message === "Unauthorized") void recover();
     });
