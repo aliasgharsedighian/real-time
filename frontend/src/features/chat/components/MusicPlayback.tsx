@@ -344,7 +344,6 @@ function MusicPlayer({
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
-        onPointerDownOutside={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => event.preventDefault()}
         style={{ translate: `0 ${dragOffset}px` }}
         className={`inset-x-0 top-auto bottom-0 mx-auto flex h-[min(88dvh,48rem)] max-w-[min(100%,34rem)] translate-x-0 translate-y-0 flex-col gap-0 rounded-t-3xl rounded-b-none bg-card p-0 duration-250 ease-out data-[state=open]:zoom-in-100 data-[state=closed]:zoom-out-100 data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom motion-reduce:animate-none! ${!dragging && open ? "motion-safe:transition-[translate]" : ""}`}

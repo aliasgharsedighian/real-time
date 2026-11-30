@@ -175,6 +175,16 @@ it("plays adjacent music from the source chat across pages and keeps playing whe
   fireEvent.click(screen.getByRole("button", { name: "Close music playlist" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(players[3].paused).toBe(false);
+
+  fireEvent.click(screen.getByRole("button", { name: "Open music playlist" }));
+  const overlay = document.querySelector('[data-slot="dialog-overlay"]')!;
+  // Radix attaches its outside-pointer listener after the opening event.
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+  fireEvent.pointerDown(overlay, { button: 0 });
+  fireEvent.click(overlay);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(players[3].paused).toBe(false);
+
   fireEvent.click(
     screen.getByRole("button", { name: "Stop music and close player" }),
   );
