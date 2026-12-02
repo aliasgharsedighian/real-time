@@ -1,4 +1,8 @@
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import {
+  operationalErrorCode,
+  OperationalLogs,
+} from '../../libs/operational-logs/operational-logs.service';
+import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { Server } from 'socket.io';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 
@@ -32,11 +36,13 @@ export function presenceView(
 @Injectable()
 export class PresenceService implements OnModuleDestroy {
   server?: Server;
-  private readonly logger = new Logger(PresenceService.name);
   private readonly sockets = new Map<string, number>();
   private readonly pending = new Map<number, Promise<void>>();
   private readonly touched = new Map<number, number>();
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly logs: OperationalLogs,
+  ) {}
   async onModuleDestroy() {
     await Promise.all(this.pending.values());
   }
@@ -67,7 +73,10 @@ export class PresenceService implements OnModuleDestroy {
     void this.prisma
       .$executeRaw`UPDATE "User" SET "lastSeenAt" = ${new Date(now)}
         WHERE "id" = ${userId} AND "deletedAt" IS NULL AND ("lastSeenAt" IS NULL OR "lastSeenAt" < ${new Date(now)})`.catch(
-      () => this.logger.warn('Could not persist presence heartbeat'),
+      (error: unknown) =>
+        this.logs.record('warn', 'presence.heartbeat_failed', 'presence', {
+          errorCode: operationalErrorCode(error),
+        }),
     );
   }
   private changed(userId: number) {
@@ -79,10 +88,9 @@ export class PresenceService implements OnModuleDestroy {
         await this.publish(userId);
       })
       .catch((error: unknown) => {
-        this.logger.error(
-          'Could not update chat presence',
-          error instanceof Error ? error.stack : undefined,
-        );
+        this.logs.record('error', 'presence.update_failed', 'presence', {
+          errorCode: operationalErrorCode(error),
+        });
       });
     this.pending.set(userId, task);
     void task.then(() => {

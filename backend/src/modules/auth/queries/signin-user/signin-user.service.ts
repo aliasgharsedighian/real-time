@@ -1,3 +1,4 @@
+import { OperationalLogs } from '../../../../libs/operational-logs/operational-logs.service';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import * as argon from 'argon2';
 import { randomBytes } from 'node:crypto';
@@ -12,6 +13,7 @@ export class SignInUserService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokenService: AuthTokenService,
+    private readonly logs: OperationalLogs,
   ) {}
 
   async execute(body: SignInRequestDto, userAgent?: string) {
@@ -23,8 +25,12 @@ export class SignInUserService {
       user?.password ??
       (await (this.dummyHash ??= argon.hash(randomBytes(32))));
     const matches = await argon.verify(passwordHash, body.password);
-    if (!user?.password || !matches)
+    if (!user?.password || !matches) {
+      this.logs.record('warn', 'auth.sign_in_rejected', 'auth');
       throw new UnauthorizedException('Invalid email or password');
-    return this.tokenService.signToken(user.id, { userAgent });
+    }
+    const session = await this.tokenService.signToken(user.id, { userAgent });
+    this.logs.record('info', 'auth.signed_in', 'auth', { actorId: user.id });
+    return session;
   }
 }

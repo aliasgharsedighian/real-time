@@ -1,3 +1,4 @@
+import { OperationalLogs } from '../../libs/operational-logs/operational-logs.service';
 import {
   Controller,
   Delete,
@@ -27,6 +28,7 @@ export class SessionsHttpController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gateway: ChatGateway,
+    private readonly logs: OperationalLogs,
   ) {}
 
   @Get(routesV1.auth.sessions)
@@ -78,6 +80,7 @@ export class SessionsHttpController {
       where: { id, userId: user.id, expiresAt: { gt: new Date() } },
     });
     if (!deleted.count) throw new NotFoundException('Session unavailable.');
+    this.logs.record('info', 'auth.session_revoked', 'auth', { actorId: user.id });
     this.gateway.sessionRevoked(id);
   }
 }

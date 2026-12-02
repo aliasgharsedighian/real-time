@@ -1,8 +1,11 @@
 import {
+  operationalErrorCode,
+  OperationalLogs,
+} from '../../libs/operational-logs/operational-logs.service';
+import {
   BadRequestException,
   ForbiddenException,
   Injectable,
-  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -19,10 +22,10 @@ import { messageInclude, reactionSelect } from './message-include';
 
 @Injectable()
 export class MessageActionsService {
-  private readonly logger = new Logger(MessageActionsService.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly gateway: ChatGateway,
+    private readonly logs: OperationalLogs,
   ) {}
   private async member(
     tx: Prisma.TransactionClient,
@@ -42,10 +45,10 @@ export class MessageActionsService {
   private async removeFiles(keys: string[]) {
     await Promise.all(
       keys.map((key) =>
-        rm(join(uploadRoot(), key), { force: true }).catch(() => {
-          this.logger.error(
-            'Deleted media could not be unlinked; orphan cleanup will retry.',
-          );
+        rm(join(uploadRoot(), key), { force: true }).catch((error: unknown) => {
+          this.logs.record('error', 'media.unlink_failed', 'media', {
+            errorCode: operationalErrorCode(error),
+          });
         }),
       ),
     );
@@ -265,6 +268,10 @@ export class MessageActionsService {
       await tx.chatParticipant.deleteMany({ where: { chatId } });
       await tx.chat.delete({ where: { id: chatId } });
       return { users, keys: files.map((f) => f.storageKey) };
+    });
+    this.logs.record('info', 'chat.deleted_for_everyone', 'chat', {
+      actorId: userId,
+      chatId,
     });
     this.gateway.chatDeleted(chatId, result.users);
     await this.removeFiles(result.keys);

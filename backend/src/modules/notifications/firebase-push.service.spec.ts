@@ -1,5 +1,5 @@
 import { WindowsFirebaseTransport } from './windows-firebase-transport';
-import { Logger } from '@nestjs/common';
+import { OperationalLogs } from '../../libs/operational-logs/operational-logs.service';
 import { cert, initializeApp } from 'firebase-admin/app';
 import { getMessaging } from 'firebase-admin/messaging';
 import { FirebasePushService } from './firebase-push.service';
@@ -17,6 +17,7 @@ jest.mock('firebase-admin/messaging', () => ({ getMessaging: jest.fn() }));
 describe('optional Firebase transport isolation', () => {
   const original = { ...process.env };
   const send = jest.fn();
+  const logs = { record: jest.fn() } as unknown as OperationalLogs;
   let service: FirebasePushService;
   beforeEach(() => {
     jest.useFakeTimers();
@@ -31,7 +32,6 @@ describe('optional Firebase transport isolation', () => {
     jest
       .mocked(getMessaging)
       .mockReturnValue({ sendEachForMulticast: send } as never);
-    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
     send.mockReset();
   });
   afterEach(async () => {
@@ -43,7 +43,7 @@ describe('optional Firebase transport isolation', () => {
   const message = { tokens: ['test-token'], data: { type: 'test' } };
   it('starts normally with notifications disabled or credentials unavailable', async () => {
     process.env.FIREBASE_NOTIFICATIONS_ENABLED = 'false';
-    service = new FirebasePushService();
+    service = new FirebasePushService(logs);
     expect(service.configured).toBe(false);
     expect(await service.send(message)).toBeNull();
     expect(initializeApp).not.toHaveBeenCalled();
@@ -52,12 +52,12 @@ describe('optional Firebase transport isolation', () => {
       throw new Error('Bad PEM');
     });
     await service.onModuleDestroy();
-    service = new FirebasePushService();
+    service = new FirebasePushService(logs);
     expect(service.configured).toBe(false);
   });
   it('contains Google errors and opens a one-minute circuit breaker', async () => {
     send.mockRejectedValue(new Error('Google unreachable'));
-    service = new FirebasePushService();
+    service = new FirebasePushService(logs);
     expect(await service.send(message)).toBeNull();
     expect(await service.send(message)).toBeNull();
     expect(send).toHaveBeenCalledTimes(1);
@@ -77,7 +77,7 @@ describe('optional Firebase transport isolation', () => {
       .mocked(WindowsFirebaseTransport)
       .mockImplementationOnce(() => ({ send: windowsSend, close }) as never);
     process.env.FIREBASE_TRANSPORT = 'windows';
-    service = new FirebasePushService();
+    service = new FirebasePushService(logs);
     expect(service.configured).toBe(true);
     expect(await service.send(message)).toHaveProperty('successCount', 1);
     expect(windowsSend).toHaveBeenCalledWith(message);
@@ -87,7 +87,7 @@ describe('optional Firebase transport isolation', () => {
   });
   it('times out after eight seconds and bounds requests still pending in the SDK', async () => {
     send.mockImplementation(() => new Promise(() => {}));
-    service = new FirebasePushService();
+    service = new FirebasePushService(logs);
     for (let count = 0; count < 4; count++) {
       const result = service.send(message);
       await jest.advanceTimersByTimeAsync(8001);

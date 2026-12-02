@@ -1,6 +1,9 @@
 import {
+  operationalErrorCode,
+  OperationalLogs,
+} from '../../libs/operational-logs/operational-logs.service';
+import {
   Injectable,
-  Logger,
   OnModuleInit,
   OnModuleDestroy,
 } from '@nestjs/common';
@@ -18,27 +21,29 @@ type LiveCall = {
 };
 @Injectable()
 export class CallsService implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(CallsService.name);
   private readonly calls = new Map<string, LiveCall>();
   private readonly busy = new Set<number>();
   server: Server;
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly logs: OperationalLogs,
+  ) {}
 
   async onModuleInit() {
     // This signaling coordinator runs in a single backend process.
-    await this.prisma.call.updateMany({
+    const { count } = await this.prisma.call.updateMany({
       where: { status: { in: ['RINGING', 'CONNECTING', 'ACTIVE'] } },
       data: { status: 'FAILED', endedAt: new Date() },
     });
+    if (count)
+      this.logs.record('warn', 'call.interrupted_on_restart', 'calls', { count });
   }
   onModuleDestroy() {
     for (const call of this.calls.values()) clearTimeout(call.timer);
   }
   private later(id: string, status: string) {
     return setTimeout(() => {
-      void this.finish(id, status).catch((error: unknown) =>
-        this.logger.error(error),
-      );
+      void this.finish(id, status).catch(() => undefined);
     }, 30_000);
   }
   private publish(call: Call) {
@@ -199,12 +204,19 @@ export class CallsService implements OnModuleInit, OnModuleDestroy {
     const endedAt = new Date();
     // Announce and release even if persistence is temporarily unavailable.
     call.record = { ...call.record, status, endedAt };
-    this.publish(call.record);
     try {
+      this.publish(call.record);
       await this.prisma.call.update({
         where: { id },
         data: { status, endedAt },
       });
+      if (status === 'FAILED')
+        this.logs.record('warn', 'call.failed', 'calls');
+    } catch (error) {
+      this.logs.record('error', 'call.finalize_failed', 'calls', {
+        errorCode: operationalErrorCode(error),
+      });
+      throw error;
     } finally {
       this.busy.delete(call.record.callerId);
       this.busy.delete(call.record.calleeId);
@@ -273,17 +285,13 @@ export class CallsService implements OnModuleInit, OnModuleDestroy {
   accountDeleted(userId: number) {
     for (const [id, { record }] of this.calls) {
       if (record.callerId === userId || record.calleeId === userId)
-        void this.finish(id, 'FAILED').catch((error: unknown) =>
-          this.logger.error(error),
-        );
+        void this.finish(id, 'FAILED').catch(() => undefined);
     }
   }
   disconnect(client: Socket) {
     for (const [id, call] of this.calls) {
       if (call.callerSocket === client.id || call.calleeSocket === client.id)
-        void this.finish(id, 'FAILED').catch((error: unknown) =>
-          this.logger.error(error),
-        );
+        void this.finish(id, 'FAILED').catch(() => undefined);
     }
   }
   iceServers(): { iceServers: RTCIceServerConfig[] } {

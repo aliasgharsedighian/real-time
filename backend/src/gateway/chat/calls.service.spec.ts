@@ -1,3 +1,4 @@
+import { OperationalLogs } from '../../libs/operational-logs/operational-logs.service';
 import { CallsService } from './calls.service';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { Server, Socket } from 'socket.io';
@@ -45,7 +46,9 @@ describe('call coordinator', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
     };
-    service = new CallsService(db as PrismaService);
+    service = new CallsService(db as PrismaService, {
+      record: jest.fn(),
+    } as unknown as OperationalLogs);
     service.server = {
       to: jest.fn().mockReturnThis(),
       emit,

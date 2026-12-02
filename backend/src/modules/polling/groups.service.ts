@@ -1,3 +1,4 @@
+import { OperationalLogs } from '../../libs/operational-logs/operational-logs.service';
 import {
   BadRequestException,
   ForbiddenException,
@@ -36,6 +37,7 @@ export class GroupsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gateway: ChatGateway,
+    private readonly logs: OperationalLogs,
   ) {}
 
   async create(userId: number, dto: CreateChatRequestDto) {
@@ -78,6 +80,11 @@ export class GroupsService {
         include: includeMembers,
       });
     });
+    if (isGroup)
+      this.logs.record('info', 'group.created', 'groups', {
+        actorId: userId,
+        chatId: chat.id,
+      });
     this.gateway.notifyChatChanged(chat.id, ids);
     return { statusCode: 201, message: 'Chat ready', data: chat };
   }
@@ -162,6 +169,12 @@ export class GroupsService {
       }
       return { chat, events };
     });
+    if (events.length)
+      this.logs.record('info', 'group.members_added', 'groups', {
+        actorId: userId,
+        chatId,
+        count: events.length,
+      });
     for (const event of events) this.gateway.broadcast(event);
     this.gateway.notifyChatChanged(
       chatId,
@@ -206,6 +219,12 @@ export class GroupsService {
       });
       return { remaining: others.map((p) => p.userId), event };
     });
+    this.logs.record(
+      'info',
+      userId === targetId ? 'group.member_left' : 'group.member_removed',
+      'groups',
+      { actorId: userId, chatId, targetUserId: targetId },
+    );
     this.gateway.removeChatMember(chatId, targetId);
     this.gateway.broadcast(event);
     this.gateway.notifyChatChanged(chatId, remaining);
@@ -229,6 +248,11 @@ export class GroupsService {
         where: { id: chatId },
         include: includeMembers,
       });
+    });
+    this.logs.record('info', 'group.owner_transferred', 'groups', {
+      actorId: userId,
+      chatId,
+      targetUserId: targetId,
     });
     this.gateway.notifyChatChanged(
       chatId,

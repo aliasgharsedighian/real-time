@@ -9,6 +9,7 @@ import { PollingModule } from './modules/polling/polling.module';
 import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from './config/env.validation';
 import { UserModule } from './modules/user/user.module';
+import { OperationalLogsModule } from './libs/operational-logs/operational-logs.module';
 
 const modules = [AuthModule, PollingModule, UserModule];
 
@@ -24,6 +25,7 @@ const prismaModule = [PrismaModule];
     //this is for rate limit
     ThrottlerModule.forRoot([{ limit: 100, ttl: 2 * 60 * 1000 }]), //2 minutes
     // Modules
+    OperationalLogsModule,
     ...modules,
     FilesUploadModule,
     ChatModule,

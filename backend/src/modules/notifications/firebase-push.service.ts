@@ -1,5 +1,6 @@
+import { OperationalLogs } from '../../libs/operational-logs/operational-logs.service';
 import { WindowsFirebaseTransport } from './windows-firebase-transport';
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
 import { Agent } from 'node:https';
 import {
@@ -13,14 +14,13 @@ import { getMessaging, MulticastMessage } from 'firebase-admin/messaging';
 
 @Injectable()
 export class FirebasePushService implements OnModuleDestroy {
-  private readonly logger = new Logger(FirebasePushService.name);
   private app?: App;
   private windowsTransport?: WindowsFirebaseTransport;
   private unavailableUntil = 0;
   private pending = 0;
   private readonly agent = new Agent({ timeout: 5000 });
 
-  constructor() {
+  constructor(private readonly logs: OperationalLogs) {
     // Missing/malformed push credentials must never prevent Nest or chat starting.
     if (process.env.FIREBASE_NOTIFICATIONS_ENABLED !== 'true') return;
     try {
@@ -46,14 +46,9 @@ export class FirebasePushService implements OnModuleDestroy {
         { credential, projectId, httpAgent: this.agent },
         'batgram-push',
       );
-      if (this.windowsTransport)
-        this.logger.log(
-          'Firebase delivery uses Windows networking for local WSL development.',
-        );
+      this.logs.record('info', 'push.initialized', 'firebase');
     } catch {
-      this.logger.warn(
-        'Firebase push is unavailable. Chat and in-app notifications remain enabled.',
-      );
+      this.logs.record('warn', 'push.initialization_failed', 'firebase');
     }
   }
   get configured() {
@@ -88,28 +83,27 @@ export class FirebasePushService implements OnModuleDestroy {
           timer.unref();
         }),
       ]);
-      if (result.successCount > 0)
-        this.logger.debug(
-          `Firebase accepted ${result.successCount} notification(s).`,
-        );
-      const rejected = result.responses.find((response) => !response.success)
-        ?.error?.code;
-      if (rejected)
-        this.logger.warn(`Firebase rejected a notification (${rejected}).`);
+      if (result.failureCount)
+        this.logs.record('warn', 'push.rejected', 'firebase', {
+          count: result.failureCount,
+        });
+      if (
+        this.unavailableUntil &&
+        Date.now() >= this.unavailableUntil &&
+        result.successCount
+      ) {
+        this.unavailableUntil = 0;
+        this.logs.record('info', 'push.delivery_recovered', 'firebase');
+      }
       return result;
     } catch (error: unknown) {
-      const code =
-        error &&
-        typeof error === 'object' &&
-        'code' in error &&
-        typeof error.code === 'string' &&
-        /^[a-zA-Z0-9_/-]{1,100}$/.test(error.code)
-          ? error.code
-          : 'push/transport-error';
       this.unavailableUntil = Date.now() + 60_000;
-      this.logger.warn(
-        `Firebase push failed (${code}); pausing delivery for 60 seconds.`,
-      );
+      this.logs.record('warn', 'push.delivery_failed', 'firebase', {
+        errorCode:
+          error instanceof Error && 'code' in error && error.code === 'push/timeout'
+            ? 'push_timeout'
+            : 'push_transport_error',
+      });
       return null;
     } finally {
       if (timer) clearTimeout(timer);

@@ -5,9 +5,15 @@ import { corsOrigin } from './config/browser-origin';
 import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
 import { setupApiDocumentation } from './documentation/setup';
+import {
+  OperationalLogs,
+  reportStartupFailure,
+} from './libs/operational-logs/operational-logs.service';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    abortOnError: false,
+  });
   app.disable('x-powered-by');
   if (process.env.TRUST_LOOPBACK_PROXY === 'true')
     app.set('trust proxy', 'loopback');
@@ -43,5 +49,9 @@ async function bootstrap() {
         ? '127.0.0.1'
         : '0.0.0.0'),
   );
+  app.get(OperationalLogs).record('info', 'server.started', 'server');
 }
-bootstrap();
+void bootstrap().catch((error: unknown) => {
+  reportStartupFailure(error);
+  process.exit(1);
+});

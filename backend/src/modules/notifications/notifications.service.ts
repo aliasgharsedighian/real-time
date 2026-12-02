@@ -1,5 +1,9 @@
+import {
+  operationalErrorCode,
+  OperationalLogs,
+} from '../../libs/operational-logs/operational-logs.service';
 import { lockActiveAccount } from '../../gateway/chat/chat-access';
-import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { Server } from 'socket.io';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { NotificationPresenceService } from './notification-presence.service';
@@ -24,11 +28,11 @@ export interface SentMessage {
 
 @Injectable()
 export class NotificationsService {
-  private readonly logger = new Logger(NotificationsService.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly presence: NotificationPresenceService,
     private readonly push: FirebasePushService,
+    private readonly logs: OperationalLogs,
   ) {}
 
   get configured() {
@@ -79,10 +83,10 @@ export class NotificationsService {
   // Called after commit, detached from message acknowledgements and HTTP responses.
   dispatch(server: Server, message: SentMessage) {
     if (message.kind && message.kind !== 'TEXT') return;
-    void this.deliver(server, message).catch(() => {
-      this.logger.warn(
-        'Notification delivery failed. The message is already saved.',
-      );
+    void this.deliver(server, message).catch((error: unknown) => {
+      this.logs.record('warn', 'notification.dispatch_failed', 'notifications', {
+        errorCode: operationalErrorCode(error),
+      });
     });
   }
   private async deliver(server: Server, message: SentMessage) {

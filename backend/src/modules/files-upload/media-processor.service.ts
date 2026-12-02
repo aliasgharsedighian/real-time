@@ -213,6 +213,7 @@ export class MediaProcessorService {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
         throw new ServiceUnavailableException(
           'Audio processing is unavailable.',
+          { cause: error },
         );
       throw new BadRequestException(
         `Invalid audio. Use WebM, M4A, Ogg, MP3 or WAV, up to ${maxSeconds / 60} minutes.`,
@@ -340,6 +341,7 @@ export class MediaProcessorService {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
         throw new ServiceUnavailableException(
           'Video processing is unavailable.',
+          { cause: error },
         );
       throw new BadRequestException(
         'Invalid video. Use MP4, WebM or MOV, up to 5 minutes and 4K.',

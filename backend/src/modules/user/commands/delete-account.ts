@@ -1,3 +1,4 @@
+import { OperationalLogs } from '../../../libs/operational-logs/operational-logs.service';
 import { Controller, Delete, HttpCode, Injectable, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { User } from '@prisma/client';
@@ -14,10 +15,11 @@ export class DeleteAccountService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gateway: ChatGateway,
+    private readonly logs: OperationalLogs,
   ) {}
 
   async execute(userId: number) {
-    const affected = await this.prisma.$transaction(async (tx) => {
+    const { affected, accountChanged } = await this.prisma.$transaction(async (tx) => {
       await lockChatAccounts(tx, [userId]);
       // Match the ordering used by forwarding when locking multiple chats.
       const locked = await tx.$queryRaw<{ id: number }[]>`
@@ -53,7 +55,7 @@ export class DeleteAccountService {
         }
         changed.push({ chatId: chat.id, userIds: remaining.map((p) => p.userId) });
       }
-      await tx.user.updateMany({
+      const { count } = await tx.user.updateMany({
         where: { id: userId, deletedAt: null },
         data: {
           deletedAt: new Date(),
@@ -68,8 +70,10 @@ export class DeleteAccountService {
       await tx.authSession.deleteMany({ where: { userId } });
       await tx.oTP.deleteMany({ where: { userId } });
       await tx.pushSubscription.deleteMany({ where: { userId } });
-      return changed;
+      return { affected: changed, accountChanged: count > 0 };
     }, { timeout: 30_000 });
+    if (accountChanged)
+      this.logs.record('info', 'account.deleted', 'users', { actorId: userId });
     this.gateway.accountDeleted(userId);
     for (const { chatId, userIds } of affected)
       this.gateway.notifyChatChanged(chatId, userIds);

@@ -1,9 +1,12 @@
+import {
+  operationalErrorCode,
+  OperationalLogs,
+} from '../../libs/operational-logs/operational-logs.service';
 import { messageInclude } from '../polling/message-include';
 import {
   BadRequestException,
   ForbiddenException,
   Injectable,
-  Logger,
   NotFoundException,
   OnModuleDestroy,
   OnModuleInit,
@@ -30,24 +33,38 @@ import {
 export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
   private active = 0;
   private timer?: NodeJS.Timeout;
-  private readonly logger = new Logger(FilesUploadService.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly processor: MediaProcessorService,
     private readonly gateway: ChatGateway,
+    private readonly logs: OperationalLogs,
   ) {}
   async onModuleInit() {
-    await mkdir(join(uploadRoot(), 'media'), { recursive: true });
-    await mkdir(join(uploadRoot(), 'tmp'), { recursive: true });
-    this.timer = setInterval(
-      () => void this.cleanup().catch((e) => this.logger.error(e)),
-      60 * 60 * 1000,
-    );
+    try {
+      await mkdir(join(uploadRoot(), 'media'), { recursive: true });
+      await mkdir(join(uploadRoot(), 'tmp'), { recursive: true });
+    } catch (error) {
+      this.mediaFailure('media.storage_init_failed', error);
+      throw error;
+    }
+    this.logs.record('info', 'media.storage_initialized', 'media');
+    const cleanup = () => {
+      void this.cleanup().catch((error: unknown) =>
+        this.mediaFailure('media.cleanup_failed', error),
+      );
+    };
+    this.timer = setInterval(cleanup, 60 * 60 * 1000);
     this.timer.unref();
-    void this.cleanup().catch((e) => this.logger.error(e));
+    cleanup();
   }
   onModuleDestroy() {
     clearInterval(this.timer);
+  }
+
+  private mediaFailure(event: string, error: unknown) {
+    this.logs.record('error', event, 'media', {
+      errorCode: operationalErrorCode(error),
+    });
   }
 
   async ensureParticipant(chatId: number, userId: number) {
@@ -175,7 +192,9 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
         );
         saved = true;
         if (oldId)
-          await this.removeUnused(oldId).catch((e) => this.logger.error(e));
+          await this.removeUnused(oldId).catch((error: unknown) =>
+            this.mediaFailure('media.unlink_failed', error),
+          );
         this.gateway.broadcast(event);
         await this.notifyGroup(chat.id);
         return chat;
@@ -200,8 +219,8 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
       });
       saved = true;
       if (result.oldId)
-        await this.removeUnused(result.oldId).catch((e) =>
-          this.logger.error(e),
+        await this.removeUnused(result.oldId).catch((error: unknown) =>
+          this.mediaFailure('media.unlink_failed', error),
         );
       return result.profile;
     } finally {
@@ -287,7 +306,9 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
       },
     );
     if (oldId)
-      await this.removeUnused(oldId).catch((e) => this.logger.error(e));
+      await this.removeUnused(oldId).catch((error: unknown) =>
+        this.mediaFailure('media.unlink_failed', error),
+      );
     if (event) {
       this.gateway.broadcast(event);
       await this.notifyGroup(chatId);
@@ -310,7 +331,9 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
       return { profile, oldId: old?.avatarId };
     });
     if (oldId)
-      await this.removeUnused(oldId).catch((e) => this.logger.error(e));
+      await this.removeUnused(oldId).catch((error: unknown) =>
+        this.mediaFailure('media.unlink_failed', error),
+      );
     return profile;
   }
 

@@ -1,3 +1,5 @@
+import { OperationalLogs } from '../../libs/operational-logs/operational-logs.service';
+import { OperationalLogsModule } from '../../libs/operational-logs/operational-logs.module';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -58,8 +60,10 @@ describe('private media uploads', () => {
       .toBuffer();
     jest.spyOn(FilesUploadService.prototype, 'cleanup').mockResolvedValue();
     const module = await Test.createTestingModule({
-      imports: [PrismaModule, FilesUploadModule],
+      imports: [PrismaModule, OperationalLogsModule, FilesUploadModule],
     })
+      .overrideProvider(OperationalLogs)
+      .useValue({ record: jest.fn() })
       .overrideProvider(PrismaService)
       .useValue(prisma)
       .overrideGuard(JwtGuard)

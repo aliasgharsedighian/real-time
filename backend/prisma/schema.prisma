@@ -255,3 +255,18 @@ model MessageVisibility {
   @@id([messageId, userId])
   @@index([userId])
 }
+
+model OperationalLog {
+  id         String   @id @db.Uuid
+  occurredAt DateTime @db.Timestamptz(3)
+  instanceId String   @db.Uuid
+  level      String
+  event      String
+  source     String
+  actorId    Int?
+  details    Json
+
+  @@index([occurredAt, id])
+  @@index([level, occurredAt])
+  @@index([event, occurredAt])
+}

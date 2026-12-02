@@ -1,3 +1,4 @@
+import { OperationalLogs } from '../../libs/operational-logs/operational-logs.service';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -44,6 +45,7 @@ export class AuthTokenService {
   constructor(
     private readonly jwt: JwtService,
     private readonly prisma: PrismaService,
+    private readonly logs: OperationalLogs,
   ) {}
 
   async signToken(
@@ -105,7 +107,7 @@ export class AuthTokenService {
     const refreshHash = hash(refreshToken);
     const session = await this.prisma.authSession.findUnique({
       where: { refreshHash },
-      select: { id: true },
+      select: { id: true, userId: true },
     });
     if (expectedId !== undefined && session?.id !== expectedId)
       throw new UnauthorizedException('Session changed');
@@ -114,6 +116,9 @@ export class AuthTokenService {
       where: { id: session.id, refreshHash },
     });
     if (!deleted.count) throw new UnauthorizedException('Session changed');
+    this.logs.record('info', 'auth.signed_out', 'auth', {
+      actorId: session.userId,
+    });
     return session.id;
   }
 

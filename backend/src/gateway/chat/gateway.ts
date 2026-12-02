@@ -1,3 +1,7 @@
+import {
+  operationalErrorCode,
+  OperationalLogs,
+} from '../../libs/operational-logs/operational-logs.service';
 import { redactReply } from '../../modules/polling/message-visibility';
 import {
   NotificationsService,
@@ -33,6 +37,17 @@ type ChatSocketData = {
   renewalTimer?: ReturnType<typeof setTimeout>;
 };
 
+function isInternalSocketError(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError ||
+    error instanceof Prisma.PrismaClientUnknownRequestError ||
+    error instanceof Prisma.PrismaClientValidationError ||
+    error instanceof Prisma.PrismaClientInitializationError ||
+    error instanceof Prisma.PrismaClientRustPanicError ||
+    error instanceof TypeError
+  );
+}
+
 @WebSocketGateway({
   cors: { origin: corsOrigin, credentials: false },
   allowRequest: (req, callback) => callback(null, allowsBrowserOrigin(req.headers.origin)),
@@ -50,6 +65,7 @@ export class ChatGateway implements OnGatewayInit {
     private readonly presence: NotificationPresenceService,
     private readonly chatPresence: PresenceService,
     private readonly chatTyping: ChatTypingService,
+    private readonly logs: OperationalLogs,
   ) {}
   afterInit(server: Server) {
     this.calls.server = server;
@@ -58,7 +74,11 @@ export class ChatGateway implements OnGatewayInit {
     server.use((client, next) => {
       void this.authenticate(client).then(
         () => next(),
-        () => next(new Error('Unauthorized')),
+        (error: unknown) => {
+          if (isInternalSocketError(error))
+            this.logSocketFailure('handshake', error);
+          next(new Error('Unauthorized'));
+        },
       );
     });
   }
@@ -73,6 +93,7 @@ export class ChatGateway implements OnGatewayInit {
         packets = 0;
       }
       if (++packets > 120) {
+        this.logs.record('warn', 'socket.rate_limited', 'socket');
         client.disconnect(true);
         return;
       }
@@ -83,7 +104,10 @@ export class ChatGateway implements OnGatewayInit {
     const active = await this.prisma.authSession.findFirst({
       where: { id: data.sessionId, expiresAt: { gt: new Date() }, user: { deletedAt: null } },
       select: { id: true },
-    }).catch(() => null);
+    }).catch((error: unknown) => {
+      this.logSocketFailure('connection_recheck', error);
+      return null;
+    });
     if (!active) {
       client.disconnect(true);
       return;
@@ -124,7 +148,8 @@ export class ChatGateway implements OnGatewayInit {
         this.scheduleExpiry(client);
       }
       return { ok: true };
-    } catch {
+    } catch (error) {
+      if (isInternalSocketError(error)) this.logSocketFailure('session:renew', error);
       return { ok: false };
     }
   }
@@ -134,7 +159,7 @@ export class ChatGateway implements OnGatewayInit {
     try {
       return await this.calls.list(this.userId(client));
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, 'call:list');
     }
   }
   @SubscribeMessage('call:config')
@@ -143,7 +168,7 @@ export class ChatGateway implements OnGatewayInit {
       this.userId(client);
       return this.calls.iceServers();
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, 'call:config');
     }
   }
   @SubscribeMessage('call:pending')
@@ -151,7 +176,7 @@ export class ChatGateway implements OnGatewayInit {
     try {
       return this.calls.pending(this.userId(client));
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, 'call:pending');
     }
   }
   @SubscribeMessage('call:start')
@@ -162,7 +187,7 @@ export class ChatGateway implements OnGatewayInit {
     try {
       return await this.calls.start(client, this.userId(client), payload);
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, 'call:start');
     }
   }
   @SubscribeMessage('call:accept')
@@ -173,7 +198,7 @@ export class ChatGateway implements OnGatewayInit {
     try {
       return await this.calls.accept(client, this.userId(client), payload?.id);
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, 'call:accept');
     }
   }
   @SubscribeMessage('call:end')
@@ -189,7 +214,7 @@ export class ChatGateway implements OnGatewayInit {
         payload?.failed === true,
       );
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, 'call:end');
     }
   }
   @SubscribeMessage('call:connected')
@@ -204,7 +229,7 @@ export class ChatGateway implements OnGatewayInit {
         payload?.id,
       );
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, 'call:connected');
     }
   }
   @SubscribeMessage('call:signal')
@@ -215,7 +240,7 @@ export class ChatGateway implements OnGatewayInit {
     try {
       return this.calls.signal(client, this.userId(client), payload);
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, 'call:signal');
     }
   }
   private async authenticate(client: Socket) {
@@ -266,14 +291,16 @@ export class ChatGateway implements OnGatewayInit {
       throw new Error('Not a participant');
     return userId;
   }
-  private failure(client: Socket, error: unknown) {
-    const isInternal =
-      error instanceof Prisma.PrismaClientKnownRequestError ||
-      error instanceof Prisma.PrismaClientUnknownRequestError ||
-      error instanceof Prisma.PrismaClientValidationError ||
-      error instanceof Prisma.PrismaClientInitializationError ||
-      error instanceof Prisma.PrismaClientRustPanicError ||
-      error instanceof TypeError;
+  private logSocketFailure(operation: string, error: unknown) {
+    this.logs.record('error', 'socket.failed', 'socket', {
+      operation,
+      errorCode: operationalErrorCode(error),
+    });
+  }
+
+  private failure(client: Socket, error: unknown, operation: string) {
+    const isInternal = isInternalSocketError(error);
+    if (isInternal) this.logSocketFailure(operation, error);
     const result = {
       message: error instanceof Error && !isInternal ? error.message : 'Chat request failed',
     };
@@ -313,7 +340,7 @@ export class ChatGateway implements OnGatewayInit {
       client.emit('chat:list', chats);
       return chats;
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, 'chat:list');
     }
   }
   @SubscribeMessage('chat:join')
@@ -330,7 +357,7 @@ export class ChatGateway implements OnGatewayInit {
         client.emit('typing:start', entry);
       return { chatId: payload.chatId };
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, 'chat:join');
     }
   }
   @SubscribeMessage('chat:leave')
@@ -355,7 +382,7 @@ export class ChatGateway implements OnGatewayInit {
       client.emit('typing:list', entries);
       return entries;
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, 'typing:list');
     }
   }
   @SubscribeMessage('chat:presence')
@@ -369,7 +396,7 @@ export class ChatGateway implements OnGatewayInit {
       client.emit('chat:presence', snapshot);
       return snapshot;
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, 'chat:presence');
     }
   }
   async broadcast(message: SentMessage & { replyToId?: number | null }) {
@@ -501,7 +528,7 @@ export class ChatGateway implements OnGatewayInit {
       this.chatTyping.remove(client.id, payload.chatId);
       return msg;
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, 'message:send');
     }
   }
   @SubscribeMessage('message:read')
@@ -527,7 +554,7 @@ export class ChatGateway implements OnGatewayInit {
       if (receipts.length) this.inboxChanged(payload.chatId, userId);
       return receipts;
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, 'message:read');
     }
   }
   @SubscribeMessage('message:read-through')
@@ -548,7 +575,7 @@ export class ChatGateway implements OnGatewayInit {
       if (receipts.length) this.inboxChanged(payload.chatId, userId);
       return { unreadCount };
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, 'message:read-through');
     }
   }
 
@@ -621,7 +648,7 @@ export class ChatGateway implements OnGatewayInit {
       }
       return { ok: true };
     } catch (error) {
-      return this.failure(client, error);
+      return this.failure(client, error, event);
     }
   }
 }

@@ -1,3 +1,4 @@
+import { OperationalLogs } from '../../../../libs/operational-logs/operational-logs.service';
 import { ConflictException, Injectable } from '@nestjs/common';
 import * as argon from 'argon2';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
@@ -10,12 +11,13 @@ export class CreateUserService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokenService: AuthTokenService,
+    private readonly logs: OperationalLogs,
   ) {}
 
   async execute(body: SignUpRequestDto, userAgent?: string) {
     const password = await argon.hash(body.password);
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const { id, session } = await this.prisma.$transaction(async (tx) => {
         const { id } = await tx.user.create({
           data: {
             email: body.email,
@@ -25,8 +27,11 @@ export class CreateUserService {
           },
           select: { id: true },
         });
-        return this.tokenService.signToken(id, { tx, userAgent });
+        const session = await this.tokenService.signToken(id, { tx, userAgent });
+        return { id, session };
       });
+      this.logs.record('info', 'auth.signed_up', 'auth', { actorId: id });
+      return session;
     } catch (error) {
       if (
         error instanceof PrismaClientKnownRequestError &&
