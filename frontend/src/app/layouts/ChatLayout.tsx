@@ -85,6 +85,7 @@ function ChatLayoutContent() {
     currentChatId.current = chatId;
   }, [chatId]);
   const profile = useMatch("/dashboard/profile");
+  const devices = useMatch("/dashboard/profile/devices");
   const calls = useMatch("/dashboard/calls/*");
   const identity = useSessionStore((state) => state.tokens?.sessionId);
   const history = useQuery<History>({
@@ -229,20 +230,23 @@ function ChatLayoutContent() {
       <MessageSearchProvider scope={match?.params.chatId}>
         <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
           <header className="flex min-h-18 shrink-0 items-center gap-3 border-b border-border bg-card/50 px-3 pt-[env(safe-area-inset-top)] sm:px-5">
-            {(match || profile || calls) && (
+            {(match || profile || devices || calls) && (
               <Button
                 asChild
                 variant="ghost"
                 size="icon"
                 className="size-11 shrink-0 md:hidden"
               >
-                <Link to="/dashboard" aria-label="Back to chats">
+                <Link
+                  to={devices ? "/dashboard/profile" : "/dashboard"}
+                  aria-label={devices ? "Back to profile" : "Back to chats"}
+                >
                   <ArrowLeft />
                 </Link>
               </Button>
             )}
             <SidebarTrigger
-              className={`size-11 shrink-0 ${match || profile || calls ? "hidden md:inline-flex" : ""}`}
+              className={`size-11 shrink-0 ${match || profile || devices || calls ? "hidden md:inline-flex" : ""}`}
             />
             <Separator orientation="vertical" className="hidden h-6 md:block" />
             {match ? (
@@ -318,8 +322,8 @@ function ChatLayoutContent() {
                   </div>
                 </UserInfoDialog>
               )
-            ) : profile ? (
-              <h1 className="font-semibold">My profile</h1>
+            ) : profile || devices ? (
+              <h1 className="font-semibold">{devices ? "Devices" : "My profile"}</h1>
             ) : (
               <Brand className="w-36" />
             )}

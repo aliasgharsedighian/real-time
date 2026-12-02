@@ -211,11 +211,14 @@ sudo certbot renew --dry-run
 ```bash
 curl -fsSI https://chat.example.com/
 curl -fsSI https://chat.example.com/dashboard/profile
+curl -fsSI https://chat.example.com/dashboard/profile/devices
 curl -fsSI https://chat.example.com/sw.js
 curl -fsS 'https://chat.example.com/socket.io/?EIO=4&transport=polling'
 ```
 
 برای مسیر مستقیم داشبورد باید HTML برگردد و در مرورگر، مهمان به ورود هدایت شود. با حساب آزمایشی، ورود، اعتبارسنجی نشست با API، reload مسیر خصوصی، ارسال پیام و reconnect را بررسی کنید. در DevTools مطمئن شوید درخواست API یا سوکت به `localhost` یا HTTP نمی‌رود. اگر سرویس‌ورکر جدید در حالت waiting است، همهٔ پنجره‌های سایت و PWA را ببندید و دوباره باز کنید.
+
+برای انتشار صفحهٔ Devices، ابتدا بک‌اند و migration مدیریت دستگاه‌ها را آماده کنید. با دو پروفایل مرورگر، لینک پروفایل و خروج از دستگاه دیگر را روی وب دسکتاپ و با نگه‌داشتن لمس در رابط موبایل بررسی کنید. [راهنمای بک‌اند](deploy-backend.md#انتشار-مدیریت-دستگاهها)
 
 برای بازگشت، در حساب `bat-web` همان قفل انتشار را بگیرید و مسیر ثبت‌شدهٔ قبلی را به `current` برگردانید. سازگاری آن build با API جاری را بررسی کنید.
 

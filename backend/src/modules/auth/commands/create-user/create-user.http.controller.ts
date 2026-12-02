@@ -1,5 +1,5 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, HttpCode, Post, Res } from '@nestjs/common';
+import { Body, Controller, Headers, HttpCode, Post, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { DocumentEndpoint } from '../../../../documentation/http';
@@ -31,8 +31,9 @@ export class CreateUserHttpController {
   async signup(
     @Body() body: SignUpRequestDto,
     @Res({ passthrough: true }) res: Response,
+    @Headers('user-agent') userAgent?: string,
   ) {
-    const session = await this.service.execute(body);
+    const session = await this.service.execute(body, userAgent);
     const credentials = writeRefreshCookie(res, session);
     return {
       statusCode: 201,

@@ -13,6 +13,7 @@ const ChatLayout = lazy(() => import("./layouts/ChatLayout"));
 const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
 const LoginPage = lazy(() => import("@/pages/LoginPage"));
 const ProfilePage = lazy(() => import("@/features/profile/ProfilePage"));
+const DevicesPage = lazy(() => import("@/features/profile/DevicesPage"));
 const ChatPage = lazy(() => import("@/features/chat/ChatPage"));
 const CallsPage = lazy(() => import("@/features/calls/CallsPage"));
 const CallPage = lazy(() => import("@/features/calls/CallPage"));
@@ -65,6 +66,7 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, element: <DashboardPage /> },
               { path: "profile", element: <ProfilePage /> },
+              { path: "profile/devices", element: <DevicesPage /> },
               { path: "calls", element: <CallsPage /> },
               { path: "calls/active", element: <CallPage /> },
               { path: "websocket/:chatId", element: <ChatPage /> },

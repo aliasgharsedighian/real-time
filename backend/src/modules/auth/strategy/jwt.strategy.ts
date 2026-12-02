@@ -5,6 +5,11 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from 'src/libs/db/prisma/prisma.service';
 import { type AccessClaims, accessJwt, activeSession } from '../token.service';
 
+export interface AuthenticatedUser {
+  id: number;
+  sessionId: string;
+}
+
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   constructor(
@@ -28,6 +33,6 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         user: { select: { id: true, email: true, role: true, profile: true } },
       },
     });
-    return session?.user ?? null;
+    return session ? { ...session.user, sessionId: payload.sid } : null;
   }
 }

@@ -238,7 +238,9 @@ export class ChatGateway implements OnGatewayInit {
     return payload;
   }
   sessionRevoked(sessionId: string) {
-    this.server?.in(`auth-session:${sessionId}`).disconnectSockets(true);
+    const devices = this.server?.in(`auth-session:${sessionId}`);
+    devices?.emit('session:revoked');
+    devices?.disconnectSockets(true);
   }
   accountDeleted(userId: number) {
     this.calls.accountDeleted(userId);

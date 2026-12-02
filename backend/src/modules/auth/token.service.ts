@@ -3,6 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
+import { browserDevice } from './session-device';
 import { lockActiveAccount } from '../../gateway/chat/chat-access';
 
 const accessSeconds = 15 * 60;
@@ -45,20 +46,32 @@ export class AuthTokenService {
     private readonly prisma: PrismaService,
   ) {}
 
-  async signToken(userId: number, tx?: Prisma.TransactionClient) {
+  async signToken(
+    userId: number,
+    {
+      tx,
+      userAgent,
+    }: { tx?: Prisma.TransactionClient; userAgent?: string } = {},
+  ) {
     const refreshToken = newRefreshToken();
     const expiresAt = new Date(Date.now() + sessionMilliseconds);
     const issue = async (db: Prisma.TransactionClient) => {
       await lockActiveAccount(db, userId);
       const session = await db.authSession.create({
-        data: { userId, expiresAt, refreshHash: hash(refreshToken) },
+        data: {
+          userId,
+          expiresAt,
+          refreshHash: hash(refreshToken),
+          deviceName: browserDevice(userAgent),
+          lastActiveAt: new Date(),
+        },
       });
       return this.credentials(session, refreshToken);
     };
     return tx ? issue(tx) : this.prisma.$transaction(issue);
   }
 
-  async rotate(refreshToken?: string, expectedId?: string) {
+  async rotate(refreshToken?: string, expectedId?: string, userAgent?: string) {
     if (!refreshToken) throw new UnauthorizedException('Invalid refresh token');
     const refreshHash = hash(refreshToken);
     const session = await this.prisma.authSession.findUnique({
@@ -76,7 +89,11 @@ export class AuthTokenService {
         expiresAt: { gt: new Date() },
         user: { deletedAt: null },
       },
-      data: { refreshHash: hash(next) },
+      data: {
+        refreshHash: hash(next),
+        lastActiveAt: new Date(),
+        deviceName: session.deviceName ?? browserDevice(userAgent),
+      },
     });
     if (!updated.count)
       throw new UnauthorizedException('Invalid refresh token');

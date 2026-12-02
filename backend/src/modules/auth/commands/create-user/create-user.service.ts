@@ -12,7 +12,7 @@ export class CreateUserService {
     private readonly tokenService: AuthTokenService,
   ) {}
 
-  async execute(body: SignUpRequestDto) {
+  async execute(body: SignUpRequestDto, userAgent?: string) {
     const password = await argon.hash(body.password);
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -25,7 +25,7 @@ export class CreateUserService {
           },
           select: { id: true },
         });
-        return this.tokenService.signToken(id, tx);
+        return this.tokenService.signToken(id, { tx, userAgent });
       });
     } catch (error) {
       if (

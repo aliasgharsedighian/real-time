@@ -11,7 +11,7 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
-import { User } from '@prisma/client';
+import type { AuthenticatedUser } from '../auth/strategy/jwt.strategy';
 import { JwtGuard } from '../../libs/guard';
 import { GetUser } from '../../libs/decorators';
 import { RegisterPushDto } from './notifications.dto';
@@ -36,30 +36,37 @@ export class NotificationsController {
 
   @Put('subscription')
   @DocumentEndpoint(
-    'Register a push subscription',
+    'Register a push subscription for this active browser session',
     200,
     object({ registered: { ...boolean, example: true } }),
     [400],
   )
-  async register(@GetUser() user: User, @Body() body: RegisterPushDto) {
-    await this.notifications.register(user.id, body);
+  async register(
+    @GetUser() user: AuthenticatedUser,
+    @Body() body: RegisterPushDto,
+  ) {
+    await this.notifications.register(user.id, user.sessionId, body);
     return { registered: true };
   }
 
   @Delete('subscription/:installationId')
   @DocumentEndpoint(
-    'Unregister a push subscription',
+    'Unregister a push subscription for this browser session or its previous unbound registration',
     200,
     object({ registered: { ...boolean, example: false } }),
     [400],
   )
   @ApiParam({ name: 'installationId', schema: uuid })
   async unregister(
-    @GetUser() user: User,
+    @GetUser() user: AuthenticatedUser,
     @Param('installationId', new ParseUUIDPipe({ version: '4' }))
     installationId: string,
   ) {
-    await this.notifications.unregister(user.id, installationId);
+    await this.notifications.unregister(
+      user.id,
+      user.sessionId,
+      installationId,
+    );
     return { registered: false };
   }
 }

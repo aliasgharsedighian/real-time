@@ -254,6 +254,128 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
     await refresh(refreshCookie(other), other.body.data.sessionId).expect(401);
   });
 
+  it('lists owned devices and revokes just the selected session, its sockets and push registration', async () => {
+    const api = request(base);
+    const signin = (agent: string) =>
+      api
+        .post(authPath + 'signin')
+        .set(headers)
+        .set('User-Agent', agent)
+        .send({ email, password })
+        .expect(200);
+    const desktop = await signin(
+      'Mozilla/5.0 (Windows NT 10.0) Chrome/141.0 Safari/537.36',
+    );
+    const phone = await signin(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Version/18.0 Mobile Safari/604.1',
+    );
+    const desktopSession = desktop.body.data;
+    const phoneSession = phone.body.data;
+    const list = (token: string) =>
+      api.get(authPath + 'sessions').auth(token, { type: 'bearer' });
+    const revoke = (id: string, token = desktopSession.accessToken) =>
+      api.delete(authPath + 'sessions/' + id).auth(token, { type: 'bearer' });
+    const foreign = await prisma.user.create({
+      data: { email: 'foreign-device-' + suffix },
+    });
+    const otherAccount = await app.get(AuthTokenService).signToken(foreign.id);
+    const expired = await app
+      .get(AuthTokenService)
+      .signToken(
+        (await prisma.user.findUniqueOrThrow({ where: { email } })).id,
+      );
+    await prisma.authSession.update({
+      where: { id: expired.sessionId },
+      data: { expiresAt: new Date(0) },
+    });
+
+    await api.get(authPath + 'sessions').expect(401);
+    const listed = await list(desktopSession.accessToken).expect(200);
+    expect(listed.headers['cache-control']).toBe('private, no-store');
+    expect(
+      listed.body.map((session: { id: string }) => session.id),
+    ).not.toContain(otherAccount.sessionId);
+    expect(
+      listed.body.map((session: { id: string }) => session.id),
+    ).not.toContain(expired.sessionId);
+    expect(listed.body).toEqual(
+      expect.arrayContaining([
+        {
+          id: desktopSession.sessionId,
+          deviceName: 'Chrome on Windows',
+          lastActiveAt: expect.any(String),
+          expiresAt: expect.any(String),
+          current: true,
+        },
+        {
+          id: phoneSession.sessionId,
+          deviceName: 'Safari on iOS',
+          lastActiveAt: expect.any(String),
+          expiresAt: expect.any(String),
+          current: false,
+        },
+      ]),
+    );
+    const phoneList = await list(phoneSession.accessToken).expect(200);
+    expect(
+      phoneList.body.find((session: { current: boolean }) => session.current)
+        .id,
+    ).toBe(phoneSession.sessionId);
+
+    await revoke('invalid').expect(400);
+    await revoke(desktopSession.sessionId).expect(403);
+    await revoke(otherAccount.sessionId).expect(404);
+    await list(otherAccount.accessToken).expect(200);
+
+    const installationId = randomUUID();
+    await api
+      .put('/api/v1/notifications/subscription')
+      .auth(phoneSession.accessToken, { type: 'bearer' })
+      .send({ installationId, token: 'test-device-token-' + installationId })
+      .expect(200);
+
+    const connect = (token: string) =>
+      io(base + '/chat', {
+        transports: ['websocket'],
+        reconnection: false,
+        auth: { token },
+      });
+    const desktopSocket = connect(desktopSession.accessToken);
+    const phoneSocket = connect(phoneSession.accessToken);
+    try {
+      await Promise.all([
+        once(desktopSocket, 'connect'),
+        once(phoneSocket, 'connect'),
+      ]);
+      const revoked = once(phoneSocket, 'session:revoked');
+      const disconnected = once(phoneSocket, 'disconnect');
+      await revoke(phoneSession.sessionId).expect(204);
+      await Promise.all([revoked, disconnected]);
+      expect(desktopSocket.connected).toBe(true);
+    } finally {
+      desktopSocket.disconnect();
+      phoneSocket.disconnect();
+    }
+    await list(phoneSession.accessToken).expect(401);
+    await api
+      .post(authPath + 'refresh-token')
+      .set(headers)
+      .set('Cookie', refreshCookie(phone))
+      .expect(401);
+    const surviving = await list(desktopSession.accessToken).expect(200);
+    await api
+      .post(authPath + 'refresh-token')
+      .set(headers)
+      .set('Cookie', refreshCookie(desktop))
+      .expect(200);
+    expect(
+      surviving.body.map((session: { id: string }) => session.id),
+    ).not.toContain(phoneSession.sessionId);
+    expect(
+      await prisma.pushSubscription.count({ where: { installationId } }),
+    ).toBe(0);
+  });
+
   it('returns a minimal contact search and hides private fields outside shared chats', async () => {
     const contact = await prisma.user.create({
       data: {

@@ -5,7 +5,7 @@ The transport path is `/socket.io/`. Browser origins must appear in `BROWSER_ORI
 Pass the current access JWT in `auth.token`. It must refer to an active session
 and account. An invalid namespace handshake produces `connect_error` with
 `Unauthorized`. At access-token expiry, reconnect with a fresh access JWT and
-rejoin the active chat room. An active client can renew authorization without reconnecting when it receives `session:expiring`. Logout disconnects sockets for that session. Account
+rejoin the active chat room. An active client can renew authorization without reconnecting when it receives `session:expiring`. Logout disconnects sockets for that session and emits `session:revoked`. Account
 deletion disconnects all its sessions. A connection sending more than 120
 events in a 10-second window is disconnected.
 
@@ -72,6 +72,7 @@ to 65,536 characters.
 | `chat:joined` | `{ room: 'chat:<id>', chatId }` | Requesting socket |
 | `chat:updated` | `{ chatId, messageId? }` | Affected users' devices, including remaining members after account deletion. After a new text/media message is saved, `messageId` identifies it so clients that already applied `message:new` can reuse the room history. Without `messageId`, refresh the chat summary and revalidate room data. |
 | `session:expiring` | None | Sent to the current socket up to 60 seconds before its access JWT expires. Refresh over HTTP, then send `session:renew` on this connection. |
+| `session:revoked` | None | Sent to sockets authenticated for the revoked session after the server commits the revocation, then those sockets are disconnected. The client clears that local session. Other sessions for the same account stay connected. |
 | `account:deleted` | None | All connected devices of the deleted account after deletion commits. Clear the session. The server then disconnects these sockets. |
 | `chat:inbox-updated` | `{ chatId }` | The reader’s devices after message receipts change, or the message author’s devices when their unread reaction summary may have changed. Refresh `chat:list`. |
 | `chat:hidden` | `{ chatId }` | Requesting account’s devices after personal conversation deletion. Clear the local conversation and refresh the chat list. Membership remains active. |

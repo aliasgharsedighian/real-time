@@ -15,6 +15,8 @@ export const routesV1 = {
     verifyOtp: `auth/verify-otp`,
     refreshToken: `auth/refresh-token`,
     logout: `auth/logout`,
+    sessions: `auth/sessions`,
+    session: `auth/sessions/:id`,
   },
   search: {
     searchContact: `${root}/search-user`,

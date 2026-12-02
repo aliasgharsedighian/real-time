@@ -117,6 +117,13 @@ export const schemas = {
     },
     ['error'],
   ),
+  DeviceSession: object({
+    id: uuid,
+    deviceName: nullable(text),
+    lastActiveAt: nullable(timestamp),
+    expiresAt: timestamp,
+    current: boolean,
+  }),
   Tokens: object({
     accessToken: { ...text, example: 'example-access-token' },
     sessionId: { ...text, format: 'uuid', example: '375f9b9a-3bfc-451d-9f98-5220a90d455a' },

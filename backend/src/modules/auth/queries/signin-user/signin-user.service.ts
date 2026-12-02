@@ -14,7 +14,7 @@ export class SignInUserService {
     private readonly tokenService: AuthTokenService,
   ) {}
 
-  async execute(body: SignInRequestDto) {
+  async execute(body: SignInRequestDto, userAgent?: string) {
     const user = await this.prisma.user.findUnique({
       where: { email: body.email, deletedAt: null },
       select: { id: true, password: true },
@@ -25,6 +25,6 @@ export class SignInUserService {
     const matches = await argon.verify(passwordHash, body.password);
     if (!user?.password || !matches)
       throw new UnauthorizedException('Invalid email or password');
-    return this.tokenService.signToken(user.id);
+    return this.tokenService.signToken(user.id, { userAgent });
   }
 }

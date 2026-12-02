@@ -10,6 +10,7 @@ import { OtpController } from './application/otp.controller';
 import { AuthRefreshController } from './refresh-token.http.controller';
 import { AuthTokenService } from './token.service';
 import { JwtStrategy } from './strategy';
+import { SessionsHttpController } from './sessions.http.controller';
 
 @Module({
   imports: [JwtModule.register({}), ChatModule],
@@ -19,6 +20,7 @@ import { JwtStrategy } from './strategy';
     LogoutUserHttpController,
     OtpController,
     AuthRefreshController,
+    SessionsHttpController,
   ],
   providers: [
     AuthTokenService,

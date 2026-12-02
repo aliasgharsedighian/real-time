@@ -45,9 +45,11 @@ export function getSocket() {
         // Expiry and reconnection still enforce the session if renewal fails.
       });
     });
-    current.on("account:deleted", () => {
+    const clearRevokedSession = () => {
       if (socket === current) useSessionStore.getState().clear();
-    });
+    };
+    current.on("session:revoked", clearRevokedSession);
+    current.on("account:deleted", clearRevokedSession);
     current.on("connect_error", (error) => {
       if (error.message === "Unauthorized") void recover();
     });

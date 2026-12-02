@@ -1,5 +1,5 @@
 import { lockActiveAccount } from '../../gateway/chat/chat-access';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { Server } from 'socket.io';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { NotificationPresenceService } from './notification-presence.service';
@@ -35,10 +35,17 @@ export class NotificationsService {
     return this.push.configured;
   }
 
-  async register(userId: number, dto: RegisterPushDto) {
+  async register(userId: number, sessionId: string, dto: RegisterPushDto) {
     // Serialize changes to an installation; token uniqueness also prevents duplicate devices.
     await this.prisma.$transaction(async (tx) => {
       await lockActiveAccount(tx, userId);
+      const sessions = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "AuthSession"
+        WHERE id = ${sessionId}::uuid AND "userId" = ${userId}
+          AND "expiresAt" > ${new Date()}
+        FOR KEY SHARE
+      `;
+      if (!sessions.length) throw new UnauthorizedException();
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${dto.installationId}))`;
       await tx.pushSubscription.deleteMany({
         where: {
@@ -48,8 +55,8 @@ export class NotificationsService {
       });
       await tx.pushSubscription.upsert({
         where: { installationId: dto.installationId },
-        create: { ...dto, userId },
-        update: { token: dto.token, userId },
+        create: { ...dto, userId, sessionId },
+        update: { token: dto.token, userId, sessionId },
       });
       await tx.pushSubscription.deleteMany({
         where: {
@@ -59,9 +66,13 @@ export class NotificationsService {
       });
     });
   }
-  async unregister(userId: number, installationId: string) {
+  async unregister(userId: number, sessionId: string, installationId: string) {
     await this.prisma.pushSubscription.deleteMany({
-      where: { userId, installationId },
+      where: {
+        userId,
+        installationId,
+        OR: [{ sessionId }, { sessionId: null }],
+      },
     });
   }
 
@@ -122,7 +133,10 @@ export class NotificationsService {
     for (const { userId, muted } of chat.participants) {
       server
         .to(`user:${userId}`)
-        .emit('chat:updated', { chatId: message.chatId, messageId: message.id });
+        .emit('chat:updated', {
+          chatId: message.chatId,
+          messageId: message.id,
+        });
       if (userId === message.senderId || muted) continue;
       if (route(userId) === 'push') pushRecipients.push(userId);
     }
@@ -130,6 +144,7 @@ export class NotificationsService {
     const subscriptions = await this.prisma.pushSubscription.findMany({
       where: {
         userId: { in: pushRecipients },
+        session: { expiresAt: { gt: new Date() } },
         updatedAt: { gte: new Date(Date.now() - 90 * 86400000) },
       },
     });

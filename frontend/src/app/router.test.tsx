@@ -78,6 +78,7 @@ describe("application routes", () => {
       expect(router.state.location.pathname).toBe("/dashboard/profile"),
     );
     expect(await screen.findByText("Update your profile")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Devices" }).getAttribute("href")).toBe("/dashboard/profile/devices");
     expect(authenticate).toHaveBeenCalledWith("signin", {
       email: "user@example.test",
       password: "password123",

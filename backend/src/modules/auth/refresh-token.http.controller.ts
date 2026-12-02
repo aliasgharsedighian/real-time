@@ -34,8 +34,13 @@ export class AuthRefreshController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
     @Headers('x-session-id') sessionId?: string,
+    @Headers('user-agent') userAgent?: string,
   ) {
-    const session = await this.tokens.rotate(readRefreshCookie(req), sessionId);
+    const session = await this.tokens.rotate(
+      readRefreshCookie(req),
+      sessionId,
+      userAgent,
+    );
     return writeRefreshCookie(res, session);
   }
 }

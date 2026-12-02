@@ -2,6 +2,8 @@ import { NotificationSettings } from "@/features/notifications/NotificationSetti
 import { DeleteAccount } from "./DeleteAccount";
 import { AvatarEditor } from "./AvatarEditor";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ChevronRight, MonitorSmartphone } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -157,6 +159,14 @@ export default function ProfilePage() {
       <section className="brand-panel mx-auto mt-5 max-w-xl rounded-3xl p-6">
         <ThemePicker />
       </section>
+      <Link
+        to="/dashboard/profile/devices"
+        className="brand-panel mx-auto mt-5 flex max-w-xl items-center gap-3 rounded-3xl p-5 text-sm font-semibold transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <MonitorSmartphone className="size-5 text-brand" aria-hidden="true" />
+        <span className="flex-1">Devices</span>
+        <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
+      </Link>
       <NotificationSettings />
       <DeleteAccount />
       <Brand className="mx-auto mt-8 w-32 opacity-70" />
