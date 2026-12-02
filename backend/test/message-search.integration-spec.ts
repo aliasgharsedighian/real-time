@@ -1,6 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { AuthTokenService } from '../src/modules/auth/token.service';
 import request = require('supertest');
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/libs/db/prisma/prisma.service';
@@ -35,14 +35,7 @@ describe('message search with PostgreSQL and authenticated HTTP', () => {
         },
       });
       users.push(user.id);
-      tokens.push(
-        await app
-          .get(JwtService)
-          .signAsync(
-            { sub: user.id },
-            { secret: process.env.JWT_SECRET, expiresIn: '5m' },
-          ),
-      );
+      tokens.push((await app.get(AuthTokenService).signToken(user.id)).accessToken);
     }
     for (const isGroup of [false, true]) {
       const chat = await prisma.chat.create({

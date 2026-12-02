@@ -33,7 +33,7 @@ export async function fetchFileBlob(
 
 // Revoke each consumer's URL on unmount/account change, while sharing authenticated Blob requests.
 export function useFileUrl(id?: string | null) {
-  const identity = useSessionStore((s) => s.tokens?.refreshToken);
+  const identity = useSessionStore((s) => s.tokens?.sessionId);
   const query = useQuery({
     queryKey: ["media", identity, id],
     enabled: !!id && !!identity,

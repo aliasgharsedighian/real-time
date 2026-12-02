@@ -272,7 +272,7 @@ describe("chat attachments", () => {
     sessionStorage.clear();
     useSessionStore
       .getState()
-      .setTokens({ accessToken: "access", refreshToken: "refresh" });
+      .setTokens({ accessToken: "access", sessionId: "refresh" });
     mocks.upload.mockResolvedValue({ id: "attachment-id", kind: "VIDEO" });
     mocks.discard.mockResolvedValue(undefined);
     mocks.send.mockResolvedValue(undefined);

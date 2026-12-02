@@ -3,7 +3,7 @@ import {
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import * as sharp from 'sharp';
+import type sharpType from 'sharp';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { uploadPolicy } from './upload.policy';
@@ -11,6 +11,8 @@ import * as ffmpegModule from 'ffmpeg-static';
 // The package exposes a CommonJS string while its declarations use a default export.
 const ffmpegPath = ffmpegModule as unknown as string | null;
 import * as ffprobe from '@ffprobe-installer/ffprobe';
+
+const sharp: typeof sharpType = require('sharp');
 
 interface ProbeResult {
   streams?: {

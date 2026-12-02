@@ -1,6 +1,6 @@
 import axios from "axios";
 import { env } from "./env";
-import { useSessionStore } from "@/features/auth/session-store";
+import { type Tokens, useSessionStore } from "@/features/auth/session-store";
 import type { ApiResponse } from "./types";
 
 declare module "axios" {
@@ -22,79 +22,70 @@ export class ApiError extends Error {
 export const publicApi = axios.create({
   baseURL: env.apiUrl,
   withCredentials: true,
+  headers: { "X-Batgram-Session": "1" },
   timeout: 15000,
 });
 export const api = axios.create({
   baseURL: env.apiUrl,
-  withCredentials: true,
   timeout: 15000,
 });
 
 api.interceptors.request.use((config) => {
   const tokens = useSessionStore.getState().tokens;
-  if (
-    config._sessionIdentity &&
-    config._sessionIdentity !== tokens?.refreshToken
-  ) {
+  if (config._sessionIdentity && config._sessionIdentity !== tokens?.sessionId)
     throw new axios.CanceledError("Session changed.");
-  }
-  config._sessionIdentity = tokens?.refreshToken;
+  config._sessionIdentity = tokens?.sessionId;
   if (tokens) config.headers.Authorization = `Bearer ${tokens.accessToken}`;
   return config;
 });
 
+let sessionQueue: Promise<unknown> = Promise.resolve();
+
+export function withSessionLock<T>(task: () => Promise<T>): Promise<T> {
+  const execute = async (): Promise<T> => navigator.locks
+    ? navigator.locks.request("batgram-session-cookie", task)
+    : task();
+  const result = sessionQueue.then(execute);
+  sessionQueue = result.catch(() => {});
+  return result;
+}
+
 const refreshes = new Map<string, Promise<string>>();
+
+export function refreshSession(sessionId: string): Promise<string> {
+  const existing = refreshes.get(sessionId);
+  if (existing) return existing;
+  const refreshing = withSessionLock(async () => {
+    const current = () => useSessionStore.getState().sessionId === sessionId;
+    if (!current()) throw new axios.CanceledError("Session changed.");
+    try {
+      const { data } = await publicApi.post<Tokens>("auth/refresh-token", undefined, {
+        headers: { "X-Session-Id": sessionId },
+      });
+      if (!current()) throw new axios.CanceledError("Session changed.");
+      if (typeof data.accessToken !== "string" || data.sessionId !== sessionId)
+        throw new ApiError("Please sign in again.", 401);
+      useSessionStore.getState().setAccessToken(data);
+      return data.accessToken;
+    } catch (error) {
+      if (current() && isUnauthorized(error)) useSessionStore.getState().clear();
+      throw error;
+    }
+  }).finally(() => refreshes.delete(sessionId));
+  refreshes.set(sessionId, refreshing);
+  return refreshing;
+}
 
 api.interceptors.response.use(undefined, async (error) => {
   const config = error.config;
   const session = useSessionStore.getState().tokens;
   if (error.response?.status !== 401 || !config || config._retried || !session)
     throw error;
-  if (config._sessionIdentity !== session.refreshToken)
+  if (config._sessionIdentity !== session.sessionId)
     throw new axios.CanceledError("Session changed.");
   config._retried = true;
-  if (config.headers.Authorization !== `Bearer ${session.accessToken}`)
-    return api.request(config);
-  let refreshing = refreshes.get(session.refreshToken);
-  if (!refreshing) {
-    refreshing = publicApi
-      .post<{ accessToken: string }>("auth/refresh-token", {
-        refreshToken: session.refreshToken,
-      })
-      .then(({ data }) => {
-        if (!data.accessToken) throw new ApiError("Please sign in again.", 401);
-        // An old request must never restore credentials after logout/account change.
-        if (
-          useSessionStore.getState().tokens?.refreshToken !==
-          session.refreshToken
-        )
-          throw new ApiError("Session changed.", 401);
-        useSessionStore
-          .getState()
-          .setTokens({ ...session, accessToken: data.accessToken });
-        return data.accessToken;
-      })
-      .catch((refreshError: unknown) => {
-        if (
-          (axios.isAxiosError(refreshError) &&
-            refreshError.response?.status === 401) ||
-          (refreshError instanceof ApiError && refreshError.status === 401)
-        ) {
-          if (
-            useSessionStore.getState().tokens?.refreshToken ===
-            session.refreshToken
-          )
-            useSessionStore.getState().clear();
-        }
-        throw refreshError;
-      })
-      .finally(() => {
-        refreshes.delete(session.refreshToken);
-      });
-    refreshes.set(session.refreshToken, refreshing);
-  }
-  const token = await refreshing;
-  config.headers.Authorization = `Bearer ${token}`;
+  if (config.headers.Authorization === `Bearer ${session.accessToken}`)
+    await refreshSession(session.sessionId);
   return api.request(config);
 });
 

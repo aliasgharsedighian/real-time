@@ -60,7 +60,7 @@ psql -h 127.0.0.1 -U batgram -d batgram -W -v ON_ERROR_STOP=1 \
 
 ## ۳. تنظیم محیط تولید
 
-فایل زیر را با `sudoedit /etc/batgram/backend.env` ایجاد کنید. دو مقدار JWT مستقل را با دو بار اجرای `openssl rand -hex 32` تولید کنید. برای رمز PostgreSQL هم می‌توانید مقدار hex مستقل بسازید تا نیازی به encode کردن نباشد.
+فایل زیر را با `sudoedit /etc/batgram/backend.env` ایجاد کنید. برای `JWT_SECRET` از خروجی مستقل `openssl rand -hex 32` استفاده کنید. برای رمز PostgreSQL هم می‌توانید مقدار hex مستقل بسازید تا نیازی به encode کردن نباشد.
 
 ```dotenv
 NODE_ENV=production
@@ -72,7 +72,8 @@ DB_USERNAME=batgram
 DB_PASSWORD=REPLACE_DB_PASSWORD
 POSTGRES_DATABASE_URL=postgresql://batgram:REPLACE_DB_PASSWORD@127.0.0.1:5432/batgram?schema=public
 JWT_SECRET=REPLACE_ACCESS_SECRET
-JWT_REFRESH_SECRET=REPLACE_REFRESH_SECRET
+BROWSER_ORIGINS=https://chat.example.com
+TRUST_LOOPBACK_PROXY=true
 UPLOAD_DIR=/var/lib/batgram/uploads
 FFMPEG_PATH=/usr/bin/ffmpeg
 FFPROBE_PATH=/usr/bin/ffprobe
@@ -229,7 +230,7 @@ location ^~ /api/v1/ {
     proxy_pass http://127.0.0.1:3333;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
 }
 
@@ -239,7 +240,7 @@ location ^~ /socket.io/ {
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
     proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_read_timeout 75s;
     proxy_buffering off;
@@ -256,7 +257,19 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://chat.example.com/api/v1/auth/u
 
 handshake اولیه باید packet آغازین Engine.IO برگرداند و `user-info` بدون توکن باید `401` بدهد. بعد با حساب آزمایشی ورود، `user-info` با Bearer، refresh، اتصال namespace `/chat`، ارسال بین دو کاربر و بارگذاری/دریافت فایل را بررسی کنید. موفقیت Swagger فقط آماده‌شدن HTTP را بررسی می‌کند. برای `502` وضعیت فرایند و لاگ PM2 را ببینید. برای `413` محدودیت Nginx و برای قطع سوکت مسیر `/socket.io/`، هدر Upgrade و timeout را بررسی کنید.
 
-HTTP فعلی origin را بازتاب می‌دهد و CORS سوکت باز است. اگر سیاست استقرار allowlist می‌خواهد، آن را در کد هماهنگ با دامنه‌ها اعمال و آزمایش کنید. در تنظیم فعلی throttler، Nginx ممکن است درخواست‌ها را از دید برنامه به یک IP تبدیل کند. قبل از بار واقعی، `429` را پایش کنید و در صورت نیاز اعتماد به proxy مشخص و استخراج IP را در کد همراه آزمون تنظیم کنید. نمونه با یک process اجرا می‌شود. برای چند instance باید state درون‌حافظه‌ای تماس/حضور، توزیع رویداد Socket.IO و ذخیرهٔ رسانه را بررسی کنید.
+`BROWSER_ORIGINS` در production اجباری است. originهای HTTPS فرانت را با کاما، بدون مسیر و بدون اسلش پایانی وارد کنید. REST و Socket.IO از همین فهرست استفاده می‌کنند. برای فرانت جدا از API، از originهای HTTPS در یک site استفاده کنید تا مرورگر کوکی `SameSite=Strict` را برای refresh بفرستد. در توسعه بدون تنظیم این متغیر، originهای پیش‌فرض `http://localhost:3003` و `http://localhost:3010` هستند.
+
+`TRUST_LOOPBACK_PROXY=true` برای توپولوژی همین نمونه است. فرایند Node به‌طور پیش‌فرض در production روی `127.0.0.1` گوش می‌دهد و فقط پراکسی loopback مورد اعتماد است. Nginx هدر IP را از `$remote_addr` بازنویسی می‌کند. اگر CDN در مسیر است، پس از تنظیم real IP با فهرست معتبر شبکه‌های CDN، با چند IP جداگانه رفتار `429` را بررسی کنید. برای چند instance باید rate limit مشترک، ابطال سوکت‌ها، state تماس و حضور و ذخیرهٔ رسانه بررسی شوند.
+
+### انتشار نشست جدید
+
+ابتدا `BROWSER_ORIGINS` و تنظیمات Nginx را بررسی کنید. در انتشار دستی و CI/CD از فرایند فعلی انتشار استفاده کنید تا `npm ci`، تولید Prisma Client و `prisma migrate deploy` پیش از بالا آمدن نسخه انجام شود. migration `20261202120000_auth_sessions` جدول نشست را اضافه می‌کند. سپس فرانت و بک‌اند را در یک بازه منتشر کنید و از کاربر بخواهید یک بار دوباره وارد شود. `JWT_REFRESH_SECRET` برای نسخهٔ جدید لازم نیست. مقدار قبلی فقط تا پایان بازهٔ بازگشت در محیط سرور نگه داشته شود.
+
+اگر این migration با خطای PostgreSQL `42P07` و پیام وجود جدول `AuthSession` متوقف شد، ساختار ستون‌ها، نوع `id`، کلیدهای خارجی و ایندکس‌ها را بررسی کنید. در دیتابیس محلی قبلی، `id` از نوع `TEXT` بود و جدول `RefreshCredential` به آن ارجاع داشت. در آن حالت، هر دو جدول قدیمی را پس از تهیهٔ پشتیبان و در یک تراکنش به schema آرشیو منتقل کنید، دستورهای فایل migration را اجرا کنید و ساختار جدید را بررسی کنید. سپس migration را با `npx prisma migrate resolve --applied 20261202120000_auth_sessions` ثبت کنید و `npx prisma migrate status` را اجرا کنید. رکوردهای آرشیوی برای نسخهٔ نشست جدید اعتبار ورود ندارند. [راهنمای بازیابی Prisma](https://www.prisma.io/docs/orm/v6/prisma-migrate/workflows/patching-and-hotfixing)
+
+با حساب آزمایشی و روی HTTPS، وجود `HttpOnly`، `Secure` و `SameSite=Strict` را روی کوکی بررسی کنید. reload داشبورد باید نشست را بازیابی کند و خروج باید دسترسی REST و سوکت همان نشست را قطع کند. درخواست مرورگر از origin خارج از فهرست باید رد شود. با `npm run test:auth:integration` قرارداد را روی دیتابیس آزمایشی کنترل کنید.
+
+اگر انتشار به مشکل خورد، ابتدا env، HTTPS، دامنه‌های هم‌سایت و migration را بررسی کنید. برای بازگشت اضطراری، فرانت و بک‌اند را با هم به نسخهٔ قبلی بازگردانید. جدول جدید می‌تواند در دیتابیس بماند. تغییر کلیدهای JWT پیش از راه‌اندازی دوبارهٔ نسخهٔ قدیمی مانع پذیرش JWTهای پیش از ارتقا می‌شود. در بازگشت، کنترل نقش ثبت‌نام، تنظیمات origin و مدیریت نشست نسخهٔ قدیمی نیز برمی‌گردند. [مرجع امنیت](security.md)
 
 ## ۶. backup، rollback و رفع خطای migration
 

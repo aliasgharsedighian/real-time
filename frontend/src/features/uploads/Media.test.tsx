@@ -32,7 +32,7 @@ it("loads a sent video on demand and releases its player when the full-screen vi
   );
   useSessionStore
     .getState()
-    .setTokens({ accessToken: "access", refreshToken: "refresh" });
+    .setTokens({ accessToken: "access", sessionId: "refresh" });
   vi.mocked(api.get).mockResolvedValueOnce({
     data: new Blob([], { type: "video/mp4" }),
   });
@@ -108,7 +108,7 @@ it("fetches a document only on click and reports progress in the file button", a
 it("opens a 1000-attachment list without fetching contents and requests only the selected track", async () => {
   vi.mocked(api.get).mockClear();
   vi.mocked(api.get).mockImplementationOnce(() => new Promise(() => {}));
-  useSessionStore.getState().setTokens({ accessToken: "access", refreshToken: "refresh" });
+  useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "refresh" });
   const files = Array.from({ length: 1000 }, (_, index): MediaFile => ({
     id: String(index),
     kind: index % 2 ? "DOCUMENT" : "MUSIC",

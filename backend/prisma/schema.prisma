@@ -55,6 +55,18 @@ model User {
   uploadedFiles UploadFile[]
 
   otps OTP[] @relation("UserOTPs")
+  authSessions AuthSession[]
+}
+
+model AuthSession {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      Int
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshHash String   @unique
+  expiresAt   DateTime
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Profile {

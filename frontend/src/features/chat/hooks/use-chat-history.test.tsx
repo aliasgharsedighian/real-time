@@ -44,7 +44,7 @@ beforeEach(() => {
   );
   useSessionStore
     .getState()
-    .setTokens({ accessToken: "access", refreshToken: "refresh" });
+    .setTokens({ accessToken: "access", sessionId: "refresh" });
 });
 describe("incremental chat history", () => {
   it("opens directly around the oldest unread message outside the latest page", async () => {

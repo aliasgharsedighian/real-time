@@ -182,6 +182,10 @@ server {
 
     location / {
         add_header Cache-Control "no-cache" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self'; connect-src 'self' wss://chat.example.com https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com" always;
         proxy_pass http://127.0.0.1:3003;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -195,6 +199,10 @@ sudo nginx -t && sudo systemctl reload nginx
 sudo certbot --nginx -d chat.example.com
 sudo certbot renew --dry-run
 ```
+
+سیاست CSP نمونه برای فرانت و API روی یک origin نوشته شده است. دامنهٔ `wss://chat.example.com` را با دامنهٔ واقعی عوض کنید. اگر API روی زیردامنهٔ دیگری از همان site است، originهای HTTPS و WSS آن را به `connect-src` اضافه کنید و origin فرانت را در `BROWSER_ORIGINS` بک‌اند قرار دهید. API و Socket.IO نباید توسط CDN یا سرویس‌ورکر cache شوند. پس از تغییر CSP، در مرورگر ورود، refresh پس از reload، بارگیری رسانه، تماس و ثبت اعلان را کنترل کنید و خطاهای policy را بررسی کنید.
+
+فرانت و بک‌اند نشست جدید را در یک بازه منتشر کنید. در بازگشت اضطراری هر دو نسخه را با هم بازگردانید. اگر تب هنوز کد قبلی را اجرا می‌کند، همهٔ تب‌های BatGram را ببندید و دوباره باز کنید تا سرویس‌ورکر و build جدید فعال شوند. [مرجع امنیت](security.md)
 
 بعد از صدور گواهی بررسی کنید HTTP به HTTPS هدایت می‌شود. سرویس‌ورکر، push، نصب PWA و دسترسی مرورگر به میکروفن و دوربین روی دامنه به HTTPS نیاز دارند. تنظیم تمدید را با `systemctl list-timers --all | grep certbot` بررسی کنید.
 

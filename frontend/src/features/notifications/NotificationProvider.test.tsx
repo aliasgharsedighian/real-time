@@ -46,7 +46,7 @@ function mount() {
 beforeEach(() => {
   fake.events.clear(); fake.emit.mockClear(); fake.deliver.mockClear(); fake.play.mockClear();
   window.history.replaceState(null, "", "/dashboard");
-  useSessionStore.getState().setTokens({ accessToken: "access", refreshToken: "refresh" });
+  useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "refresh" });
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   Object.defineProperty(window, "Notification", { configurable: true, value: { permission: "granted", requestPermission: async () => "granted" } });

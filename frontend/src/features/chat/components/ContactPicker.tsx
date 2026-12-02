@@ -25,7 +25,7 @@ export function ContactPicker({
 }) {
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
-  const identity = useSessionStore((s) => s.tokens?.refreshToken);
+  const identity = useSessionStore((s) => s.tokens?.sessionId);
   const { user } = useSession();
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(search.trim()), 350);
@@ -34,7 +34,7 @@ export function ContactPicker({
   const results = useQuery({
     queryKey: ["contacts", identity, debounced],
     queryFn: ({ signal }) => searchUsers(debounced, signal),
-    enabled: !!debounced,
+    enabled: debounced.length >= 3,
     retry: false,
   });
   const contacts =
@@ -73,6 +73,7 @@ export function ContactPicker({
           placeholder="Search by email…"
           className="h-11 pl-9"
           value={search}
+          maxLength={254}
           disabled={disabled}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -81,9 +82,9 @@ export function ContactPicker({
         className="max-h-60 min-h-28 overflow-y-auto"
         aria-label="Contact results"
       >
-        {!debounced && (
+        {debounced.length < 3 && (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            Find people by email to start a conversation.
+            Enter at least 3 characters of an email address.
           </p>
         )}
         {(results.isFetching || search.trim() !== debounced) && (

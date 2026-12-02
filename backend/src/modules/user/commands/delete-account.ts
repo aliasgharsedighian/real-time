@@ -65,6 +65,7 @@ export class DeleteAccountService {
         },
       });
       await tx.profile.deleteMany({ where: { userId } });
+      await tx.authSession.deleteMany({ where: { userId } });
       await tx.oTP.deleteMany({ where: { userId } });
       await tx.pushSubscription.deleteMany({ where: { userId } });
       return changed;

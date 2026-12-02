@@ -144,7 +144,7 @@ export function ActionMenu({
 function useConversationMute(chat: Pick<ChatDetails, "id" | "muted">) {
   const [busy, setBusy] = useState(false);
   const cache = useQueryClient();
-  const identity = useSessionStore((state) => state.tokens?.refreshToken);
+  const identity = useSessionStore((state) => state.tokens?.sessionId);
 
   async function toggleMute() {
     const muted = !chat.muted;

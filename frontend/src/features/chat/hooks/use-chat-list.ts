@@ -6,7 +6,7 @@ import { useSocketConnected } from "./use-socket-connected";
 
 export function useChatList(enabled = true) {
   const { user } = useSession();
-  const identity = useSessionStore((state) => state.tokens?.refreshToken);
+  const identity = useSessionStore((state) => state.tokens?.sessionId);
   const connected = useSocketConnected();
   return useQuery({
     queryKey: chatKeys.list(identity),

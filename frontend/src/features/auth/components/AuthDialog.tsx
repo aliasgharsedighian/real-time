@@ -34,13 +34,12 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { Input } from "@/shared/ui/input";
 import { authenticate } from "../api";
 import { errorMessage } from "@/shared/lib/api";
-import { useSessionStore } from "../session-store";
 import { Brand } from "@/shared/components/Brand";
 
 const signUpformSchema = z
   .object({
     email: z.string().email("Invalid email address"),
-    password: z.string().min(8, "Password must be at least 8 characters"),
+    password: z.string().min(8, "Password must be at least 8 characters").max(128),
     confirmPassword: z.string(),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -50,7 +49,7 @@ const signUpformSchema = z
 
 const signinFormSchema = z.object({
   email: z.string().email("Invalid email address"),
-  password: z.string().min(8, "Password must be at least 8 characters"),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128),
 });
 
 function AuthDialog({
@@ -100,17 +99,12 @@ function AuthDialog({
     values: { email: string; password: string },
   ) => {
     try {
-      const tokens = await mutation.mutateAsync({ mode, ...values });
-      cache.clear();
-      useSessionStore.getState().setTokens(tokens);
+      await mutation.mutateAsync({ mode, ...values });
+      cache.removeQueries({ predicate: (query) => query.queryKey[0] !== "session" });
+      signinForm.reset();
+      signupForm.reset();
       onOpenChange(false);
-      const from: unknown = location.state?.from;
-      navigate(
-        typeof from === "string" && from.startsWith("/dashboard")
-          ? from
-          : "/dashboard",
-        { replace: true },
-      );
+      if (location.pathname !== "/login") navigate("/dashboard", { replace: true });
     } catch (error) {
       toast.error(errorMessage(error));
     }

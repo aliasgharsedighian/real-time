@@ -39,7 +39,7 @@ function withPageUnread(
 
 // Keep one normalized cache for the room, header, receipts and live messages.
 export function useChatHistory(chatId: number, userId?: number) {
-  const identity = useSessionStore((state) => state.tokens?.refreshToken);
+  const identity = useSessionStore((state) => state.tokens?.sessionId);
   const cache = useQueryClient();
   const key = chatKeys.history(identity, chatId);
   const request = useRef<AbortController | null>(null);

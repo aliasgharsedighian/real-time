@@ -34,6 +34,7 @@ export class EditUserByAdminHttpController {
     200,
     { oneOf: [envelope(ref('User'), 200, 'status'), userNotFound] },
     [400, 403],
+    { noStore: true },
   )
   async edit(
     @Body() body: EditUserRequestDto,

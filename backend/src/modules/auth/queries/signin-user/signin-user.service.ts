@@ -1,46 +1,30 @@
-import {
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+import * as argon from 'argon2';
+import { randomBytes } from 'node:crypto';
 import { PrismaService } from 'src/libs/db/prisma/prisma.service';
 import { SignInRequestDto } from './signin-user.request.dto';
-import * as argon from 'argon2';
 import { AuthTokenService } from '../../token.service';
 
 @Injectable()
 export class SignInUserService {
+  private dummyHash?: Promise<string>;
+
   constructor(
-    private prisma: PrismaService,
-    private tokenService: AuthTokenService,
+    private readonly prisma: PrismaService,
+    private readonly tokenService: AuthTokenService,
   ) {}
 
-  async execute(body: SignInRequestDto): Promise<any> {
-    // find the user by email
+  async execute(body: SignInRequestDto) {
     const user = await this.prisma.user.findUnique({
-      where: {
-        email: body.email,
-      },
-      include: {
-        profile: true,
-      },
+      where: { email: body.email, deletedAt: null },
+      select: { id: true, password: true },
     });
-    // if user does not exist throw exception
-    if (!user) throw new NotFoundException('User not found');
-    //compare password
-    if (user.password) {
-      const pwMatches = await argon.verify(user.password, body.password);
-      if (!pwMatches) throw new ForbiddenException('Access denied');
-    }
-    //if password incorrect throw exception
-
-    //send back the user
-    if (user.email) {
-      const token = await this.tokenService.signToken(user.id, user.email);
-      return {
-        accessToken: token.accessToken,
-        refreshToken: token.refreshToken,
-      };
-    }
+    const passwordHash =
+      user?.password ??
+      (await (this.dummyHash ??= argon.hash(randomBytes(32))));
+    const matches = await argon.verify(passwordHash, body.password);
+    if (!user?.password || !matches)
+      throw new UnauthorizedException('Invalid email or password');
+    return this.tokenService.signToken(user.id);
   }
 }

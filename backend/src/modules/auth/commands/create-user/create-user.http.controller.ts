@@ -1,24 +1,43 @@
 import { ApiTags } from '@nestjs/swagger';
+import { Body, Controller, HttpCode, Post, Res } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import { DocumentEndpoint } from '../../../../documentation/http';
 import { envelope, object, ref } from '../../../../documentation/schemas';
-import { Body, Controller, Post } from '@nestjs/common';
-import { routesV1 } from 'src/config/app.routes';
+import { routesV1 } from '../../../../config/app.routes';
+import {
+  BrowserSessionRequest,
+  writeRefreshCookie,
+} from '../../session-cookie';
 import { SignUpRequestDto } from './create-user.request.dto';
 import { CreateUserService } from './create-user.service';
 
 @ApiTags('Auth')
 @Controller(routesV1.version)
 export class CreateUserHttpController {
-  constructor(private createAuth: CreateUserService) {}
+  constructor(private readonly service: CreateUserService) {}
 
+  @HttpCode(201)
   @Post(routesV1.auth.signup)
+  @BrowserSessionRequest()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @DocumentEndpoint(
-    'Create an account',
+    'Create a regular account and start a browser session',
     201,
     envelope(object({ token: ref('Tokens') }), 201),
-    [400, 409],
+    [400, 409, 403],
+    { noStore: true, setsCookie: true },
   )
-  signup(@Body() body: SignUpRequestDto) {
-    return this.createAuth.execute(body);
+  async signup(
+    @Body() body: SignUpRequestDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const session = await this.service.execute(body);
+    const credentials = writeRefreshCookie(res, session);
+    return {
+      statusCode: 201,
+      message: 'created user successfully',
+      data: { token: credentials },
+    };
   }
 }

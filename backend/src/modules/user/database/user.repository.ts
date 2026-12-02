@@ -8,84 +8,56 @@ import { EditUserRequestDto } from '../commands/update-user/update-user.request.
 export class PrismaUserRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findById(id: number) {
-    try {
-      const user = await this.prisma.user.findUnique({
-        where: {
-          id,
-        },
-        select: {
-          id: true,
-          email: true,
-          deletedAt: true,
-          phoneNumber: true,
-          role: true,
-          createdAt: true,
-          updatedAt: true,
-          // exclude: password
-          profile: {
-            select: {
-              id: true,
-              firstname: true,
-              lastname: true,
-              address: true,
-              avatarId: true,
-              showLastSeen: true,
-            },
-          },
-        },
-      });
-      return user;
-    } catch (error) {
-      throw error``;
-    }
-  }
-
-  async findByEmail(email: string, currentUserId: number) {
-    const user = await this.prisma.user.findMany({
+  findById(id: number) {
+    return this.prisma.user.findUnique({
       where: {
-        deletedAt: null,
-        AND: [
-          {
-            id: {
-              not: currentUserId,
-            },
-          },
-          {
-            OR: [
-              {
-                email: {
-                  contains: email,
-                  mode: 'insensitive',
-                },
-              },
-            ],
-          },
-        ],
-      },
-      orderBy: {
-        createdAt: 'desc',
+        id,
       },
       select: {
         id: true,
         email: true,
+        deletedAt: true,
         phoneNumber: true,
         role: true,
         createdAt: true,
         updatedAt: true,
+        // exclude: password
         profile: {
           select: {
             id: true,
             firstname: true,
             lastname: true,
             address: true,
-              avatarId: true,
+            avatarId: true,
+            showLastSeen: true,
           },
         },
       },
     });
+  }
 
-    return user;
+  async sharesConversation(userId: number, viewerId: number) {
+    return !!(await this.prisma.chatParticipant.findFirst({
+      where: { userId, chat: { participants: { some: { userId: viewerId } } } },
+      select: { id: true },
+    }));
+  }
+
+  findByEmail(email: string, currentUserId: number) {
+    return this.prisma.user.findMany({
+      where: {
+        deletedAt: null,
+        id: { not: currentUserId },
+        email: { contains: email.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 30,
+      select: {
+        id: true,
+        email: true,
+        profile: { select: { id: true, firstname: true, lastname: true, avatarId: true } },
+      },
+    });
   }
 
   async updateProfile(profile: UpdateUserRequestDto, id: number) {

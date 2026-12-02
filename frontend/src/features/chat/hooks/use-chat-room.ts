@@ -18,7 +18,7 @@ import type { Chat, History, Message, ReadReceipt } from "../types";
 
 export function useChatRoom(chatId: number, enabled: boolean) {
   const { user } = useSession();
-  const identity = useSessionStore((state) => state.tokens?.refreshToken);
+  const identity = useSessionStore((state) => state.tokens?.sessionId);
   const cache = useQueryClient();
   const [connected, setConnected] = useState(false);
   const composing = useRef(false);
@@ -335,7 +335,7 @@ export function useChatRoom(chatId: number, enabled: boolean) {
         (message as unknown as { message?: string })?.message ||
           "The server did not accept your message.",
       );
-    if (useSessionStore.getState().tokens?.refreshToken === identity) playAppSound("messageSent");
+    if (useSessionStore.getState().tokens?.sessionId === identity) playAppSound("messageSent");
     cache.setQueryData<History>(chatKeys.history(identity, chatId), (old) =>
       old && !old.window?.afterId
         ? { ...old, messages: mergeMessages(old.messages, [message]) }

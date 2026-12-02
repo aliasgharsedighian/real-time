@@ -1,6 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { AuthTokenService } from '../src/modules/auth/token.service';
 import request = require('supertest');
 import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
@@ -46,14 +46,7 @@ describe('message notification integration', () => {
         },
       });
       ids.push(user.id);
-      tokens.push(
-        await app
-          .get(JwtService)
-          .signAsync(
-            { sub: user.id },
-            { secret: process.env.JWT_SECRET, expiresIn: '5m' },
-          ),
-      );
+      tokens.push((await app.get(AuthTokenService).signToken(user.id)).accessToken);
     }
     for (const isGroup of [false, true]) {
       const chat = await prisma.chat.create({

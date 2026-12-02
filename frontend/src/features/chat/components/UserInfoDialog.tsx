@@ -96,7 +96,7 @@ function UserInfo({
   presenceChatId?: number;
   onLeaveForSharedPhoto?: () => void;
 }) {
-  const identity = useSessionStore((s) => s.tokens?.refreshToken);
+  const identity = useSessionStore((s) => s.tokens?.sessionId);
   const { user: ownUser } = useSession();
   const profile = useQuery({
     queryKey: ["user-profile", identity, userId],

@@ -1,29 +1,12 @@
-import { ApiProperty } from '@nestjs/swagger';
-import {
-  IsEmail,
-  IsEnum,
-  IsNotEmpty,
-  IsString,
-  MinLength,
-} from 'class-validator';
-
-export enum UserRole {
-  USER = 'USER',
-  ADMIN = 'ADMIN',
-}
+import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class SignUpRequestDto {
   @IsEmail()
-  @IsNotEmpty()
+  @MaxLength(254)
   email: string;
 
   @IsString()
   @MinLength(8)
-  @IsNotEmpty()
+  @MaxLength(128)
   password: string;
-
-  @ApiProperty({ enum: UserRole })
-  @IsEnum(UserRole)
-  @IsNotEmpty()
-  role: 'USER' | 'ADMIN';
 }

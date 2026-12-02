@@ -99,7 +99,7 @@ function GroupInfo({
   onClose: () => void;
 }) {
   const { user } = useSession();
-  const identity = useSessionStore((s) => s.tokens?.refreshToken);
+  const identity = useSessionStore((s) => s.tokens?.sessionId);
   const chats = useChatList();
   const muted =
     chats.data?.find((value) => value.id === chat.id)?.muted ?? false;

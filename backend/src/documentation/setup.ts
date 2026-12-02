@@ -12,7 +12,7 @@ export function setupApiDocumentation(app: INestApplication) {
     .setTitle('Real-time API')
     .setVersion('1')
     .setDescription(
-      'HTTP API for authentication, chat and media. Sign in to obtain an access token and enter it under Authorize.\n\n' +
+      'HTTP API for authentication, chat and media. Sign-in sets an HttpOnly refresh cookie. Enter the returned access token under Authorize to call protected routes. Session endpoints require X-Batgram-Session: 1. API responses use private, no-store.\n\n' +
         '[Socket.IO event reference](/v1/documentations/socket-io.md)',
     )
     .addBearerAuth()

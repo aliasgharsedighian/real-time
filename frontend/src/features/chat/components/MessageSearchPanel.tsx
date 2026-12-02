@@ -49,7 +49,7 @@ export function MessageSearchPanel({
   onSelect: (id: number) => Promise<void>;
 }) {
   const { setOpen } = useMessageSearch();
-  const identity = useSessionStore((s) => s.tokens?.refreshToken);
+  const identity = useSessionStore((s) => s.tokens?.sessionId);
   const [input, setInput] = useState("");
   const [term, setTerm] = useState("");
   const [selecting, setSelecting] = useState<number>();

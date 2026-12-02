@@ -62,7 +62,7 @@ export async function connectBrowserPush(onMessage: (data: unknown) => void, cur
   try {
     const token = await bounded(messagingSdk.getToken(messaging, { vapidKey, serviceWorkerRegistration: registration }));
     if (!current()) { stop(); return () => {}; }
-    const identity = useSessionStore.getState().tokens?.refreshToken;
+    const identity = useSessionStore.getState().tokens?.sessionId;
     await api.put("notifications/subscription", { token, installationId: installationId() }, {
       _sessionIdentity: identity, timeout: 8000,
     });

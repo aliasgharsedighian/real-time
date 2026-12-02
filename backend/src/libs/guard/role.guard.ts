@@ -26,7 +26,7 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException('No roles found');
     }
 
-    const hasRole = requiredRoles.some((role) => user.role.includes(role));
+    const hasRole = requiredRoles.includes(user.role);
     if (!hasRole) {
       throw new ForbiddenException('You do not have permission (Admin only)');
     }

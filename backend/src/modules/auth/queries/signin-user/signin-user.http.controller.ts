@@ -1,50 +1,43 @@
 import { ApiTags } from '@nestjs/swagger';
+import { Body, Controller, HttpCode, Post, Res } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import { DocumentEndpoint } from '../../../../documentation/http';
 import { envelope, ref } from '../../../../documentation/schemas';
+import { routesV1 } from '../../../../config/app.routes';
 import {
-  Body,
-  Controller,
-  HttpCode,
-  HttpStatus,
-  Post,
-  Res,
-} from '@nestjs/common';
-import { routesV1 } from 'src/config/app.routes';
+  BrowserSessionRequest,
+  writeRefreshCookie,
+} from '../../session-cookie';
 import { SignInRequestDto } from './signin-user.request.dto';
 import { SignInUserService } from './signin-user.service';
-import { Response } from 'express';
 
 @ApiTags('Auth')
 @Controller(routesV1.version)
 export class SignInUserHttpController {
-  constructor(private signinAuth: SignInUserService) {}
+  constructor(private readonly service: SignInUserService) {}
 
-  @HttpCode(HttpStatus.OK)
+  @HttpCode(200)
   @Post(routesV1.auth.signin)
+  @BrowserSessionRequest()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @DocumentEndpoint(
-    'Sign in and issue JWTs',
+    'Sign in and start a browser session',
     200,
     envelope(ref('Tokens'), 200),
-    [400, 403, 404],
+    [400, 401, 403],
+    { noStore: true, setsCookie: true },
   )
   async signin(
     @Body() body: SignInRequestDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const response = await this.signinAuth.execute(body);
-    res.cookie('token', response.accessToken, {
-      httpOnly: true,
-      // secure: true, // set true in production with HTTPS
-      sameSite: 'strict',
-      maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
-    });
+    const session = await this.service.execute(body);
+    const credentials = writeRefreshCookie(res, session);
     return {
       statusCode: 200,
       message: 'user login successfully',
-      data: {
-        accessToken: response.accessToken,
-        refreshToken: response.refreshToken,
-      },
+      data: credentials,
     };
   }
 }

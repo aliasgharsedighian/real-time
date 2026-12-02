@@ -28,7 +28,7 @@ export interface UploadPolicy {
   videoMimeTypes: string[];
 }
 export function useUploadPolicy() {
-  const identity = useSessionStore((s) => s.tokens?.refreshToken);
+  const identity = useSessionStore((s) => s.tokens?.sessionId);
   return useQuery({
     queryKey: ["upload-policy", identity],
     queryFn: async () => (await api.get<UploadPolicy>("files/policy")).data,

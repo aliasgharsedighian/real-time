@@ -44,7 +44,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   useSessionStore
     .getState()
-    .setTokens({ accessToken: "access", refreshToken: "refresh" });
+    .setTokens({ accessToken: "access", sessionId: "refresh" });
 });
 describe("server message search panel", () => {
   it("shows the loading icon and renders music metadata for your own message", async () => {

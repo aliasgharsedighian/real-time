@@ -1,66 +1,41 @@
-import { ApiBody, ApiTags } from '@nestjs/swagger';
+import { ApiTags } from '@nestjs/swagger';
+import { Controller, Headers, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import type { Request, Response } from 'express';
+import { routesV1 } from '../../config/app.routes';
 import { DocumentEndpoint } from '../../documentation/http';
-import { object, text } from '../../documentation/schemas';
+import { ref } from '../../documentation/schemas';
 import {
-  Controller,
-  Post,
-  Body,
-  UnauthorizedException,
-  HttpCode,
-  HttpStatus,
-} from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-import { routesV1 } from 'src/config/app.routes';
-import { PrismaService } from '../../libs/db/prisma/prisma.service';
+  BrowserSessionRequest,
+  DocumentRefreshCookie,
+  readRefreshCookie,
+  writeRefreshCookie,
+} from './session-cookie';
+import { AuthTokenService } from './token.service';
 
 @ApiTags('Auth')
 @Controller(routesV1.version)
 export class AuthRefreshController {
-  constructor(
-    private readonly jwtService: JwtService,
-    private readonly prisma: PrismaService,
-  ) {}
+  constructor(private readonly tokens: AuthTokenService) {}
 
-  @HttpCode(HttpStatus.OK)
+  @HttpCode(200)
   @Post(routesV1.auth.refreshToken)
+  @BrowserSessionRequest()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @DocumentEndpoint(
-    'Refresh an access token for an active account',
+    'Rotate the refresh cookie and issue an access token',
     200,
-    object({ accessToken: text }),
-    [401],
+    ref('Tokens'),
+    [401, 403],
+    { noStore: true, setsCookie: true },
   )
-  @ApiBody({ required: true, schema: object({ refreshToken: text }) })
-  async refresh(@Body() body: { refreshToken: string }) {
-    try {
-      const secret = process.env.JWT_SECRET;
-      const refreshSecret = process.env.JWT_REFRESH_SECRET;
-
-      const payload = await this.jwtService.verifyAsync(body.refreshToken, {
-        secret: refreshSecret,
-      });
-
-      if (
-        !Number.isSafeInteger(payload.sub) ||
-        !(await this.prisma.user.findUnique({
-          where: { id: payload.sub, deletedAt: null },
-          select: { id: true },
-        }))
-      ) throw new UnauthorizedException();
-
-      const newAccessToken = await this.jwtService.signAsync(
-        {
-          email: payload.email,
-          sub: payload.sub,
-        },
-        {
-          secret: secret,
-          expiresIn: '2d',
-        },
-      );
-
-      return { accessToken: newAccessToken };
-    } catch (e) {
-      throw new UnauthorizedException('Invalid refresh token');
-    }
+  @DocumentRefreshCookie()
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Headers('x-session-id') sessionId?: string,
+  ) {
+    const session = await this.tokens.rotate(readRefreshCookie(req), sessionId);
+    return writeRefreshCookie(res, session);
   }
 }

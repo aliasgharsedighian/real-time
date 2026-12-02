@@ -21,12 +21,12 @@ export function DeleteAccount() {
 
   async function confirm() {
     if (pending) return;
-    const identity = useSessionStore.getState().tokens?.refreshToken;
+    const identity = useSessionStore.getState().tokens?.sessionId;
     setPending(true);
     setError("");
     try {
       await deleteAccount();
-      if (useSessionStore.getState().tokens?.refreshToken === identity)
+      if (useSessionStore.getState().tokens?.sessionId === identity)
         useSessionStore.getState().clear();
     } catch (failure) {
       setError(errorMessage(failure));

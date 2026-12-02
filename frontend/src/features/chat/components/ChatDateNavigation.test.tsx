@@ -27,7 +27,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   useSessionStore
     .getState()
-    .setTokens({ accessToken: "access", refreshToken: "refresh" });
+    .setTokens({ accessToken: "access", sessionId: "refresh" });
   getDays.mockResolvedValue({
     days: [
       { date: "2026-11-03", messageId: 30 },

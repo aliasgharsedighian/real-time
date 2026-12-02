@@ -7,7 +7,7 @@ import { DeleteAccount } from "./DeleteAccount";
 vi.mock("@/features/auth/api", () => ({ deleteAccount: vi.fn() }));
 
 it("waits for explicit confirmation and keeps the session when deletion fails", async () => {
-  const tokens = { accessToken: "access", refreshToken: "refresh" };
+  const tokens = { accessToken: "access", sessionId: "refresh" };
   useSessionStore.getState().setTokens(tokens);
   vi.mocked(deleteAccount)
     .mockRejectedValueOnce(new Error("Try again"))

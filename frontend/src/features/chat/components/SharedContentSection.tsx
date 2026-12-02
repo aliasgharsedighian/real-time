@@ -38,7 +38,7 @@ export function SharedContentSection({
   canReply?: boolean;
 }) {
   const navigate = useNavigate();
-  const identity = useSessionStore((s) => s.tokens?.refreshToken);
+  const identity = useSessionStore((s) => s.tokens?.sessionId);
   const [kind, setKind] = useState<SharedKind>();
   const counts = useQuery({
     queryKey: ["shared-content", identity, chatId, "counts"],
@@ -114,7 +114,7 @@ function SharedItems({
   canReply: boolean;
   onPhotoAction: (action: PhotoMessageAction) => void;
 }) {
-  const identity = useSessionStore((s) => s.tokens?.refreshToken);
+  const identity = useSessionStore((s) => s.tokens?.sessionId);
   const result = useInfiniteQuery({
     queryKey: ["shared-content", identity, chatId, kind],
     initialPageParam: undefined as number | undefined,

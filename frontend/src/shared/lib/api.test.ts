@@ -33,7 +33,7 @@ describe("authenticated HTTP", () => {
   beforeEach(() =>
     useSessionStore
       .getState()
-      .setTokens({ accessToken: "old", refreshToken: "refresh" }),
+      .setTokens({ accessToken: "old", sessionId: "refresh" }),
   );
   afterEach(() => {
     api.defaults.adapter = originalAdapter;
@@ -42,7 +42,7 @@ describe("authenticated HTTP", () => {
   });
   it("shares one refresh for simultaneous expired requests and retries with the new bearer token", async () => {
     const refresh: AxiosAdapter = vi.fn(async (config) =>
-      response(config, { accessToken: "new" }),
+      response(config, { accessToken: "new", sessionId: "refresh" }),
     );
     publicApi.defaults.adapter = refresh;
     api.defaults.adapter = async (config) =>

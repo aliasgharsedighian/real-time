@@ -1,8 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { AuthTokenService } from '../src/modules/auth/token.service';
 import request = require('supertest');
-import sharp = require('sharp');
+import type sharpType from 'sharp';
 import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -12,6 +12,8 @@ import { PrismaService } from '../src/libs/db/prisma/prisma.service';
 // Reuse the application's Socket.IO client to exercise the production protocol.
 const { io } = require('../../frontend/node_modules/socket.io-client');
 const ffmpeg: string = require('ffmpeg-static');
+
+const sharp: typeof sharpType = require('sharp');
 
 describe('media with real PostgreSQL, HTTP, JWT and Socket.IO', () => {
   let app: INestApplication;
@@ -48,14 +50,7 @@ describe('media with real PostgreSQL, HTTP, JWT and Socket.IO', () => {
         },
       });
       userIds.push(user.id);
-      tokens.push(
-        await app
-          .get(JwtService)
-          .signAsync(
-            { sub: user.id },
-            { secret: process.env.JWT_SECRET, expiresIn: '5m' },
-          ),
-      );
+      tokens.push((await app.get(AuthTokenService).signToken(user.id)).accessToken);
     }
     const chat = await prisma.chat.create({
       data: {

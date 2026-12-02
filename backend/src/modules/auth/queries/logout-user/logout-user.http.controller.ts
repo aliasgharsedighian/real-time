@@ -1,45 +1,45 @@
 import { ApiTags } from '@nestjs/swagger';
-import {
-  DocumentBearerAuth,
-  DocumentEndpoint,
-} from '../../../../documentation/http';
+import { Controller, Headers, HttpCode, Post, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { routesV1 } from '../../../../config/app.routes';
+import { DocumentEndpoint } from '../../../../documentation/http';
 import { integer, object, text } from '../../../../documentation/schemas';
+import { ChatGateway } from '../../../../gateway/chat/gateway';
 import {
-  Controller,
-  HttpCode,
-  HttpStatus,
-  Post,
-  Res,
-  UseGuards,
-} from '@nestjs/common';
-import { routesV1 } from 'src/config/app.routes';
-import { LogoutUserService } from './logout-user.service';
-import { JwtGuard } from 'src/libs/guard';
-import { GetUser } from 'src/libs/decorators';
-import { User } from '@prisma/client';
-import { Response } from 'express';
+  BrowserSessionRequest,
+  DocumentRefreshCookie,
+  clearRefreshCookie,
+  readRefreshCookie,
+} from '../../session-cookie';
+import { AuthTokenService } from '../../token.service';
 
 @ApiTags('Auth')
-@DocumentBearerAuth()
 @Controller(routesV1.version)
-@UseGuards(JwtGuard)
 export class LogoutUserHttpController {
-  constructor(private logOutAuth: LogoutUserService) {}
+  constructor(
+    private readonly tokens: AuthTokenService,
+    private readonly gateway: ChatGateway,
+  ) {}
 
-  @HttpCode(HttpStatus.OK)
+  @HttpCode(200)
   @Post(routesV1.auth.logout)
+  @BrowserSessionRequest()
   @DocumentEndpoint(
-    'Clear the sign-in cookie',
+    'Revoke the browser session and disconnect its sockets',
     200,
     object({ statusCode: { ...integer, example: 200 }, message: text }),
-    [404],
+    [401, 403],
+    { noStore: true, setsCookie: true },
   )
+  @DocumentRefreshCookie()
   async logout(
-    @GetUser() user: User,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
+    @Headers('x-session-id') sessionId?: string,
   ) {
-    const result = await this.logOutAuth.execute(user.id);
-    res.clearCookie('token');
-    return result;
+    const revoked = await this.tokens.revoke(readRefreshCookie(req), sessionId);
+    if (revoked) this.gateway.sessionRevoked(revoked);
+    clearRefreshCookie(res);
+    return { statusCode: 200, message: 'user logout successfully' };
   }
 }

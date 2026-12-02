@@ -37,7 +37,7 @@ export function MessageReaders({
 }) {
   const [open, setOpen] = useState(false);
   const mobile = useIsMobile();
-  const identity = useSessionStore((s) => s.tokens?.refreshToken);
+  const identity = useSessionStore((s) => s.tokens?.sessionId);
   const readers = useQuery({
     queryKey: chatKeys.readers(identity, message.chatId, message.id),
     queryFn: ({ signal }) =>

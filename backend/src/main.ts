@@ -1,13 +1,26 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import type { Request, Response, NextFunction } from 'express';
+import { corsOrigin } from './config/browser-origin';
 import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
 import { setupApiDocumentation } from './documentation/setup';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.disable('x-powered-by');
+  if (process.env.TRUST_LOOPBACK_PROXY === 'true')
+    app.set('trust proxy', 'loopback');
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (req.path.startsWith('/api/v1/'))
+      res.setHeader('Cache-Control', 'private, no-store');
+    next();
+  });
 
   app.enableCors({
-    origin: true, // reflect request origin
+    origin: corsOrigin,
     credentials: true,
   });
 
@@ -22,6 +35,13 @@ async function bootstrap() {
   );
 
   setupApiDocumentation(app);
-  await app.listen(process.env.PORT ?? 3334);
+  await app.listen(
+    process.env.PORT ?? 3334,
+    process.env.HOST ??
+      (process.env.NODE_ENV === 'production' ||
+      process.env.TRUST_LOOPBACK_PROXY === 'true'
+        ? '127.0.0.1'
+        : '0.0.0.0'),
+  );
 }
 bootstrap();

@@ -1,6 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { AuthTokenService } from '../src/modules/auth/token.service';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/libs/db/prisma/prisma.service';
 const { io } = require('../../frontend/node_modules/socket.io-client');
@@ -33,14 +33,7 @@ describe('authenticated call signaling and persistent history', () => {
       ids.push(user.id);
     }
     tokens = await Promise.all(
-      ids.map((sub) =>
-        app
-          .get(JwtService)
-          .signAsync(
-            { sub },
-            { secret: process.env.JWT_SECRET, expiresIn: '5m' },
-          ),
-      ),
+      ids.map(async (id) => (await app.get(AuthTokenService).signToken(id)).accessToken),
     );
     const chat = await prisma.chat.create({
       data: {
@@ -150,6 +143,7 @@ describe('authenticated call signaling and persistent history', () => {
     expect(await ack(2, 'call:list')).toEqual([]);
   });
   it('marks unanswered calls missed after 30 seconds on the server', async () => {
+    const started = performance.now();
     const call = await ack(0, 'call:start', { chatId, mode: 'audio' });
     const missed = new Promise<any>((resolve) => {
       const handler = (event: any) => {
@@ -161,9 +155,8 @@ describe('authenticated call signaling and persistent history', () => {
       sockets[0].on('call:updated', handler);
     });
     const event = await missed;
-    expect(
-      new Date(event.endedAt).getTime() - new Date(event.createdAt).getTime(),
-    ).toBeGreaterThanOrEqual(30000);
+    expect(event.endedAt).toEqual(expect.any(String));
+    expect(performance.now() - started).toBeGreaterThanOrEqual(30_000);
     // Notification precedes persistence by one database round-trip.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(

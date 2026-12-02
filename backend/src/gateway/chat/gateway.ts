@@ -13,8 +13,10 @@ import {
   OnGatewayInit,
 } from '@nestjs/websockets';
 import { JwtService } from '@nestjs/jwt';
+import { allowsBrowserOrigin, corsOrigin } from '../../config/browser-origin';
+import { type AccessClaims, accessJwt, activeSession } from '../../modules/auth/token.service';
 import { Server, Socket } from 'socket.io';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import type { reactionSelect } from '../../modules/polling/message-include';
 import { requireWritableChat } from './chat-access';
 import { ChatService } from './chat.service';
@@ -23,8 +25,17 @@ import { CallsService } from './calls.service';
 import { PresenceService } from '../../modules/presence/presence.service';
 import { ChatTypingService } from './chat-typing.service';
 
+type ChatSocketData = {
+  userId: number;
+  sessionId: string;
+  expiresAt: number;
+  expiryTimer?: ReturnType<typeof setTimeout>;
+  renewalTimer?: ReturnType<typeof setTimeout>;
+};
+
 @WebSocketGateway({
-  cors: { origin: '*', credentials: false },
+  cors: { origin: corsOrigin, credentials: false },
+  allowRequest: (req, callback) => callback(null, allowsBrowserOrigin(req.headers.origin)),
   namespace: '/chat',
 })
 export class ChatGateway implements OnGatewayInit {
@@ -52,32 +63,72 @@ export class ChatGateway implements OnGatewayInit {
     });
   }
   async handleConnection(client: Socket) {
-    const data = client.data as {
-      userId: number;
-      expiresAt: number;
-      expiryTimer?: ReturnType<typeof setTimeout>;
-    };
-    data.expiryTimer = setTimeout(
-      () => client.disconnect(true),
-      Math.min(2_147_483_647, Math.max(0, data.expiresAt - Date.now())),
-    );
-    data.expiryTimer.unref();
-    if (!(await this.activeAccount(data.userId).catch(() => null))) {
+    const data = client.data as ChatSocketData;
+    let started = Date.now();
+    let packets = 0;
+    client.use((_, next) => {
+      const now = Date.now();
+      if (now - started >= 10_000) {
+        started = now;
+        packets = 0;
+      }
+      if (++packets > 120) {
+        client.disconnect(true);
+        return;
+      }
+      next();
+    });
+    this.scheduleExpiry(client);
+    // Recheck after the namespace connection is established to cover simultaneous logout.
+    const active = await this.prisma.authSession.findFirst({
+      where: { id: data.sessionId, expiresAt: { gt: new Date() }, user: { deletedAt: null } },
+      select: { id: true },
+    }).catch(() => null);
+    if (!active) {
       client.disconnect(true);
       return;
     }
     if (client.connected) await this.chatPresence.connect(client.id, data.userId);
   }
   handleDisconnect(client: Socket) {
-    clearTimeout(
-      (client.data as { expiryTimer?: ReturnType<typeof setTimeout> })
-        .expiryTimer,
-    );
+    const data = client.data as ChatSocketData;
+    clearTimeout(data.expiryTimer);
+    clearTimeout(data.renewalTimer);
     this.chatTyping.remove(client.id);
     this.calls.disconnect(client);
     this.presence.remove(client.id);
     return this.chatPresence.disconnect(client.id);
   }
+  private scheduleExpiry(client: Socket) {
+    const data = client.data as ChatSocketData;
+    clearTimeout(data.expiryTimer);
+    clearTimeout(data.renewalTimer);
+    const remaining = Math.max(0, data.expiresAt - Date.now());
+    data.expiryTimer = setTimeout(() => client.disconnect(true), remaining);
+    data.renewalTimer = setTimeout(() => client.emit('session:expiring'), Math.max(0, remaining - 60_000));
+    data.expiryTimer.unref();
+    data.renewalTimer.unref();
+  }
+
+  @SubscribeMessage('session:renew')
+  async renewSession(@ConnectedSocket() client: Socket, @MessageBody() body: { token?: unknown }) {
+    try {
+      const userId = this.userId(client);
+      const data = client.data as ChatSocketData;
+      const claims = await this.verifySessionToken(body?.token);
+      if (!client.connected || this.userId(client) !== userId ||
+          claims.sub !== userId || claims.sid !== data.sessionId)
+        return { ok: false };
+      if (claims.exp * 1000 > data.expiresAt) {
+        data.expiresAt = claims.exp * 1000;
+        this.scheduleExpiry(client);
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false };
+    }
+  }
+
   @SubscribeMessage('call:list')
   async callList(@ConnectedSocket() client: Socket) {
     try {
@@ -168,28 +219,26 @@ export class ChatGateway implements OnGatewayInit {
     }
   }
   private async authenticate(client: Socket) {
-    const token: unknown = client.handshake.auth?.token;
-    if (typeof token !== 'string') throw new Error('Unauthorized');
-    const payload = await this.jwt.verifyAsync<{ sub: number; exp: number }>(
-      token,
-      { secret: process.env.JWT_SECRET },
-    );
-    if (
-      !Number.isSafeInteger(payload.sub) ||
-      !Number.isFinite(payload.exp) ||
-      !(await this.activeAccount(payload.sub))
-    )
-      throw new Error('Unauthorized');
-    const data = client.data as { userId: number; expiresAt: number };
-    data.userId = payload.sub;
-    data.expiresAt = payload.exp * 1000;
-    await client.join(`user:${payload.sub}`);
+    const payload = await this.verifySessionToken(client.handshake.auth?.token);
+    await client.join([`user:${payload.sub}`, `auth-session:${payload.sid}`]);
+    client.data.userId = payload.sub;
+    client.data.sessionId = payload.sid;
+    client.data.expiresAt = payload.exp * 1000;
   }
-  private activeAccount(id: number) {
-    return this.prisma.user.findUnique({
-      where: { id, deletedAt: null },
-      select: { id: true },
+  private async verifySessionToken(token: unknown) {
+    if (typeof token !== 'string' || token.length > 2048) throw new Error('Unauthorized');
+    const payload = await this.jwt.verifyAsync<AccessClaims>(token, {
+      ...accessJwt,
+      algorithms: ['HS256'],
+      secret: process.env.JWT_SECRET,
     });
+    const where = activeSession(payload);
+    if (!where || !(await this.prisma.authSession.findFirst({ where, select: { id: true } })))
+      throw new Error('Unauthorized');
+    return payload;
+  }
+  sessionRevoked(sessionId: string) {
+    this.server?.in(`auth-session:${sessionId}`).disconnectSockets(true);
   }
   accountDeleted(userId: number) {
     this.calls.accountDeleted(userId);
@@ -216,8 +265,15 @@ export class ChatGateway implements OnGatewayInit {
     return userId;
   }
   private failure(client: Socket, error: unknown) {
+    const isInternal =
+      error instanceof Prisma.PrismaClientKnownRequestError ||
+      error instanceof Prisma.PrismaClientUnknownRequestError ||
+      error instanceof Prisma.PrismaClientValidationError ||
+      error instanceof Prisma.PrismaClientInitializationError ||
+      error instanceof Prisma.PrismaClientRustPanicError ||
+      error instanceof TypeError;
     const result = {
-      message: error instanceof Error ? error.message : 'Chat request failed',
+      message: error instanceof Error && !isInternal ? error.message : 'Chat request failed',
     };
     client.emit('error', result);
     return result;

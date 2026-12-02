@@ -49,7 +49,7 @@ describe("protected routes", () => {
   it("does not render private content while the stored token is being validated", () => {
     useSessionStore
       .getState()
-      .setTokens({ accessToken: "stored", refreshToken: "refresh" });
+      .setTokens({ accessToken: "stored", sessionId: "refresh" });
     mount({ checking: true });
     expect(screen.getByRole("status").textContent).toContain(
       "Checking your session",
@@ -59,7 +59,7 @@ describe("protected routes", () => {
   it("renders private content only with an API-validated user", () => {
     useSessionStore
       .getState()
-      .setTokens({ accessToken: "valid", refreshToken: "refresh" });
+      .setTokens({ accessToken: "valid", sessionId: "refresh" });
     mount({ user: { id: 1, email: "user@example.test", profile: null } });
     expect(screen.getByText("Private messages")).toBeTruthy();
   });
@@ -67,7 +67,7 @@ describe("protected routes", () => {
     const retry = vi.fn();
     useSessionStore
       .getState()
-      .setTokens({ accessToken: "stored", refreshToken: "refresh" });
+      .setTokens({ accessToken: "stored", sessionId: "refresh" });
     mount({ error: new Error("Network unavailable"), retry });
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledOnce();
@@ -77,7 +77,7 @@ describe("protected routes", () => {
   it("blocks content immediately after logout", () => {
     useSessionStore
       .getState()
-      .setTokens({ accessToken: "valid", refreshToken: "refresh" });
+      .setTokens({ accessToken: "valid", sessionId: "refresh" });
     mount({
       user: { id: 1, email: null, profile: null },
       error: new Error("Session failed"),

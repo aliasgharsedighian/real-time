@@ -1,8 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { AuthTokenService } from '../src/modules/auth/token.service';
 import request = require('supertest');
-import sharp = require('sharp');
+import type sharpType from 'sharp';
 import { FilesUploadService } from '../src/modules/files-upload/files-upload.service';
 import { CallsService } from '../src/gateway/chat/calls.service';
 import { AppModule } from '../src/app.module';
@@ -11,6 +11,8 @@ import { mkdtemp, rm, access, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const { io } = require('../../frontend/node_modules/socket.io-client');
+
+const sharp: typeof sharpType = require('sharp');
 
 describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', () => {
   let app: INestApplication;
@@ -46,14 +48,7 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
         },
       });
       ids.push(user.id);
-      tokens.push(
-        await app
-          .get(JwtService)
-          .signAsync(
-            { sub: user.id },
-            { secret: process.env.JWT_SECRET, expiresIn: '5m' },
-          ),
-      );
+      tokens.push((await app.get(AuthTokenService).signToken(user.id)).accessToken);
     }
   });
   afterAll(async () => {
@@ -945,6 +940,7 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
       user: {
         id: ids[index],
         email: expect.any(String),
+        deletedAt: null,
         profile: { firstname: `Member ${index}`, lastname: null, avatarId: null },
       },
     });

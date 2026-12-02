@@ -1,36 +1,32 @@
 import { clearNotificationSession } from "@/features/notifications/browser-push";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { Button } from "@/shared/ui/button";
-import { api } from "@/shared/lib/api";
+import { revokeSession } from "../api";
 import { displayName } from "@/shared/lib/types";
-import { disconnectSocket } from "@/features/chat/socket";
-import { useSession } from "../session-context";
 import { useSessionStore } from "../session-store";
+import { useSession } from "../session-context";
 
 export default function UserButton() {
   const { user } = useSession();
-  const cache = useQueryClient();
   const navigate = useNavigate();
   const [pending, setPending] = useState(false);
   const name = displayName(user);
   async function logout() {
+    const sessionId = useSessionStore.getState().sessionId;
+    if (!sessionId) return;
     setPending(true);
     try {
-      await clearNotificationSession();
-      await api.post("auth/logout");
+      await clearNotificationSession().catch(() => {});
+      await revokeSession(sessionId);
     } catch {
-      toast.info("Signed out on this device. The server could not be reached.");
+      toast.info("Signed out on this device. Server sign-out could not be confirmed.");
     } finally {
-      disconnectSocket();
-      await cache.cancelQueries();
-      cache.clear();
-      useSessionStore.getState().clear();
-      navigate("/", { replace: true });
+      setPending(false);
+      if (!useSessionStore.getState().sessionId) navigate("/", { replace: true });
     }
   }
   return (

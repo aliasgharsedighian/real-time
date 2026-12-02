@@ -1,10 +1,16 @@
 # Maintaining backend API documentation
 
 Run the backend with its normal environment and open `/v1/documentations` on
-the backend origin. Swagger UI uses the generated OpenAPI document, also
+the backend origin. Sign-in sets an HttpOnly refresh cookie and returns an
+access token and session ID. Sign-in, sign-up, refresh, and logout require
+`X-Batgram-Session: 1`. The latter two read the cookie and accept an optional
+`X-Session-Id` to bind the request to a known session. Swagger UI uses the
+generated OpenAPI document, also
 available at `/v1/documentations/openapi.json` and
 `/v1/documentations/openapi.yaml`. Sign in and paste the access token into
-**Authorize** to call protected endpoints. The Socket.IO event reference is
+**Authorize** to call protected endpoints. To use the cookie-backed operations
+in Swagger UI, open Swagger on an origin included in `BROWSER_ORIGINS`.
+The Socket.IO event reference is
 linked from Swagger and served at `/v1/documentations/socket-io.md`.
 
 Treat a change to the public contract as incomplete until the corresponding
@@ -32,9 +38,10 @@ existing request, response, error, authorization rule, or emitted event.
    generated OpenAPI JSON or Swagger UI. Check required parameters, auth,
    success and error statuses, and the example response against the handler.
 
-For personalized responses kept only in the app's in-memory cache, pass
-`{ noStore: true }` to `@DocumentEndpoint` to emit and document
-`Cache-Control: private, no-store`.
+The HTTP server sets `Cache-Control: private, no-store` on all `/api/v1/`
+responses. Pass `{ noStore: true }` to `@DocumentEndpoint` to declare it on an
+individual response in OpenAPI. Use `setsCookie: true` to document a session
+cookie being set, rotated, or cleared. [Session and security reference](security.md)
 
 ## Socket.IO events
 

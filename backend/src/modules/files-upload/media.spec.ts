@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import sharp = require('sharp');
+import type sharpType from 'sharp';
 import { Test } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request = require('supertest');
@@ -12,6 +12,8 @@ import { FilesUploadModule } from './files-upload.module';
 import { FilesUploadService } from './files-upload.service';
 import { MediaProcessorService } from './media-processor.service';
 import { ChatService } from '../../gateway/chat/chat.service';
+
+const sharp: typeof sharpType = require('sharp');
 
 const writableMembership = { id: 1, chat: { isGroup: false, participants: [] } };
 const prisma = {

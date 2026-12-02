@@ -37,9 +37,10 @@ describe("application routes", () => {
       email: "user@example.test",
       profile: null,
     });
-    vi.mocked(authenticate).mockResolvedValue({
-      accessToken: "access",
-      refreshToken: "refresh",
+    vi.mocked(authenticate).mockImplementation(async () => {
+      const tokens = { accessToken: "access", sessionId: "test-session" };
+      useSessionStore.getState().setTokens(tokens);
+      return tokens;
     });
   });
   it("renders the migrated landing page independently of Next", async () => {

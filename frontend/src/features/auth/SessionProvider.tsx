@@ -3,69 +3,81 @@ import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getCurrentUser } from "./api";
-import { useSessionStore } from "./session-store";
+import { readSessionId, sessionKey, useSessionStore } from "./session-store";
 import { SessionContext } from "./session-context";
-import { isUnauthorized } from "@/shared/lib/api";
+import { isUnauthorized, refreshSession } from "@/shared/lib/api";
 import { disconnectSocket } from "@/features/chat/socket";
 
+function clearChatDrafts() {
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith("beam-draft:")) sessionStorage.removeItem(key);
+    }
+  } catch {
+    // The browser may have restricted storage access.
+  }
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const tokens = useSessionStore((state) => state.tokens);
+  const sessionId = useSessionStore((state) => state.sessionId);
   const cache = useQueryClient();
-  const previousSession = useRef(tokens?.refreshToken);
+  const previousSession = useRef(sessionId);
   const session = useQuery({
-    queryKey: ["session", tokens?.refreshToken],
-    queryFn: ({ signal }) => getCurrentUser(signal),
-    enabled: !!tokens,
+    queryKey: ["session", sessionId],
+    queryFn: async ({ signal }) => {
+      if (!sessionId) throw new Error("Missing session.");
+      if (!useSessionStore.getState().tokens) await refreshSession(sessionId);
+      return getCurrentUser(signal, sessionId);
+    },
+    enabled: !!sessionId,
     retry: false,
     staleTime: 60_000,
   });
 
   useEffect(() => {
-    // Tokens and the push installation are browser-wide; logout/account switching
-    // in another tab must also stop this tab from restoring its old push binding.
     const syncSession = (event: StorageEvent) => {
-      if (event.key !== "beam-session-v1") return;
-      try {
-        const restored = event.newValue ? JSON.parse(event.newValue)?.state?.tokens : null;
-        if (typeof restored?.accessToken === "string" && typeof restored?.refreshToken === "string") {
-          const current = useSessionStore.getState().tokens;
-          if (current?.accessToken !== restored.accessToken || current?.refreshToken !== restored.refreshToken)
-            useSessionStore.getState().setTokens(restored);
-        } else useSessionStore.getState().clear();
-      } catch { useSessionStore.getState().clear(); }
+      if (event.key === sessionKey || event.key === null)
+        useSessionStore.getState().useStoredSession(readSessionId());
     };
     window.addEventListener("storage", syncSession);
     return () => window.removeEventListener("storage", syncSession);
   }, []);
 
   useEffect(() => {
-    if (!tokens) void workerMessage({ type: "notification:bind", userId: null, enabled: false }).catch(() => {});
-  }, [tokens]);
+    if (!sessionId) void workerMessage({ type: "notification:bind", userId: null, enabled: false }).catch(() => {});
+  }, [sessionId]);
 
   useEffect(() => {
-    if (previousSession.current !== tokens?.refreshToken) {
-      disconnectSocket();
-      // The session's refresh-token identity also scopes every private query.
+    if (previousSession.current !== sessionId) {
       cache.removeQueries({
         predicate: (query) =>
-          query.queryKey[0] !== "session" ||
-          query.queryKey[1] !== tokens?.refreshToken,
+          query.queryKey[0] !== "session" || query.queryKey[1] !== sessionId,
       });
-      previousSession.current = tokens?.refreshToken;
+      previousSession.current = sessionId;
     }
-  }, [tokens?.refreshToken, cache]);
+  }, [sessionId, cache]);
 
   useEffect(() => {
-    if (session.error && isUnauthorized(session.error))
+    if (session.error && isUnauthorized(session.error) && useSessionStore.getState().sessionId === sessionId)
       useSessionStore.getState().clear();
-  }, [session.error]);
+  }, [session.error, sessionId]);
+
+  useEffect(() => {
+    if (!useSessionStore.getState().sessionId) clearChatDrafts();
+    return useSessionStore.subscribe((state, previous) => {
+      if (state.sessionId !== previous.sessionId) {
+        disconnectSocket();
+        clearChatDrafts();
+      }
+    });
+  }, []);
 
   return (
     <SessionContext.Provider
       value={{
-        user: tokens ? (session.data ?? null) : null,
-        checking: !!tokens && session.isPending,
-        error: tokens ? session.error : null,
+        user: sessionId ? (session.data ?? null) : null,
+        checking: !!sessionId && session.isPending,
+        error: sessionId ? session.error : null,
         retry: () => {
           void session.refetch();
         },

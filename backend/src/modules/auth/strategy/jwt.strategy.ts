@@ -3,32 +3,31 @@ import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from 'src/libs/db/prisma/prisma.service';
+import { type AccessClaims, accessJwt, activeSession } from '../token.service';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   constructor(
-    private prisma: PrismaService,
+    private readonly prisma: PrismaService,
     config: ConfigService,
   ) {
     super({
+      ...accessJwt,
+      algorithms: ['HS256'],
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       secretOrKey: config.getOrThrow<string>('JWT_SECRET'),
     });
   }
 
-  async validate(payload: { sub: number; email: string }) {
-    const user = await this.prisma.user.findUnique({
-      where: {
-        id: payload.sub,
-        deletedAt: null,
-      },
+  async validate(payload: AccessClaims) {
+    const where = activeSession(payload);
+    if (!where) return null;
+    const session = await this.prisma.authSession.findFirst({
+      where,
       select: {
-        id: true,
-        email: true,
-        role: true,
-        profile: true,
+        user: { select: { id: true, email: true, role: true, profile: true } },
       },
     });
-    return user;
+    return session?.user ?? null;
   }
 }

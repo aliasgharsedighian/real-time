@@ -14,7 +14,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-نشانی توسعه: `http://localhost:3003`. اگر همین پورت اشغال باشد، Vite صریحاً خطا می‌دهد. در محیطی که nvm نیست از Node سازگار نصب‌شده استفاده کنید.
+نشانی توسعه `http://localhost:3010` است. اگر همین پورت اشغال باشد، Vite صریحاً خطا می‌دهد. در محیطی که nvm نیست از Node سازگار نصب‌شده استفاده کنید.
 
 فایل ignored به نام `.env.local` برای اتصال به بک‌اند محلی تنظیم شده است؛ `.env.example` نیز همین نشانی‌ها را دارد:
 
@@ -28,9 +28,9 @@ VITE_SOCKET_URL=http://localhost:3333/chat
 ## فرمان‌ها
 
 ```bash
-npm run dev        # Vite، پورت 3003
+npm run dev        # Vite، پورت 3010
 npm run build      # TypeScript اجباری + build production
-npm run preview    # پیش‌نمایش خروجی dist، پورت 3003
+npm run preview    # پیش‌نمایش خروجی dist، پورت 3010
 npm run typecheck
 npm run lint       # بدون --fix
 npm test
@@ -87,8 +87,8 @@ npx shadcn@latest add textarea
 - `/dashboard`، `/dashboard/profile` و `/dashboard/websocket/:chatId` زیر guard مشترک‌اند؛ URL اتاق برای لینک‌های قدیمی حفظ شده است.
 - guard صرف وجود token را کافی نمی‌داند: user-info باید کاربر را تأیید کند. هنگام تأیید، محتوا مخفی است؛ خطای موقت شبکه امکان retry دارد؛ 401 نشست را پاک می‌کند.
 - ورود مهمان به مسیر خصوصی به login هدایت و مسیر مقصد حفظ می‌شود. کنترل مجوز نهایی هر داده همچنان وظیفهٔ بک‌اند است.
-- access/refresh token با کلید مستقل `beam-session-v1` در localStorage نگهداری می‌شوند؛ cookie خوانده نمی‌شود. اطلاعات storeهای قدیمی خودکار وارد نمی‌شود؛ ورود دوباره لازم است.
-- HTTP با Bearer فرستاده می‌شود؛ 401 یک بار با refresh endpoint و یک درخواست refresh مشترک بازآزمایی می‌شود. خروج حتی هنگام قطع شبکه نشست محلی، cache و socket را پاک می‌کند. بک‌اند فعلی ابطال توکن ندارد.
+- توکن دسترسی در حافظهٔ همان تب است و refresh token در کوکی HttpOnly نگهداری می‌شود. فقط شناسهٔ غیرمحرمانهٔ نشست در localStorage می‌ماند. نسخهٔ جدید کلید قدیمی ذخیرهٔ توکن را حذف می‌کند و ورود دوباره لازم است.
+- HTTP با Bearer ارسال می‌شود. در پاسخ 401، درخواست یک بار پس از refresh مشترک بازآزمایی می‌شود. خروج نشست همان دستگاه و سوکت آن را سمت سرور باطل می‌کند. هنگام قطعی شبکه، خروج محلی انجام می‌شود. [مرجع امنیت و نشست](../docs/security.md)
 
 ## قرارداد چت و مرز انتقال
 

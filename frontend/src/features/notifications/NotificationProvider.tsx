@@ -28,7 +28,7 @@ function isActive() {
 export default function NotificationProvider({ children }: { children: ReactNode }) {
   const { user } = useSession();
   const userId = user!.id;
-  const identity = useSessionStore((s) => s.tokens?.refreshToken);
+  const identity = useSessionStore((s) => s.tokens?.sessionId);
   const navigate = useNavigate();
   const location = useLocation();
   const [status, setStatus] = useState<PushStatus>("off");
@@ -61,7 +61,7 @@ export default function NotificationProvider({ children }: { children: ReactNode
   const show = useCallback((value: unknown) => {
     if (!isChatNotification(value) || value.recipientId !== String(userId) ||
       value.senderId === String(userId) || !isActive() || currentChatId() === value.chatId ||
-      !identity || useSessionStore.getState().tokens?.refreshToken !== identity) return;
+      !identity || useSessionStore.getState().tokens?.sessionId !== identity) return;
     if (seen.current.has(value.messageId)) return;
     seen.current.add(value.messageId);
     if (seen.current.size > 500) seen.current.delete(seen.current.values().next().value!);
@@ -108,7 +108,7 @@ export default function NotificationProvider({ children }: { children: ReactNode
     stopPush.current = undefined;
     setStatus("pending");
     const current = () => generation.current === epoch &&
-      useSessionStore.getState().tokens?.refreshToken === identity && preference(userId);
+      useSessionStore.getState().tokens?.sessionId === identity && preference(userId);
     try {
       await workerMessage({ type: "notification:bind", userId: String(userId), enabled: true });
       if (!current()) return;
@@ -161,7 +161,7 @@ export default function NotificationProvider({ children }: { children: ReactNode
     const workerEvent = (event: MessageEvent) => {
       if (event.data?.type === "notification:state") {
         event.ports[0]?.postMessage({
-          userId: useSessionStore.getState().tokens?.refreshToken === identity ? String(userId) : null,
+          userId: useSessionStore.getState().tokens?.sessionId === identity ? String(userId) : null,
           active: isActive(), chatId: currentChatId(),
         });
       }

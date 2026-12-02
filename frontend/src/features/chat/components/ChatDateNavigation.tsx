@@ -42,7 +42,7 @@ export function ChatDateNavigation({
   disabled?: boolean;
   visible?: boolean;
 }) {
-  const identity = useSessionStore((s) => s.tokens?.refreshToken);
+  const identity = useSessionStore((s) => s.tokens?.sessionId);
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(day.slice(0, 7));
   const [selecting, setSelecting] = useState(false);

@@ -1,10 +1,13 @@
 # Socket.IO event reference
 
 Connect a Socket.IO v4 client to the `/chat` namespace on the backend origin.
-The transport path is `/socket.io/`. Pass a signed-in user's access JWT in
-`auth.token`. An invalid handshake produces `connect_error` with
-`Unauthorized`. When the token expires, the server disconnects the client.
-Reconnect using a fresh access token and rejoin the active chat room. Tokens for deleted accounts are rejected.
+The transport path is `/socket.io/`. Browser origins must appear in `BROWSER_ORIGINS`.
+Pass the current access JWT in `auth.token`. It must refer to an active session
+and account. An invalid namespace handshake produces `connect_error` with
+`Unauthorized`. At access-token expiry, reconnect with a fresh access JWT and
+rejoin the active chat room. An active client can renew authorization without reconnecting when it receives `session:expiring`. Logout disconnects sockets for that session. Account
+deletion disconnects all its sessions. A connection sending more than 120
+events in a 10-second window is disconnected.
 
 ```ts
 import { io } from 'socket.io-client';
@@ -12,6 +15,11 @@ import { io } from 'socket.io-client';
 const socket = io('http://localhost:3333/chat', { auth: { token: accessToken } });
 
 socket.on('error', ({ message }) => console.error(message));
+socket.on('session:expiring', async () => {
+  // Obtain a new access JWT through the cookie-backed HTTP refresh endpoint.
+  const token = await refreshAccessToken();
+  await socket.timeout(5000).emitWithAck('session:renew', { token });
+});
 socket.on('message:new', (message) => console.log(message));
 
 socket.on('connect', async () => {
@@ -29,6 +37,7 @@ Chat IDs and message IDs are positive integers. Call and attachment IDs are UUID
 
 | Event | Payload | Successful acknowledgement and behavior |
 | --- | --- | --- |
+| `session:renew` | `{ token }` | `{ ok: true }` for a valid access JWT for the same active account and session. A later expiry replaces the current deadline. Returns `{ ok: false }` for invalid tokens, other sessions or expired connections. |
 | `chat:list` | None | `ChatListEntry[]`. Includes the authenticated account’s private Saved Messages room and personal unread group replies and unread reactions in direct or group chats. Also emits `chat:list` to the requesting socket. |
 | `chat:join` | `{ chatId }` | `{ chatId }`. Requires membership. Emits `chat:joined` and replays active typing entries to the requester. |
 | `chat:leave` | `{ chatId }` | `{ ok: true }`. Leaves the socket room and clears that socket's typing state. |
@@ -62,6 +71,7 @@ to 65,536 characters.
 | `chat:list` | `ChatListEntry[]` | Requesting socket. Personally deleted conversations and messages are excluded from the list, previews and counts. |
 | `chat:joined` | `{ room: 'chat:<id>', chatId }` | Requesting socket |
 | `chat:updated` | `{ chatId, messageId? }` | Affected users' devices, including remaining members after account deletion. After a new text/media message is saved, `messageId` identifies it so clients that already applied `message:new` can reuse the room history. Without `messageId`, refresh the chat summary and revalidate room data. |
+| `session:expiring` | None | Sent to the current socket up to 60 seconds before its access JWT expires. Refresh over HTTP, then send `session:renew` on this connection. |
 | `account:deleted` | None | All connected devices of the deleted account after deletion commits. Clear the session. The server then disconnects these sockets. |
 | `chat:inbox-updated` | `{ chatId }` | The reader’s devices after message receipts change, or the message author’s devices when their unread reaction summary may have changed. Refresh `chat:list`. |
 | `chat:hidden` | `{ chatId }` | Requesting account’s devices after personal conversation deletion. Clear the local conversation and refresh the chat list. Membership remains active. |

@@ -22,7 +22,7 @@ export function GroupPhotoEditor({
   canEdit: boolean;
 }) {
   const policy = useUploadPolicy();
-  const identity = useSessionStore((s) => s.tokens?.refreshToken);
+  const identity = useSessionStore((s) => s.tokens?.sessionId);
   const cache = useQueryClient();
   const [file, setFile] = useState<File>();
   const [pending, setPending] = useState(false);
@@ -52,7 +52,7 @@ export function GroupPhotoEditor({
           );
       if (
         controller.signal.aborted ||
-        useSessionStore.getState().tokens?.refreshToken !== identity
+        useSessionStore.getState().tokens?.sessionId !== identity
       )
         return;
       cache.setQueryData<History>(chatKeys.history(identity, chat.id), (old) =>

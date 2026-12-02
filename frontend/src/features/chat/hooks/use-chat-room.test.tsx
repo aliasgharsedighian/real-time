@@ -228,7 +228,7 @@ describe("chat room events", () => {
     fake.emit.mockClear();
     useSessionStore
       .getState()
-      .setTokens({ accessToken: "access", refreshToken: "refresh" });
+      .setTokens({ accessToken: "access", sessionId: "refresh" });
     Object.defineProperty(document, "visibilityState", {
       configurable: true,
       value: "visible",

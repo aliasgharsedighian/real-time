@@ -196,7 +196,7 @@ function MusicPlayer({
   chatId: number;
   file: MediaFile;
 }) {
-  const identity = useSessionStore((state) => state.tokens?.refreshToken);
+  const identity = useSessionStore((state) => state.tokens?.sessionId);
   const [open, setOpen] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
   const [dragging, setDragging] = useState(false);

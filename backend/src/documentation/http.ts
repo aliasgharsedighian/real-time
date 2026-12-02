@@ -18,6 +18,7 @@ const errors: Record<number, string> = {
   403: 'Permission denied',
   404: 'Resource unavailable',
   409: 'Resource already exists',
+  410: 'This endpoint is unavailable',
   413: 'File exceeds the upload limit',
   429: 'Rate limit exceeded',
   503: 'Media processing unavailable',
@@ -41,7 +42,7 @@ export function DocumentEndpoint(
   status: number,
   schema?: SchemaObject | ReferenceObject,
   errorStatuses: number[] = [],
-  { noStore = false }: { noStore?: boolean } = {},
+  { noStore = false, setsCookie = false }: { noStore?: boolean; setsCookie?: boolean } = {},
 ) {
   const cacheControl = 'private, no-store';
   return applyDecorators(
@@ -50,9 +51,13 @@ export function DocumentEndpoint(
       status,
       description: summary,
       schema,
-      ...(noStore && {
+      ...((noStore || setsCookie) && {
         headers: {
-          'Cache-Control': { schema: { type: 'string', example: cacheControl } },
+          ...(noStore && { 'Cache-Control': { schema: { type: 'string', example: cacheControl } } }),
+          ...(setsCookie && { 'Set-Cookie': {
+            description: 'Sets, rotates or clears the HttpOnly refresh cookie.',
+            schema: { type: 'string' },
+          } }),
         },
       }),
     }),

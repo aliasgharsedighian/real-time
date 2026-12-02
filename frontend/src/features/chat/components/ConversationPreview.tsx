@@ -32,7 +32,7 @@ export function ConversationPreview({
   actions?: ReactNode;
 }) {
   const { user } = useSession();
-  const identity = useSessionStore((state) => state.tokens?.refreshToken);
+  const identity = useSessionStore((state) => state.tokens?.sessionId);
   const history = useInfiniteQuery({
     // The room observes its own cache to send read receipts.
     queryKey: ["conversation-preview", identity, chat.id],

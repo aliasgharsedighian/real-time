@@ -119,7 +119,7 @@ export const schemas = {
   ),
   Tokens: object({
     accessToken: { ...text, example: 'example-access-token' },
-    refreshToken: { ...text, example: 'example-refresh-token' },
+    sessionId: { ...text, format: 'uuid', example: '375f9b9a-3bfc-451d-9f98-5220a90d455a' },
   }),
   Profile: object({
     ...profileSummary,
@@ -127,6 +127,15 @@ export const schemas = {
     userId: integer,
   }),
   User: object({ ...userAccount, profile: nullable(object(profileSummary)) }),
+  ContactSearchResult: object({
+    ...user,
+    profile: nullable(object({
+      id: integer,
+      firstname: nullable(text),
+      lastname: nullable(text),
+      avatarId: nullable(uuid),
+    })),
+  }),
   UserWithPresenceSetting: object({
     ...userAccount,
     deletedAt,

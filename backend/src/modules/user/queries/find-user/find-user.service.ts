@@ -31,7 +31,7 @@ export class FindUserService {
     }
   }
 
-  async findUserById(id: number) {
+  async findUserById(id: number, viewerId: number) {
     try {
       const user = await this.userRepo.findById(id);
 
@@ -45,7 +45,9 @@ export class FindUserService {
       return {
         statusCode: HttpStatus.OK,
         message: 'user found successfully',
-        data: user,
+        data: id === viewerId || await this.userRepo.sharesConversation(id, viewerId)
+          ? user
+          : { ...user, phoneNumber: null, profile: user.profile && { ...user.profile, address: null } },
       };
     } catch (error) {
       throw new Error(`Service Error findUserById: ${error.message}`);

@@ -44,7 +44,7 @@ type Values = z.infer<typeof schema>;
 export default function ProfilePage() {
   const { user } = useSession();
   const cache = useQueryClient();
-  const identity = useSessionStore((state) => state.tokens?.refreshToken);
+  const identity = useSessionStore((state) => state.tokens?.sessionId);
   const [pending, setPending] = useState(false);
   const form = useForm<Values>({
     resolver: zodResolver(schema),

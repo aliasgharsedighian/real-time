@@ -60,6 +60,9 @@ $ npm run test
 # e2e tests
 $ npm run test:e2e
 
+# browser session, PostgreSQL and Socket.IO integration
+$ npm run test:auth:integration
+
 # test coverage
 $ npm run test:cov
 ```

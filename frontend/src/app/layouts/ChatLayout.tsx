@@ -86,7 +86,7 @@ function ChatLayoutContent() {
   }, [chatId]);
   const profile = useMatch("/dashboard/profile");
   const calls = useMatch("/dashboard/calls/*");
-  const identity = useSessionStore((state) => state.tokens?.refreshToken);
+  const identity = useSessionStore((state) => state.tokens?.sessionId);
   const history = useQuery<History>({
     queryKey: chatKeys.history(identity, chatId),
     queryFn: skipToken,

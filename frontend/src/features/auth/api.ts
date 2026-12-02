@@ -1,38 +1,43 @@
-import { api, publicApi, unwrap } from "@/shared/lib/api";
+import { api, publicApi, unwrap, withSessionLock } from "@/shared/lib/api";
 import type { ApiResponse, User } from "@/shared/lib/types";
-import type { Tokens } from "./session-store";
+import { type Tokens, useSessionStore } from "./session-store";
 
 export interface Credentials {
   email: string;
   password: string;
 }
 
-export async function authenticate(
+export function authenticate(
   mode: "signin" | "signup",
   credentials: Credentials,
 ) {
-  if (mode === "signup") {
-    const { data } = await publicApi.post<ApiResponse<{ token: Tokens }>>(
-      "auth/signup",
-      { ...credentials, role: "USER" },
-    );
-    return unwrap(data).token;
-  }
-  const { data } = await publicApi.post<ApiResponse<Tokens>>(
-    "auth/signin",
-    credentials,
-  );
-  return unwrap(data);
+  return withSessionLock(async () => {
+    const tokens = mode === "signup"
+      ? unwrap((await publicApi.post<ApiResponse<{ token: Tokens }>>("auth/signup", credentials)).data).token
+      : unwrap((await publicApi.post<ApiResponse<Tokens>>("auth/signin", credentials)).data);
+    useSessionStore.getState().setTokens(tokens);
+    return tokens;
+  });
+}
+
+export function revokeSession(sessionId: string) {
+  return withSessionLock(async () => {
+    if (useSessionStore.getState().sessionId !== sessionId) return;
+    try {
+      await publicApi.post("auth/logout", undefined, { headers: { "X-Session-Id": sessionId } });
+    } finally {
+      if (useSessionStore.getState().sessionId === sessionId)
+        useSessionStore.getState().clear();
+    }
+  });
 }
 
 export async function deleteAccount() {
   await api.delete("auth/account");
 }
 
-export async function getCurrentUser(signal?: AbortSignal) {
-  const { data } = await api.get<ApiResponse<User>>("auth/user-info", {
-    signal,
-  });
+export async function getCurrentUser(signal?: AbortSignal, sessionId?: string) {
+  const { data } = await api.get<ApiResponse<User>>("auth/user-info", { signal, _sessionIdentity: sessionId });
   const user = unwrap(data);
   if (!user?.id) throw new Error("The server returned an invalid session.");
   return user;

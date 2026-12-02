@@ -1,4 +1,4 @@
-import { api } from "@/shared/lib/api";
+import { api, refreshSession } from "@/shared/lib/api";
 import { io, type Socket } from "socket.io-client";
 import { env } from "@/shared/lib/env";
 import { useSessionStore } from "@/features/auth/session-store";
@@ -35,6 +35,16 @@ export function getSocket() {
         recovering = false;
       }
     };
+    current.on("session:expiring", () => {
+      const sessionId = useSessionStore.getState().sessionId;
+      if (!sessionId || !current.connected || socket !== current) return;
+      void refreshSession(sessionId).then((token) => {
+        if (socket === current && current.connected && useSessionStore.getState().sessionId === sessionId)
+          return current.timeout(5000).emitWithAck("session:renew", { token });
+      }).catch(() => {
+        // Expiry and reconnection still enforce the session if renewal fails.
+      });
+    });
     current.on("account:deleted", () => {
       if (socket === current) useSessionStore.getState().clear();
     });

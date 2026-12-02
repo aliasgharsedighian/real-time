@@ -15,7 +15,7 @@ import { statusText } from "./CallPage";
 import type { CallRecord } from "./types";
 export default function CallsPage() {
   const { user } = useSession();
-  const identity = useSessionStore((s) => s.tokens?.refreshToken);
+  const identity = useSessionStore((s) => s.tokens?.sessionId);
   const chats = useChatList();
   const connected = useSocketConnected();
   const calls = useQuery({

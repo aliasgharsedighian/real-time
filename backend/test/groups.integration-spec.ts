@@ -1,8 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { AuthTokenService } from '../src/modules/auth/token.service';
 import request = require('supertest');
-import sharp = require('sharp');
+import type sharpType from 'sharp';
 import { FilesUploadService } from '../src/modules/files-upload/files-upload.service';
 import { ChatService } from '../src/gateway/chat/chat.service';
 import { setupApiDocumentation } from '../src/documentation/setup';
@@ -12,6 +12,8 @@ import { mkdtemp, rm, access, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const { io } = require('../../frontend/node_modules/socket.io-client');
+
+const sharp: typeof sharpType = require('sharp');
 
 describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
   let app: INestApplication;
@@ -48,14 +50,7 @@ describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
         },
       });
       ids.push(user.id);
-      tokens.push(
-        await app
-          .get(JwtService)
-          .signAsync(
-            { sub: user.id },
-            { secret: process.env.JWT_SECRET, expiresIn: '5m' },
-          ),
-      );
+      tokens.push((await app.get(AuthTokenService).signToken(user.id)).accessToken);
     }
   });
   afterAll(async () => {
@@ -804,9 +799,8 @@ describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
       chatId: group.id, content: 'Group history',
     });
     expect(groupMessage.id).toBeDefined();
-    const refreshToken = await app.get(JwtService).signAsync(
-      { sub: ownerId }, { secret: process.env.JWT_REFRESH_SECRET, expiresIn: '5m' },
-    );
+    const { refreshToken } = await app.get(AuthTokenService).signToken(ownerId);
+    const cookieName = process.env.NODE_ENV === 'production' ? '__Secure-batgram-refresh' : 'batgram-refresh';
     const deletedOnOtherDevice = once(anotherDevice, 'account:deleted');
     const disconnected = once(owner, 'disconnect');
     const updated = once(peer, 'chat:updated');
@@ -818,7 +812,10 @@ describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
 
     await ownerRequest.get('/api/v1/auth/user-info')
       .auth(tokens[ownerIndex], { type: 'bearer' }).expect(401);
-    await ownerRequest.post('/api/v1/auth/refresh-token').send({ refreshToken }).expect(401);
+    await ownerRequest.post('/api/v1/auth/refresh-token')
+      .set('X-Batgram-Session', '1')
+      .set('Cookie', `${cookieName}=${refreshToken}`)
+      .expect(401);
     await expect(socket(ownerIndex)).rejects.toThrow('Unauthorized');
     const inbox = await peer.timeout(5000).emitWithAck('chat:list');
     const identity = inbox.find((chat: any) => chat.id === direct.id).participants[0].user;

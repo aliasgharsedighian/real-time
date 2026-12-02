@@ -42,7 +42,7 @@ function NewConversation({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState<"people" | "details">("people");
   const [selected, setSelected] = useState<User[]>([]);
   const [name, setName] = useState("");
-  const identity = useSessionStore((state) => state.tokens?.refreshToken);
+  const identity = useSessionStore((state) => state.tokens?.sessionId);
   const cache = useQueryClient();
   const navigate = useNavigate();
   const creation = useMutation({

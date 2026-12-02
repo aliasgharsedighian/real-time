@@ -7,9 +7,9 @@ import { BrandLoading } from "@/shared/components/BrandLoading";
 
 export function ProtectedRoute() {
   const { user, checking, error, retry } = useSession();
-  const token = useSessionStore((state) => state.tokens?.accessToken);
+  const sessionId = useSessionStore((state) => state.sessionId);
   const location = useLocation();
-  if (!token)
+  if (!sessionId)
     return (
       <Navigate
         to="/login"

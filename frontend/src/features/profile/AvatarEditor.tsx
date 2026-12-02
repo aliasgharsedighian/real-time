@@ -14,7 +14,7 @@ import {
 
 export function AvatarEditor({ hasAvatar }: { hasAvatar: boolean }) {
   const policy = useUploadPolicy();
-  const identity = useSessionStore((s) => s.tokens?.refreshToken);
+  const identity = useSessionStore((s) => s.tokens?.sessionId);
   const cache = useQueryClient();
   const [file, setFile] = useState<File>();
   const [pending, setPending] = useState(false);
@@ -40,7 +40,7 @@ export function AvatarEditor({ hasAvatar }: { hasAvatar: boolean }) {
             request.signal,
             setProgress,
           );
-      if (useSessionStore.getState().tokens?.refreshToken !== identity) return;
+      if (useSessionStore.getState().tokens?.sessionId !== identity) return;
       cache.setQueryData<User>(["session", identity], (old) =>
         old ? { ...old, profile } : old,
       );

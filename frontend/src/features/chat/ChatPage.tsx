@@ -156,7 +156,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
   const cache = useQueryClient();
   const pendingReactions = useRef(new Set<number>());
   const pendingPins = useRef(new Set<number>());
-  const identity = useSessionStore((state) => state.tokens?.refreshToken);
+  const identity = useSessionStore((state) => state.tokens?.sessionId);
   const pins = useQuery({
     queryKey: chatKeys.pins(identity, chatId),
     queryFn: ({ signal }) => getPinnedMessages(chatId, signal),
