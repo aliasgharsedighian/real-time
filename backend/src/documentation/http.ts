@@ -19,7 +19,7 @@ const errors: Record<number, string> = {
   404: 'Resource unavailable',
   409: 'Resource already exists',
   410: 'This endpoint is unavailable',
-  413: 'File exceeds the upload limit',
+  413: 'File exceeds the allowed size or account storage quota',
   429: 'Rate limit exceeded',
   503: 'Media processing unavailable',
 };
@@ -66,8 +66,8 @@ export function DocumentEndpoint(
   );
 }
 
-export function DocumentBearerAuth() {
-  return applyDecorators(ApiBearerAuth(), documentError(401));
+export function DocumentBearerAuth(name?: string) {
+  return applyDecorators(ApiBearerAuth(name), documentError(401));
 }
 
 export function DocumentUpload() {

@@ -50,6 +50,9 @@ export class PresenceService implements OnModuleDestroy {
   online(userId: number) {
     return [...this.sockets.values()].includes(userId);
   }
+  onlineCount() {
+    return new Set(this.sockets.values()).size;
+  }
   connect(socketId: string, userId: number) {
     const wasOnline = this.online(userId);
     this.sockets.set(socketId, userId);

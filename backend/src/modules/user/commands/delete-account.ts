@@ -9,6 +9,7 @@ import { ChatGateway } from '../../../gateway/chat/gateway';
 import { PrismaService } from '../../../libs/db/prisma/prisma.service';
 import { GetUser } from '../../../libs/decorators';
 import { JwtGuard } from '../../../libs/guard';
+import { audit } from '../../admin/admin-write';
 
 @Injectable()
 export class DeleteAccountService {
@@ -18,7 +19,7 @@ export class DeleteAccountService {
     private readonly logs: OperationalLogs,
   ) {}
 
-  async execute(userId: number) {
+  async execute(userId: number, staffId?: number) {
     const { affected, accountChanged } = await this.prisma.$transaction(async (tx) => {
       await lockChatAccounts(tx, [userId]);
       // Match the ordering used by forwarding when locking multiple chats.
@@ -61,6 +62,9 @@ export class DeleteAccountService {
           deletedAt: new Date(),
           email: null,
           phoneNumber: null,
+          username: null,
+          storageOverrideBytes: null,
+          disabledAt: null,
           password: null,
           lastSeenAt: null,
           role: 'USER',
@@ -70,6 +74,11 @@ export class DeleteAccountService {
       await tx.authSession.deleteMany({ where: { userId } });
       await tx.oTP.deleteMany({ where: { userId } });
       await tx.pushSubscription.deleteMany({ where: { userId } });
+      await tx.userSubscription.updateMany({
+        where: { userId, cancelledAt: null, replacedAt: null, endsAt: { gt: new Date() } },
+        data: { cancelledAt: new Date() },
+      });
+      if (count && staffId !== undefined) await audit(tx, staffId, 'user.deleted', String(userId));
       return { affected: changed, accountChanged: count > 0 };
     }, { timeout: 30_000 });
     if (accountChanged)
@@ -89,7 +98,7 @@ export class DeleteAccountController {
 
   @Delete(routesV1.auth.deleteAccount)
   @HttpCode(204)
-  @DocumentEndpoint('Delete the signed-in account and preserve shared history', 204)
+  @DocumentEndpoint('Delete the signed-in account, end its current subscription and preserve shared history', 204)
   async deleteAccount(@GetUser() user: User) {
     await this.deletion.execute(user.id);
   }

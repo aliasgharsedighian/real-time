@@ -1,0 +1,24 @@
+import { Module } from '@nestjs/common';
+import { ChatModule } from '../../gateway/chat/chat.module';
+import { AuthModule } from '../auth/auth.module';
+import { PresenceModule } from '../presence/presence.module';
+import { UserModule } from '../user/user.module';
+import { AdminAccess } from './admin-access';
+import { AdminController, SupportTicketController } from './admin.controller';
+import { AdminOperations } from './admin-operations.service';
+import { AdminStaffService } from './admin-staff.service';
+import { AdminSubscriptions } from './admin-subscriptions.service';
+import { AdminUsers } from './admin-users.service';
+
+@Module({
+  imports: [AuthModule, ChatModule, PresenceModule, UserModule],
+  controllers: [AdminController, SupportTicketController],
+  providers: [
+    AdminAccess,
+    AdminOperations,
+    AdminStaffService,
+    AdminSubscriptions,
+    AdminUsers,
+  ],
+})
+export class AdminModule {}

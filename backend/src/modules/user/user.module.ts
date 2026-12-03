@@ -25,5 +25,6 @@ const repositories: Provider[] = [PrismaUserRepository];
   imports: [PresenceModule, ChatModule],
   controllers: [...httpControllers],
   providers: [...commandHandlers, ...queryHandlers, ...repositories],
+  exports: [DeleteAccountService],
 })
 export class UserModule {}

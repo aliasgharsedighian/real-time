@@ -22,7 +22,7 @@ export class SignInUserHttpController {
   @BrowserSessionRequest()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @DocumentEndpoint(
-    'Sign in and start a browser session',
+    'Sign in and start a browser session for an enabled account',
     200,
     envelope(ref('Tokens'), 200),
     [400, 401, 403],

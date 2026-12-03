@@ -62,7 +62,7 @@ export class FilesUploadController {
   @Post('avatar')
   @UseInterceptors(interceptor(uploadPolicy.avatarMaxBytes))
   @DocumentEndpoint(
-    'Upload a profile avatar',
+    'Upload a profile avatar within the account storage quota',
     201,
     ref('Profile'),
     [400, 413, 503],
@@ -83,7 +83,7 @@ export class FilesUploadController {
   @Post('groups/:chatId/avatar')
   @UseInterceptors(interceptor(uploadPolicy.avatarMaxBytes))
   @DocumentEndpoint(
-    'Upload a group avatar as owner and publish a photo activity message',
+    'Upload a group avatar within the owner storage quota and publish a photo activity message',
     201,
     ref('Chat'),
     [400, 403, 413, 503],
@@ -115,7 +115,7 @@ export class FilesUploadController {
   @Post('chats/:chatId')
   @UseInterceptors(interceptor(uploadPolicy.videoMaxBytes))
   @DocumentEndpoint(
-    'Upload a draft attachment in a writable conversation',
+    'Upload a draft attachment in a writable conversation within the account storage quota',
     201,
     ref('Attachment'),
     [400, 403, 413, 503],
@@ -132,7 +132,7 @@ export class FilesUploadController {
   @Post('chats/:chatId/music')
   @UseInterceptors(interceptor(uploadPolicy.audioMaxBytes))
   @DocumentEndpoint(
-    'Upload draft music in a writable conversation',
+    'Upload draft music in a writable conversation within the account storage quota',
     201,
     ref('Attachment'),
     [400, 403, 413, 503],
@@ -149,7 +149,7 @@ export class FilesUploadController {
   @Post('chats/:chatId/document')
   @UseInterceptors(interceptor(uploadPolicy.documentMaxBytes))
   @DocumentEndpoint(
-    'Upload a draft document in a writable conversation. Limits are listed in the upload policy.',
+    'Upload a draft document within the per-file limit and account storage quota',
     201,
     ref('Attachment'),
     [400, 403, 413],

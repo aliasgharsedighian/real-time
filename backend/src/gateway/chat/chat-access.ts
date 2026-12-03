@@ -11,7 +11,7 @@ export async function lockChatAccounts(tx: Prisma.TransactionClient, ids: number
 export async function lockActiveAccount(tx: Prisma.TransactionClient, id: number) {
   await lockChatAccounts(tx, [id]);
   if (!(await tx.user.findUnique({
-    where: { id, deletedAt: null },
+    where: { id, deletedAt: null, disabledAt: null },
     select: { id: true },
   }))) throw new UnauthorizedException();
 }
@@ -22,7 +22,7 @@ export async function requireWritableChat(
   userId: number,
 ) {
   const membership = await db.chatParticipant.findUnique({
-    where: { userId_chatId: { userId, chatId }, user: { deletedAt: null } },
+    where: { userId_chatId: { userId, chatId }, user: { deletedAt: null, disabledAt: null } },
     select: {
       chat: {
         select: {

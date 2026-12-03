@@ -11,6 +11,7 @@ import { ChatGateway } from '../../gateway/chat/gateway';
 import { lockChatAccounts } from '../../gateway/chat/chat-access';
 import { chatUserSelect } from './message-include';
 import { CreateChatRequestDto } from './polling.request.dto';
+import { requireContactSpace } from '../admin/entitlements';
 
 const includeMembers = {
   participants: {
@@ -62,6 +63,7 @@ export class GroupsService {
           include: includeMembers,
         });
         if (existing) return existing;
+        for (const id of ids) await requireContactSpace(tx, id);
       }
       return tx.chat.create({
         data: {
@@ -90,7 +92,7 @@ export class GroupsService {
   }
 
   private async validateUsers(tx: Prisma.TransactionClient, ids: number[]) {
-    const count = await tx.user.count({ where: { id: { in: ids }, deletedAt: null } });
+    const count = await tx.user.count({ where: { id: { in: ids }, deletedAt: null, disabledAt: null } });
     if (count !== ids.length)
       throw new BadRequestException('One or more users do not exist.');
   }

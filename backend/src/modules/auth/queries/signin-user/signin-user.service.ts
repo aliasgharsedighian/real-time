@@ -18,7 +18,7 @@ export class SignInUserService {
 
   async execute(body: SignInRequestDto, userAgent?: string) {
     const user = await this.prisma.user.findUnique({
-      where: { email: body.email, deletedAt: null },
+      where: { email: body.email, deletedAt: null, disabledAt: null },
       select: { id: true, password: true },
     });
     const passwordHash =

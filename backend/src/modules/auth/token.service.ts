@@ -32,7 +32,7 @@ export function activeSession(
     id: payload.sid,
     userId: payload.sub,
     expiresAt: { gt: new Date() },
-    user: { deletedAt: null },
+    user: { deletedAt: null, disabledAt: null },
   };
 }
 
@@ -89,7 +89,7 @@ export class AuthTokenService {
         id: session.id,
         refreshHash,
         expiresAt: { gt: new Date() },
-        user: { deletedAt: null },
+        user: { deletedAt: null, disabledAt: null },
       },
       data: {
         refreshHash: hash(next),

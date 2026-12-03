@@ -20,6 +20,7 @@ import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { MediaProcessorService } from './media-processor.service';
+import { requireUploadSpace } from '../admin/entitlements';
 import {
   fileSelect,
   uploadPolicy,
@@ -93,7 +94,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
       const storageKey = `media/${randomUUID()}`;
       output = join(uploadRoot(), storageKey);
       await rename(file.path, output);
-      const record = await this.prisma.uploadFile.create({
+      const record = await this.saveWithinQuota(ownerId, file.size, (tx) => tx.uploadFile.create({
         data: {
           kind: 'DOCUMENT',
           mimeType: 'application/octet-stream',
@@ -106,7 +107,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
           chatId,
         },
         select: fileSelect,
-      });
+      }));
       saved = true;
       return record;
     } finally {
@@ -162,15 +163,15 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
             )
           : await this.processor.video(file.path, output);
       if (!avatar) {
-        const record = await this.prisma.uploadFile.create({
+        const record = await this.saveWithinQuota(ownerId, metadata.size, (tx) => tx.uploadFile.create({
           data: { ...metadata, storageKey, ownerId, chatId },
           select: fileSelect,
-        });
+        }));
         saved = true;
         return record;
       }
       if (groupAvatar) {
-        const { chat, oldId, event } = await this.prisma.$transaction(
+        const { chat, oldId, event } = await this.saveWithinQuota(ownerId, metadata.size,
           async (tx) => {
             await tx.$queryRaw`SELECT id FROM "Chat" WHERE id = ${chatId!} FOR UPDATE`;
             const old = await this.ensureGroupOwner(tx, chatId!, ownerId);
@@ -199,9 +200,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
         await this.notifyGroup(chat.id);
         return chat;
       }
-      const result = await this.prisma.$transaction(async (tx) => {
-        // Serialize replacements, including requests from different browser tabs/processes.
-        await lockActiveAccount(tx, ownerId);
+      const result = await this.saveWithinQuota(ownerId, metadata.size, async (tx) => {
         const old = await tx.profile.findUnique({
           where: { userId: ownerId },
           select: { avatarId: true },
@@ -228,6 +227,16 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
       await rm(file.path, { force: true });
       if (output && !saved) await rm(output, { force: true });
     }
+  }
+
+  private saveWithinQuota<T>(
+    ownerId: number, storedBytes: number, save: (tx: Prisma.TransactionClient) => Promise<T>,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockActiveAccount(tx, ownerId);
+      await requireUploadSpace(tx, ownerId, storedBytes);
+      return save(tx);
+    });
   }
 
   private async ensureGroupOwner(

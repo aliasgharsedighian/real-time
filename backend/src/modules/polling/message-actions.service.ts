@@ -13,12 +13,13 @@ import { cp, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { extname, join } from 'node:path';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
-import { requireWritableChat } from '../../gateway/chat/chat-access';
+import { lockActiveAccount, requireWritableChat } from '../../gateway/chat/chat-access';
 import { ChatGateway } from '../../gateway/chat/gateway';
 import { uploadRoot } from '../files-upload/upload.policy';
 import { DeletionScope } from './message-actions.dto';
 import { redactHiddenReferences, visibleMessages } from './message-visibility';
 import { messageInclude, reactionSelect } from './message-include';
+import { requireUploadSpace } from '../admin/entitlements';
 
 @Injectable()
 export class MessageActionsService {
@@ -372,6 +373,8 @@ export class MessageActionsService {
     try {
       const messages = await this.prisma.$transaction(
         async (tx) => {
+          // Reuse the upload account lock and acquire it before the chat locks.
+          await lockActiveAccount(tx, userId);
           const chatIds = [...new Set([chatId, targetChatId])].sort(
             (a, b) => a - b,
           );
@@ -388,6 +391,17 @@ export class MessageActionsService {
           });
           if (source.length !== new Set(ids).size)
             throw new NotFoundException('Message unavailable.');
+          const selection = source.map((message) => ({
+            message,
+            files: photoId === undefined ? message.attachments
+              : message.attachments.filter((file) => file.id === photoId && file.kind === 'IMAGE'),
+          }));
+          if (photoId !== undefined && selection[0].files.length === 0)
+            throw new NotFoundException('Photo unavailable.');
+          const bytes = selection.reduce(
+            (total, { files }) => total + files.reduce((subtotal, file) => subtotal + file.size, 0), 0,
+          );
+          if (bytes > 0) await requireUploadSpace(tx, userId, bytes);
           const result: Awaited<
             ReturnType<
               typeof tx.message.findUniqueOrThrow<{
@@ -396,15 +410,7 @@ export class MessageActionsService {
               }>
             >
           >[] = [];
-          for (const message of source) {
-            const files =
-              photoId === undefined
-                ? message.attachments
-                : message.attachments.filter(
-                    (file) => file.id === photoId && file.kind === 'IMAGE',
-                  );
-            if (photoId !== undefined && files.length === 0)
-              throw new NotFoundException('Photo unavailable.');
+          for (const { message, files } of selection) {
             const forwarded = await tx.message.create({
               data: {
                 chatId: targetChatId,

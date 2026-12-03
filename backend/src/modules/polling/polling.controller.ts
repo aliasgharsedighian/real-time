@@ -224,10 +224,10 @@ export class PollingController {
   }
   @Post('realtime/chats/:id/forward')
   @DocumentEndpoint(
-    'Forward messages or a photo to a writable chat, including private Saved Messages',
+    'Forward messages or a photo to a writable chat, including private Saved Messages. Copied attachments count toward account storage quota',
     201,
     envelope(array(ref('Message'))),
-    [400, 403, 404],
+    [400, 403, 404, 413],
   )
   forwardMessages(
     @Param() params: GetChatByIdParamsDto,
@@ -377,10 +377,10 @@ export class PollingController {
 
   @Post(routesV1.polling.createChat)
   @DocumentEndpoint(
-    'Create a direct chat or named group with active accounts',
+    'Create a direct chat or named group with enabled accounts. New direct chats require available contact capacity for both participants',
     201,
     envelope(ref('ChatWithMembers'), 201),
-    [400],
+    [400, 403],
   )
   async createChat(@GetUser() user: User, @Body() body: CreateChatRequestDto) {
     const result = await this.groups.create(user.id, body);
@@ -404,7 +404,7 @@ export class PollingController {
 
   @Post('realtime/groups/:id/members')
   @DocumentEndpoint(
-    'Add active accounts to a group as owner',
+    'Add enabled accounts to a group as owner',
     201,
     envelope(ref('ChatWithMembers')),
     [400, 403, 404],

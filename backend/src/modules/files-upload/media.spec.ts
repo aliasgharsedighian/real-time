@@ -19,6 +19,10 @@ const sharp: typeof sharpType = require('sharp');
 
 const writableMembership = { id: 1, chat: { isGroup: false, participants: [] } };
 const prisma = {
+  $queryRaw: jest.fn().mockResolvedValue([{ usedBytes: 0n, fileCount: 0 }]),
+  $transaction: (callback) => callback(prisma),
+  user: { findUnique: jest.fn().mockResolvedValue({ id: 7, storageOverrideBytes: null, subscriptions: [] }) },
+  freeEntitlement: { findUnique: jest.fn().mockResolvedValue(null) },
   call: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
   chatParticipant: { findUnique: jest.fn() },
   uploadFile: {

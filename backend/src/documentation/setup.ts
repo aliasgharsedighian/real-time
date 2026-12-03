@@ -12,10 +12,11 @@ export function setupApiDocumentation(app: INestApplication) {
     .setTitle('Real-time API')
     .setVersion('1')
     .setDescription(
-      'HTTP API for authentication, chat and media. Sign-in sets an HttpOnly refresh cookie. Enter the returned access token under Authorize to call protected routes. Session endpoints require X-Batgram-Session: 1. API responses use private, no-store.\n\n' +
+      'HTTP API for authentication, chat, media and administration. App sign-in sets an HttpOnly refresh cookie and returns the bearer access token. App session endpoints require X-Batgram-Session: 1. Admin sign-in returns a separate opaque token for the staff authorization scheme. API responses use private, no-store.\n\n' +
         '[Socket.IO event reference](/v1/documentations/socket-io.md)',
     )
     .addBearerAuth()
+    .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'Opaque staff token' }, 'staff')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

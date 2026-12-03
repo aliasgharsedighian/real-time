@@ -10,6 +10,7 @@ import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from './config/env.validation';
 import { UserModule } from './modules/user/user.module';
 import { OperationalLogsModule } from './libs/operational-logs/operational-logs.module';
+import { AdminModule } from './modules/admin/admin.module';
 
 const modules = [AuthModule, PollingModule, UserModule];
 
@@ -26,6 +27,7 @@ const prismaModule = [PrismaModule];
     ThrottlerModule.forRoot([{ limit: 100, ttl: 2 * 60 * 1000 }]), //2 minutes
     // Modules
     OperationalLogsModule,
+    AdminModule,
     ...modules,
     FilesUploadModule,
     ChatModule,

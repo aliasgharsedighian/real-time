@@ -23,7 +23,7 @@ export class AuthRefreshController {
   @BrowserSessionRequest()
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @DocumentEndpoint(
-    'Rotate the refresh cookie and issue an access token',
+    'Rotate the refresh cookie and issue an access token for an enabled account',
     200,
     ref('Tokens'),
     [401, 403],
