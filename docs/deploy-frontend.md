@@ -335,12 +335,12 @@ jobs:
 
 ## استقرار پنل ادمین
 
-پنل `panel-admin-frontend/` یک سرویس Next.js مستقل است. ابتدا [نسخهٔ بک‌اند و migration پنل](deploy-backend.md#انتشار-فاز-اول-پنل-ادمین) را منتشر کنید. روی Linux از Node.js 22 و npm استفاده کنید. در checkout همان commit، وابستگی‌ها را با `npm ci` نصب و با origin داخلی سرور build کنید.
+پنل `panel-admin-frontend/` یک سرویس Next.js مستقل است. ابتدا [نسخهٔ بک‌اند و migration پنل](deploy-backend.md#انتشار-فاز-اول-پنل-ادمین) را منتشر کنید. روی Linux از Node.js 22 و npm استفاده کنید. در checkout همان commit، وابستگی‌ها را با `npm ci` نصب کنید و مقصد داخلی بک‌اند را هنگام شروع سرویس تنظیم کنید.
 
 ```bash
 cd panel-admin-frontend
 npm ci
-ADMIN_BACKEND_URL=http://127.0.0.1:3333 npm run build
+npm run build
 ADMIN_BACKEND_URL=http://127.0.0.1:3333 npm start -- --hostname 127.0.0.1
 ```
 
@@ -356,6 +356,6 @@ location / {
 }
 ```
 
-پس از `nginx -t` و reload، صفحهٔ ورود را با HTTPS باز کنید. درخواست بدون توکن به `/api/admin/me` باید `401` بگیرد. با Super Admin پیشخوان، فهرست کاربران و لاگ‌ها را باز کنید و با یک حساب Support بررسی کنید که فقط تیکت‌ها ظاهر شوند. فرم‌ها را با حساب آزمایشی بررسی کنید.
+پس از `nginx -t` و reload، `/login` را با HTTPS باز کنید. درخواست بدون کوکی به `/api/admin/me` باید `401` بگیرد. با Super Admin یکی از صفحات `/dashboard/users/:id` را باز و رفرش کنید. پس از خروج، همان لینک باید به صفحهٔ ورود برگردد. با یک حساب Support بررسی کنید که فقط تیکت‌ها ظاهر شوند.
 
-در CI/CD، job جداگانهٔ پنل را روی تغییرات `panel-admin-frontend/**` اجرا کنید. پس از `npm ci`، `npm run lint` و `npm run typecheck`، با `ADMIN_BACKEND_URL` مناسب `npm run build` را اجرا کنید. پس از موفقیت انتشار بک‌اند، همان commit را در دایرکتوری نسخهٔ جدید آماده و پس از موفقیت build، مسیر سرویس پنل را به آن نسخه منتقل و restart کنید. برای بازیابی، مسیر سرویس را به آخرین build سازگار برگردانید و بررسی‌های HTTP بالا را تکرار کنید. در صورت تغییر origin داخلی، rebuild لازم است.
+در CI/CD، job جداگانهٔ پنل را روی تغییرات `panel-admin-frontend/**` اجرا کنید. پس از `npm ci`، `npm run lint` و `npm run typecheck`، `npm run build` را اجرا کنید. پس از موفقیت انتشار بک‌اند، همان commit را در دایرکتوری نسخهٔ جدید آماده و پس از موفقیت build، مسیر سرویس پنل را به آن نسخه منتقل و با `ADMIN_BACKEND_URL` مناسب restart کنید. برای بازیابی، مسیر سرویس را به آخرین build سازگار برگردانید و بررسی‌های HTTP بالا را تکرار کنید. تغییر origin داخلی در این نسخه با تنظیم محیط و restart سرویس اعمال می‌شود.

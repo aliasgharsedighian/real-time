@@ -1,4 +1,3 @@
-export type Session = { token: string; expiresAt: string; staff: Staff };
 export type Staff = { id: number; name: string; isSuperAdmin: boolean; permissions: string[] };
 export type List<T> = { data: T[]; total: number };
 export type Identity = { id: number; name: string };
@@ -54,14 +53,11 @@ export class ApiError extends Error {
 export type ApiRequest = <T>(path: string, method?: string, data?: object, signal?: AbortSignal) => Promise<T>;
 
 export async function adminFetch<T>(
-  path: string, method = "GET", data?: object, signal?: AbortSignal, token?: string,
+  path: string, method = "GET", data?: object, signal?: AbortSignal,
 ): Promise<T> {
   const response = await fetch("/api/admin/" + path, {
     method, signal, cache: "no-store",
-    headers: {
-      ...(token ? { Authorization: "Bearer " + token } : {}),
-      ...(data ? { "Content-Type": "application/json" } : {}),
-    },
+    headers: data ? { "Content-Type": "application/json" } : undefined,
     body: data ? JSON.stringify(data) : undefined,
   });
   if (response.status === 204) return undefined as T;
@@ -75,6 +71,22 @@ export async function adminFetch<T>(
 
 export const has = (staff: Staff, permission: string) =>
   staff.isSuperAdmin || staff.permissions.includes(permission);
+
+export function dashboardDestination(value?: string | string[]) {
+  const base = "https://panel.invalid";
+  if (typeof value !== "string" || !value.startsWith("/dashboard") || !URL.canParse(value, base))
+    return "/dashboard";
+  const url = new URL(value, base);
+  if (url.origin !== base || !/^\/dashboard(?:\/[a-z0-9-]+)*\/?$/.test(url.pathname))
+    return "/dashboard";
+  return url.pathname + url.search;
+}
+
+export function loginPath(destination: string, expired = false) {
+  const query = new URLSearchParams({ next: dashboardDestination(destination) });
+  if (expired) query.set("expired", "1");
+  return "/login?" + query.toString();
+}
 
 export function queryString(path: string, values: Record<string, string | number | undefined>) {
   const params = new URLSearchParams();

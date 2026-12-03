@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { has, type ApiRequest, type Limits, type Plan, type Plans, type Staff, type Subscription } from "./admin-api";
 import { bytes, date, ErrorMessage, Field, Form, inputStyle, Loading, optionalNumber, Panel, tableStyle, useAdminQuery, value } from "./admin-ui";
@@ -74,8 +75,8 @@ export function AccountSubscriptions({ api, staff, userId, editable = true }: {
   </Panel>;
 }
 
-export function SubscriptionsPage({ api, staff }: { api: ApiRequest; staff: Staff }) {
-  const [userId, setUserId] = useState<number | null>(null);
+export function SubscriptionsPage({ api, staff, userId }: { api: ApiRequest; staff: Staff; userId?: number }) {
+  const router = useRouter();
   const [editing, setEditing] = useState<number | null>(null);
   const [create, setCreate] = useState(false);
   const request = useAdminQuery<Plans>(api, "plans");
@@ -108,12 +109,12 @@ export function SubscriptionsPage({ api, staff }: { api: ApiRequest; staff: Staf
     <Panel title="Find account subscription">
       <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
         event.preventDefault();
-        setUserId(Number(value(new FormData(event.currentTarget), "id")));
+        router.push("/dashboard/subscriptions?account=" + Number(value(new FormData(event.currentTarget), "id")));
       }}>
-        <Field label="Account ID"><input className={inputStyle} name="id" type="number" required min={1} step={1} /></Field>
+        <Field label="Account ID"><input className={inputStyle} name="id" type="number" required min={1} max={2147483647} step={1} defaultValue={userId} /></Field>
         <Button type="submit">Show history</Button>
       </form>
     </Panel>
-    {userId !== null && <AccountSubscriptions key={userId} api={api} staff={staff} userId={userId} />}
+    {userId !== undefined && <AccountSubscriptions key={userId} api={api} staff={staff} userId={userId} />}
   </div>;
 }

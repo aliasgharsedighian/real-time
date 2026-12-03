@@ -1,5 +1,6 @@
-import { AdminPanel } from "@/features/admin/admin-panel";
+import { redirect } from "next/navigation";
+import { getStaff } from "@/features/admin/admin-session.server";
 
-export default function HomePage() {
-  return <AdminPanel />;
+export default async function HomePage() {
+  redirect(await getStaff() ? "/dashboard" : "/login");
 }

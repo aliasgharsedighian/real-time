@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { has, queryString, type Account, type ApiRequest, type Identity, type List, type Staff, type Usage } from "./admin-api";
 import { bytes, date, ErrorMessage, Field, Form, inputStyle, Loading, optionalNumber, Pager, Panel, tableStyle, useAdminQuery, value } from "./admin-ui";
 import { AccountSubscriptions } from "./subscriptions";
@@ -31,15 +33,15 @@ function accountValues(data: FormData) {
   };
 }
 
-function UserDetail({ api, staff, id, close }: {
-  api: ApiRequest; staff: Staff; id: number; close: () => void;
+export function UserDetail({ api, staff, id }: {
+  api: ApiRequest; staff: Staff; id: number;
 }) {
+  const router = useRouter();
   const request = useAdminQuery<Account & { usage: Usage }>(api, "users/" + id);
   const user = request.data;
   const writable = has(staff, "users.write") && user?.status !== "deleted";
   return <div className="grid gap-5">
-    <div><Button variant="outline" type="button" onClick={close}>Back to users</Button></div>
-    <Panel title={"Account #" + id}>
+    <Panel title="Account details">
       <Loading pending={request.isPending} /><ErrorMessage error={request.error} />
       {user && <>
         <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
@@ -83,7 +85,7 @@ function UserDetail({ api, staff, id, close }: {
       <Form label="Delete account" submit={async (data) => {
         if (value(data, "confirm") !== String(id)) throw new Error("Enter the account ID to confirm.");
         await api("users/" + id, "DELETE");
-        close();
+        router.replace("/dashboard/users");
       }}>
         <Field label={"Enter account ID " + id + " to confirm permanent account anonymization."}>
           <input className={inputStyle} name="confirm" required inputMode="numeric" />
@@ -96,7 +98,6 @@ function UserDetail({ api, staff, id, close }: {
 export function UsersPage({ api, staff }: { api: ApiRequest; staff: Staff }) {
   const [filters, setFilters] = useState(emptyFilters);
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<number | null>(null);
   const [create, setCreate] = useState(false);
   const end = filters.until ? new Date(filters.until + "T00:00:00Z") : null;
   if (end) end.setUTCDate(end.getUTCDate() + 1);
@@ -108,7 +109,6 @@ export function UsersPage({ api, staff }: { api: ApiRequest; staff: Staff }) {
     setFilters((previous) => ({ ...previous, [field]: input }));
     setPage(1);
   }
-  if (selected !== null) return <UserDetail api={api} staff={staff} id={selected} close={() => setSelected(null)} />;
   return <div className="grid gap-5">
     {has(staff, "users.write") && <div>
       <Button type="button" variant="outline" onClick={() => setCreate(!create)}>{create ? "Close form" : "Create account"}</Button>
@@ -150,7 +150,7 @@ export function UsersPage({ api, staff }: { api: ApiRequest; staff: Staff }) {
         <tbody>{results.data.data.map((user) => <tr key={user.id}>
           <td>{user.id}</td><td>{name(user)}</td><td>{user.username ?? "—"}</td><td>{user.email ?? "—"}</td>
           <td>{user.phoneNumber ?? "—"}</td><td>{user.status}</td><td>{user.plan?.name ?? "Free"}</td><td>{date(user.createdAt)}</td>
-          <td><Button type="button" size="sm" variant="outline" onClick={() => setSelected(user.id)}>Open #{user.id}</Button></td>
+          <td><Link className={buttonVariants({ variant: "outline", size: "sm" })} href={"/dashboard/users/" + user.id}>Open #{user.id}</Link></td>
         </tr>)}</tbody>
       </table></div>
       {results.data.total === 0 && <p className="mt-3 text-sm">No matching users.</p>}

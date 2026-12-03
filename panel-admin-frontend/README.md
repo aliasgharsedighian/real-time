@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open [http://localhost:3011](http://localhost:3011) with a staff account. Set `ADMIN_BACKEND_URL` before starting Next.js if the backend listens on a different origin.
+Open [http://localhost:3011/login](http://localhost:3011/login) with a staff account. Protected pages live under `/dashboard`. The staff session is retained in an HttpOnly cookie. Set `ADMIN_BACKEND_URL` before starting Next.js if the backend listens on a different origin.
 
 ## Verification
 

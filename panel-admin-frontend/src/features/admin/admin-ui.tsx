@@ -5,8 +5,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import type { ApiRequest } from "./admin-api";
 
-export const inputStyle = "min-h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring";
-export const tableStyle = "w-full whitespace-nowrap text-left text-sm [&_td]:px-3 [&_td]:py-3 [&_th]:px-3 [&_th]:py-3 [&_tbody_tr]:border-t";
+export const inputStyle = "min-h-10 w-full rounded-lg border border-input bg-background/70 px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring/50";
+export const tableStyle = "w-full whitespace-nowrap text-left text-sm [&_td]:px-3 [&_td]:py-3 [&_th]:bg-background/45 [&_th]:px-3 [&_th]:py-3 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground [&_tbody_tr]:border-t [&_tbody_tr:hover]:bg-accent/35";
 const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
 export function bytes(value: string | number | null | undefined) {
   if (value == null) return "Unavailable";
@@ -24,12 +24,12 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   return <label className="grid gap-1.5 text-sm font-medium">{label}{children}</label>;
 }
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="rounded-xl border bg-card p-4 text-card-foreground sm:p-5">
+  return <section className="min-w-0 rounded-xl border bg-card p-4 text-card-foreground shadow-sm shadow-black/15 sm:p-6">
     <h2 className="mb-4 text-lg font-semibold">{title}</h2>{children}
   </section>;
 }
 export function ErrorMessage({ error }: { error: unknown }) {
-  return error ? <p role="alert" className="text-sm text-destructive">
+  return error ? <p role="alert" className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
     {error instanceof Error ? error.message : "The request failed."}
   </p> : null;
 }
