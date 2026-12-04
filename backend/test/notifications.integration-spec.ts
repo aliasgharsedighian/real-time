@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/libs/db/prisma/prisma.service';
 import { FirebasePushService } from '../src/modules/notifications/firebase-push.service';
+import { setupApiDocumentation } from '../src/documentation/setup';
 const { io } = require('../../frontend/node_modules/socket.io-client');
 
 // Real PostgreSQL, HTTP and sockets; only Google's delivery transport is replaced.
@@ -28,6 +29,7 @@ describe('message notification integration', () => {
       .useValue({ configured: true, send })
       .compile();
     app = module.createNestApplication();
+    setupApiDocumentation(app);
     app.useGlobalPipes(
       new ValidationPipe({
         transform: true,
@@ -292,6 +294,102 @@ describe('message notification integration', () => {
       lookup.mockRestore();
       sender.disconnect();
       recipient.disconnect();
+    }
+  });
+
+  it('blocks direct sends and forwards and suppresses group delivery only for the blocking member', async () => {
+    const [directId, groupId] = chatIds;
+    const sender = await socket(0);
+    const blocker = await socket(1);
+    const member = await socket(2);
+    const blockedPath = `realtime/blocked-users/${ids[0]}`;
+    const history = (index: number, chatId: number) =>
+      request(base).get(`/api/v1/realtime/polling/${chatId}`)
+        .auth(tokens[index], { type: 'bearer' }).expect(200);
+    const sendMessage = (chatId: number, content: string) =>
+      sender.timeout(3000).emitWithAck('message:send', { chatId, content });
+    const blockerMessages = jest.fn();
+    const blockerUpdates = jest.fn();
+    const blockerBanners = jest.fn();
+    const memberMessages = jest.fn();
+    blocker.on('message:new', blockerMessages);
+    blocker.on('chat:updated', blockerUpdates);
+    blocker.on('notification:new', blockerBanners);
+    member.on('message:new', memberMessages);
+    try {
+      await http(1).put(blockedPath, {}).expect(200);
+      await http(1).put(blockedPath, {}).expect(200);
+      const { body } = await request(base).get('/api/v1/realtime/blocked-users')
+        .auth(tokens[1], { type: 'bearer' }).expect(200);
+      expect(body.data.map(({ id }: { id: number }) => id)).toEqual([ids[0]]);
+      expect(body.data[0].profile).toEqual({ firstname: 'Member 0', lastname: null, avatarId: null });
+      expect(await sendMessage(directId, 'Blocked direct message')).toEqual({
+        message: 'This user has blocked you.',
+      });
+      expect(await blocker.timeout(3000).emitWithAck('message:send', {
+        chatId: directId, content: 'Message from the blocker',
+      })).toEqual({ message: 'You blocked this user. Unblock them to send messages.' });
+      await request(base).post('/api/v1/realtime/polling')
+        .auth(tokens[0], { type: 'bearer' })
+        .send({ chatId: directId, content: 'Blocked REST message' }).expect(403);
+
+      await blocker.timeout(3000).emitWithAck('chat:join', { chatId: groupId });
+      await member.timeout(3000).emitWithAck('chat:join', { chatId: groupId });
+      const message = await sendMessage(groupId, 'Hidden from one group member');
+      await until(() => memberMessages.mock.calls.length > 0);
+      await until(() => sent.some(({ data }) =>
+        data.messageId === String(message.id) && data.recipientId === String(ids[2])));
+      expect(memberMessages).toHaveBeenCalledWith(expect.objectContaining({ id: message.id }));
+      expect(blockerMessages).not.toHaveBeenCalled();
+      expect(blockerBanners).not.toHaveBeenCalled();
+      expect(blockerUpdates).not.toHaveBeenCalledWith({ chatId: groupId, messageId: message.id });
+      expect(sent.some(({ data }) =>
+        data.messageId === String(message.id) && data.recipientId === String(ids[1]))).toBe(false);
+      expect((await history(1, groupId)).body.data.chats)
+        .not.toEqual(expect.arrayContaining([expect.objectContaining({ id: message.id })]));
+      expect((await history(2, groupId)).body.data.chats)
+        .toEqual(expect.arrayContaining([expect.objectContaining({ id: message.id })]));
+      await request(base).post(`/api/v1/realtime/chats/${groupId}/forward`)
+        .auth(tokens[0], { type: 'bearer' })
+        .send({ targetChatId: directId, messageIds: [message.id] }).expect(403);
+
+      const created = await request(base).post('/api/v1/realtime/polling/create-chat')
+        .auth(tokens[0], { type: 'bearer' })
+        .send({ participant: [ids[1], ids[2]], isGroup: true, name: 'Blocked initial message', firstMessage: 'Hidden first message' })
+        .expect(201);
+      chatIds.push(created.body.data.id);
+      expect((await history(1, created.body.data.id)).body.data.chats).toEqual([]);
+      expect((await history(2, created.body.data.id)).body.data.chats)
+        .toEqual([expect.objectContaining({ content: 'Hidden first message' })]);
+
+      await http(1).delete(blockedPath).expect(200);
+      expect(await sendMessage(directId, 'Direct message after unblocking'))
+        .toEqual(expect.objectContaining({ id: expect.any(Number) }));
+      const visible = await sendMessage(groupId, 'Group message after unblocking');
+      await until(() => blockerMessages.mock.calls.length > 0);
+      expect(blockerMessages).toHaveBeenCalledWith(expect.objectContaining({ id: visible.id }));
+      expect((await history(1, groupId)).body.data.chats)
+        .not.toEqual(expect.arrayContaining([expect.objectContaining({ id: message.id })]));
+    } finally {
+      await http(1).delete(blockedPath).expect(200);
+      sender.disconnect();
+      blocker.disconnect();
+      member.disconnect();
+    }
+  });
+
+  it('documents the authenticated block routes and their response schema', async () => {
+    const { body } = await request(base).get('/v1/documentations/openapi.json').expect(200);
+    const list = body.paths['/api/v1/realtime/blocked-users'].get;
+    expect(list.security).toContainEqual({ bearer: [] });
+    expect(list.responses['200'].content['application/json'].schema.properties.data.items)
+      .toEqual({ $ref: '#/components/schemas/BlockedUser' });
+    const actions = body.paths['/api/v1/realtime/blocked-users/{id}'];
+    for (const action of [actions.put, actions.delete]) {
+      expect(action.parameters).toContainEqual(expect.objectContaining({ name: 'id', in: 'path', required: true }));
+      expect(action.security).toContainEqual({ bearer: [] });
+      expect(action.responses['200']).toBeDefined();
+      expect(action.responses['401']).toBeDefined();
     }
   });
 

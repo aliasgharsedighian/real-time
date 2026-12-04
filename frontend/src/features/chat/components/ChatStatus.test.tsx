@@ -78,4 +78,19 @@ describe("chat header status", () => {
     event("typing:stop", { chatId: 3, userId: 4 });
     expect(screen.getByText("3 members · Group info")).toBeTruthy();
   });
+
+  it("keeps block-masked presence on the status line even when typing events arrive", () => {
+    render(<ChatStatus chatId={3} peerId={2} />);
+    presence(true);
+    event("chat:presence", {
+      chatId: 3,
+      users: [{ userId: 2, online: false, lastSeenAt: null, lastSeen: "long_ago" }],
+    });
+    event("typing:start", { chatId: 3, userId: 2, username: "Alice" });
+    expect(screen.getByText("last seen a long time ago")).toBeTruthy();
+    expect(screen.queryByText("is typing")).toBeNull();
+    presence(true);
+    event("typing:stop", { chatId: 3, userId: 2 });
+    expect(screen.getByText("online")).toBeTruthy();
+  });
 });

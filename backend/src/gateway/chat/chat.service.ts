@@ -1,6 +1,6 @@
 import { Prisma, type MessageReadStatus } from '@prisma/client';
 import { visibleMessages, visibleMessageSql } from '../../modules/polling/message-visibility';
-import { requireWritableChat } from './chat-access';
+import { lockActiveAccount, messageVisibilityForSend, requireWritableChat } from './chat-access';
 import { chatUserSelect, messageInclude } from '../../modules/polling/message-include';
 import {
   maxAlbumPhotos,
@@ -192,8 +192,10 @@ export class ChatService {
         'A message needs text or an attachment (maximum 10000 characters).',
       );
     return this.prisma.$transaction(async (tx) => {
+      await lockActiveAccount(tx, senderId);
       await tx.$queryRaw`SELECT id FROM "Chat" WHERE id = ${chatId} FOR UPDATE`;
       await requireWritableChat(tx, chatId, senderId);
+      const hiddenFor = await messageVisibilityForSend(tx, chatId, senderId);
       if (
         replyToId !== undefined &&
         (!Number.isSafeInteger(replyToId) ||
@@ -214,7 +216,7 @@ export class ChatService {
       )
         throw new BadRequestException('Reply photo unavailable.');
       const message = await tx.message.create({
-        data: { content, chatId, senderId, replyToId, replyToPhotoId },
+        data: { content, chatId, senderId, replyToId, replyToPhotoId, hiddenFor },
       });
       const draftCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
       for (const [position, id] of attachmentIds.entries()) {

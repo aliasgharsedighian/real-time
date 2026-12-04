@@ -306,7 +306,10 @@ describe('private media uploads', () => {
   it('rejects an attachment inside the send transaction when it belongs to someone else, another room, or is already used', async () => {
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([]),
+      user: { findUnique: jest.fn().mockResolvedValue({ id: 7 }) },
+      chat: { findUniqueOrThrow: jest.fn().mockResolvedValue({ isGroup: false, savedOwnerId: null }) },
       chatParticipant: { findUnique: jest.fn().mockResolvedValue(writableMembership) },
+      userBlock: { findMany: jest.fn().mockResolvedValue([]) },
       message: {
         create: jest.fn().mockResolvedValue({ id: 5 }),
         findUniqueOrThrow: jest.fn(),

@@ -1,4 +1,5 @@
 import { NotificationSettings } from "@/features/notifications/NotificationSettings";
+import { BlockedUsersSettings } from "@/features/chat/components/BlockedUsersSettings";
 import { ThemePicker } from "@/shared/components/ThemePicker";
 
 export default function SettingsPage() {
@@ -8,6 +9,7 @@ export default function SettingsPage() {
         <ThemePicker />
       </section>
       <NotificationSettings />
+      <BlockedUsersSettings />
     </div>
   );
 }

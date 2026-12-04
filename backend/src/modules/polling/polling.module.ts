@@ -1,4 +1,6 @@
 import { MessageActionsService } from './message-actions.service';
+import { UserBlocksService } from './user-blocks.service';
+import { PresenceModule } from '../presence/presence.module';
 import { GroupsService } from './groups.service';
 import { MessageSearchService } from './message-search.service';
 import { Logger, Module, Provider } from '@nestjs/common';
@@ -17,11 +19,12 @@ const queryHandlers: Provider[] = [GetMessagesService];
 const repositories: Provider[] = [PrsimaPollingRepository];
 
 @Module({
-  imports: [CqrsModule, ChatModule],
+  imports: [CqrsModule, ChatModule, PresenceModule],
   controllers: [...httpControllers],
   providers: [
     GroupsService,
     MessageActionsService,
+    UserBlocksService,
     MessageSearchService,
     Logger,
     ...repositories,

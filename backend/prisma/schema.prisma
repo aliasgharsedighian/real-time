@@ -40,6 +40,8 @@ model User {
   profile     Profile?
   chats       ChatParticipant[]
   hiddenMessages MessageVisibility[]
+  blockedUsers UserBlock[] @relation("Blocker")
+  blockedByUsers UserBlock[] @relation("Blocked")
   savedChat   Chat? @relation("SavedChatOwner")
   messages    Message[]
   reactions MessageReaction[]
@@ -252,6 +254,17 @@ model PushSubscription {
 
   @@index([userId, updatedAt])
   @@index([sessionId])
+}
+
+model UserBlock {
+  blockerId Int
+  blockedId Int
+  createdAt DateTime @default(now())
+  blocker User @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
 }
 
 model MessageVisibility {

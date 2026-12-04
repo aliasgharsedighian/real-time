@@ -7,6 +7,10 @@ import { Server } from 'socket.io';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 
 const DAY = 86_400_000;
+function hiddenPresence(userId: number) {
+  return { userId, online: false, lastSeenAt: null, lastSeen: 'long_ago' as const };
+}
+
 export function presenceView(
   user: {
     id: number;
@@ -101,7 +105,17 @@ export class PresenceService implements OnModuleDestroy {
     });
     return task;
   }
-  async snapshot(chatId: number) {
+  private async blockedPeers(userId: number) {
+    const blocks = await this.prisma.userBlock.findMany({
+      where: { OR: [{ blockerId: userId }, { blockedId: userId }] },
+      select: { blockerId: true, blockedId: true },
+    });
+    return new Set(blocks.map(({ blockerId, blockedId }) =>
+      blockerId === userId ? blockedId : blockerId,
+    ));
+  }
+
+  async snapshot(chatId: number, viewerId: number) {
     const members = await this.prisma.chatParticipant.findMany({
       where: { chatId, user: { deletedAt: null } },
       select: {
@@ -114,14 +128,26 @@ export class PresenceService implements OnModuleDestroy {
         },
       },
     });
+    const blocked = await this.blockedPeers(viewerId);
     return {
       chatId,
       users: members.map(({ user }) =>
-        presenceView(user, this.online(user.id)),
+        blocked.has(user.id) ? hiddenPresence(user.id) : presenceView(user, this.online(user.id)),
       ),
     };
   }
-  async publish(userId: number) {
+
+  async refreshBlockPair(blockerId: number, blockedId: number) {
+    try {
+      await Promise.all([this.publish(blockerId, blockedId), this.publish(blockedId, blockerId)]);
+    } catch (error) {
+      this.logs.record('warn', 'presence.block_refresh_failed', 'presence', {
+        errorCode: operationalErrorCode(error),
+      });
+    }
+  }
+
+  async publish(userId: number, viewerId?: number) {
     if (!this.server) return;
     const user = await this.prisma.user.findUnique({
       where: { id: userId, deletedAt: null },
@@ -129,14 +155,29 @@ export class PresenceService implements OnModuleDestroy {
         id: true,
         lastSeenAt: true,
         profile: { select: { showLastSeen: true } },
-        chats: { select: { chatId: true } },
+        chats: {
+          where: viewerId === undefined ? undefined : {
+            chat: { participants: { some: { userId: viewerId } } },
+          },
+          select: { chatId: true },
+        },
       },
     });
-    if (!user) return;
+    if (!user?.chats.length) return;
+    const blocked = await this.blockedPeers(userId);
     const view = presenceView(user, this.online(userId));
-    for (const { chatId } of user.chats)
+    if (viewerId !== undefined) {
+      const peerView = blocked.has(viewerId) ? hiddenPresence(userId) : view;
+      for (const { chatId } of user.chats)
+        this.server.to(`user:${viewerId}`).emit('chat:presence', { chatId, users: [peerView] });
+      return;
+    }
+    const excludedRooms = [...blocked].map((id) => `user:${id}`);
+    for (const { chatId } of user.chats) {
       this.server
         .to(`chat:${chatId}`)
+        .except(excludedRooms)
         .emit('chat:presence', { chatId, users: [view] });
+    }
   }
 }

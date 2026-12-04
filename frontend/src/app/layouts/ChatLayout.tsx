@@ -301,6 +301,7 @@ function ChatLayoutContent() {
                 ) : (
                   <UserInfoDialog
                     userId={participants[0]?.userId ?? 0}
+                    presenceChatId={chatId}
                     open={infoOpen}
                     onOpenChange={setInfoOpen}
                     label="User info"

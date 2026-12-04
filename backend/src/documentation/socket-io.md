@@ -41,11 +41,11 @@ Chat IDs and message IDs are positive integers. Call and attachment IDs are UUID
 | `chat:list` | None | `ChatListEntry[]`. Includes the authenticated account’s private Saved Messages room and personal unread group replies and unread reactions in direct or group chats. Also emits `chat:list` to the requesting socket. |
 | `chat:join` | `{ chatId }` | `{ chatId }`. Requires membership. Emits `chat:joined` and replays active typing entries to the requester. |
 | `chat:leave` | `{ chatId }` | `{ ok: true }`. Leaves the socket room and clears that socket's typing state. |
-| `chat:presence` | `{ chatId }` | `PresenceSnapshot`. Requires membership. Also emits the snapshot to the requester. Deleted accounts are omitted. |
+| `chat:presence` | `{ chatId }` | Viewer-specific `PresenceSnapshot`. Requires membership. Also emits the snapshot to the requester. Deleted accounts are omitted. If either account has blocked the other, the viewer receives the masked projection for that peer. |
 | `typing:list` | None | `TypingEntry[]` for the user's chats. Also emits `typing:list` to the requester. |
 | `typing:start` | `{ chatId }` | `{ ok: true }` when applied. Requires membership, a joined room and a writable conversation. Acknowledgement may be skipped if the socket has left or a newer update supersedes it. The server derives the display name. |
 | `typing:stop` | `{ chatId }` | Requires membership and a joined room. An acknowledgement can be skipped if the socket left or a newer update superseded it. |
-| `message:send` | `{ chatId, content, attachmentId?, attachmentIds?, replyToId?, replyToPhotoId? }` | `Message`. Requires membership and a writable conversation. Direct conversations with deleted accounts remain readable. Send text or a draft attachment. `content` is a string of at most 10,000 characters. Use only one attachment field. Multiple attachments must be images, up to 10. Documents uploaded via REST use the single attachment field. To reply to one photo, supply its attachment UUID as `replyToPhotoId` along with `replyToId`. The reply target must be visible to the sender in the same chat. The photo must belong to that message. |
+| `message:send` | `{ chatId, content, attachmentId?, attachmentIds?, replyToId?, replyToPhotoId? }` | `Message`. Requires membership and a writable conversation. A direct block returns `{ message }` and emits `error` to the sender. The message is `This user has blocked you.` if the peer blocked the sender, or `You blocked this user. Unblock them to send messages.` for a block initiated by the sender alone. Group sends succeed for eligible recipients. Send text or a draft attachment. `content` is a string of at most 10,000 characters. Use only one attachment field. Multiple attachments must be images, up to 10. Documents uploaded via REST use the single attachment field. To reply to one photo, supply its attachment UUID as `replyToPhotoId` along with `replyToId`. The reply target must be visible to the sender in the same chat. The photo must belong to that message. |
 | `message:read` | `{ chatId, messageIds }` | `Receipt[]`. Requires membership. Up to 1,000 message IDs. Messages hidden for the reader are skipped. |
 | `message:read-through` | `{ chatId, throughMessageId }` | `{ unreadCount: number }`. Requires membership. The cursor identifies a visible message in the chat. Hidden messages are excluded from the updated receipts and unread count. |
 | `notification:presence` | `{ active: boolean, chatId: number \| null }` | `{ ok: true }`, or `{ ok: false }` on failure. An invalid `active` is ignored without acknowledgement. The web client reports a visible dashboard as active, including an unfocused visible window. A chat counts as open only when the socket has joined its room. |
@@ -70,24 +70,24 @@ to 65,536 characters.
 | `error` | `{ message: string }` | Requesting socket |
 | `chat:list` | `ChatListEntry[]` | Requesting socket. Personally deleted conversations and messages are excluded from the list, previews and counts. |
 | `chat:joined` | `{ room: 'chat:<id>', chatId }` | Requesting socket |
-| `chat:updated` | `{ chatId, messageId? }` | Affected users' devices, including remaining members after account deletion. After a new text/media message is saved, `messageId` identifies it so clients that already applied `message:new` can reuse the room history. Without `messageId`, refresh the chat summary and revalidate room data. |
+| `chat:updated` | `{ chatId, messageId? }` | Affected users' devices, including remaining members after account deletion. After a new text/media message is saved, `messageId` identifies it and the event excludes members who had blocked the sender. Without `messageId`, refresh the chat summary and revalidate room data. |
 | `session:expiring` | None | Sent to the current socket up to 60 seconds before its access JWT expires. Refresh over HTTP, then send `session:renew` on this connection. |
 | `session:revoked` | None | Sent to sockets whose sessions were revoked after the transaction commits. Logout and per-device revocation affect one session. Administrative suspension or a change to the account email/phone revokes all sessions and disconnects all its devices. The client clears its local session. |
 | `account:deleted` | None | All connected devices of the deleted account after deletion commits. Clear the session. The server then disconnects these sockets. |
 | `chat:inbox-updated` | `{ chatId }` | The reader’s devices after message receipts change, or the message author’s devices when their unread reaction summary may have changed. Refresh `chat:list`. |
 | `chat:hidden` | `{ chatId }` | Requesting account’s devices after personal conversation deletion. Clear the local conversation and refresh the chat list. Membership remains active. |
 | `chat:removed` | `{ chatId }` | Removed users' devices. The server also evicts their sockets from the chat room. |
-| `chat:presence` | `PresenceSnapshot` | Requester for a full snapshot, joined chat room for a single-user update |
+| `chat:presence` | `PresenceSnapshot` | Full snapshots go to the requester. Single-user updates go to joined sockets, excluding blocked pairs. Creating or removing a block refreshes each account's view of the other across their shared chats on all connected devices. |
 | `typing:list` | `TypingEntry[]` | Requesting socket |
 | `typing:start` | `TypingEntry` | Chat participants and joined sockets, or the joining socket during replay |
 | `typing:stop` | `TypingEntry` | Chat participants and joined sockets |
-| `message:new` | `Message` | Joined chat room. A reply preview is omitted for recipients who deleted its target for themselves. Document attachments use `kind: DOCUMENT` and carry the original filename in `title`. Group avatar uploads emit `GROUP_PHOTO_CHANGED` with the historical image in `attachments`. Removing a set avatar emits `GROUP_PHOTO_REMOVED` with empty attachments. |
+| `message:new` | `Message` | Joined sockets that can see the message. New group messages are omitted for members who had blocked the sender. A reply preview is omitted when its target is hidden for the recipient. Document attachments use `kind: DOCUMENT` and carry the original filename in `title`. Group avatar uploads emit `GROUP_PHOTO_CHANGED` with the historical image in `attachments`. Removing a set avatar emits `GROUP_PHOTO_REMOVED` with empty attachments. |
 | `message:read` | `Receipt` | Joined chat room, one event per changed receipt |
 | `message:pins` | `{ chatId }` | Chat participants' devices. Refresh the pinned messages. |
 | `message:reactions` | `ReactionState` | Devices of participants who can see the message after a reaction changes on a regular message or a group photo change. |
 | `message:updated` | `Message` | Devices of participants who can see the message. Hidden reply targets are omitted per account. |
 | `message:deleted` | `{ chatId, messageIds: number[] }` | Requesting account’s devices for personal deletion, or all participants’ devices for permanent deletion. |
-| `notification:new` | `ChatNotification` | One socket reporting a visible dashboard for an unmuted recipient, when no active socket for that account has joined and reported the target chat as open. The server rechecks routing before each FCM batch. |
+| `notification:new` | `ChatNotification` | One socket reporting a visible dashboard for an unmuted recipient who can see the message, when no active socket for that account has joined and reported the target chat as open. Hidden messages are also excluded from FCM. The server rechecks routing before each FCM batch. |
 | `call:updated` | `Call` | Caller and callee devices |
 | `call:accepted` | `Call` | Caller and accepting callee sockets |
 | `call:signal` | `{ id, signal }` | Other participating call socket |
@@ -118,7 +118,7 @@ type PresenceSnapshot = {
     userId: number;
     online: boolean;
     lastSeenAt: string | null;
-    lastSeen: 'recently' | 'week' | 'month' | null;
+    lastSeen: 'recently' | 'week' | 'month' | 'long_ago' | null;
   }[];
 };
 type Call = {
@@ -149,7 +149,8 @@ type ChatNotification = {
 ```
 
 Dates are serialized as ISO 8601 strings. Presence uses a coarse `lastSeen`
-value when the user's exact timestamp is private.
+value when the user's exact timestamp is private. Blocked peers receive
+`online: false`, `lastSeenAt: null` and `lastSeen: 'long_ago'` in both directions.
 
 ### Saved Messages
 

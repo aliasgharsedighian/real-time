@@ -41,3 +41,40 @@ export async function requireWritableChat(
   if (!membership.chat.isGroup && membership.chat.participants.length)
     throw new ForbiddenException('This conversation is read-only because the account was deleted.');
 }
+
+// Block changes take the same account locks as sends, before any chat locks.
+export async function messageVisibilityForSend(
+  tx: Prisma.TransactionClient,
+  chatId: number,
+  senderId: number,
+) {
+  const chat = await tx.chat.findUniqueOrThrow({
+    where: { id: chatId },
+    select: { isGroup: true, savedOwnerId: true },
+  });
+  if (chat.savedOwnerId !== null) return;
+  const membership = { some: { chatId } };
+  if (!chat.isGroup) {
+    const blocks = await tx.userBlock.findMany({
+      where: {
+        OR: [
+          { blockerId: senderId, blocked: { chats: membership } },
+          { blockedId: senderId, blocker: { chats: membership } },
+        ],
+      },
+      select: { blockerId: true },
+    });
+    if (blocks.some(({ blockerId }) => blockerId !== senderId))
+      throw new ForbiddenException('This user has blocked you.');
+    if (blocks.length)
+      throw new ForbiddenException('You blocked this user. Unblock them to send messages.');
+    return;
+  }
+  const blocks = await tx.userBlock.findMany({
+    where: { blockedId: senderId, blocker: { chats: membership } },
+    select: { blockerId: true },
+  });
+  if (blocks.length) {
+    return { createMany: { data: blocks.map(({ blockerId }) => ({ userId: blockerId })) } };
+  }
+}

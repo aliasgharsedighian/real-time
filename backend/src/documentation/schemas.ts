@@ -149,6 +149,14 @@ export const schemas = {
     profile: nullable(object({ ...profileSummary, showLastSeen: boolean })),
   }),
   ChatUser: chatUser,
+  BlockedUser: object({
+    ...user,
+    profile: nullable(object({
+      firstname: nullable(text),
+      lastname: nullable(text),
+      avatarId: nullable(uuid),
+    })),
+  }),
   ChatMember: object({
     id: integer,
     userId: integer,

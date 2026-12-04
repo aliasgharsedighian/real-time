@@ -61,6 +61,7 @@ import {
   useState,
 } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useBlockedUsers } from "./hooks/use-blocked-users";
 import { SendIcon, Paperclip, X, Mic, Smile, ChevronDown, Image, FileText, Music } from "lucide-react";
 import { useSession } from "@/features/auth/session-context";
 import { Button } from "@/shared/ui/button";
@@ -150,6 +151,12 @@ function ChatRoom({ chatId }: { chatId: number }) {
       history.data.users[0]?.user.deletedAt) ||
     (inboxChat && deletedPeer(inboxChat))
   );
+  const peerId = !saved && history.data?.chat?.isGroup === false
+    ? history.data.users[0]?.userId ?? inboxChat?.participants[0]?.userId
+    : undefined;
+  const blockedUsers = useBlockedUsers(peerId !== undefined);
+  const blockedPeer = peerId !== undefined && blockedUsers.data?.some(({ id }) => id === peerId);
+  const cannotCompose = readOnly || blockedPeer;
   const [input, setInput] = useState(
     () => sessionStorage.getItem(`beam-draft:${user?.id}:${chatId}`) ?? "",
   );
@@ -221,9 +228,9 @@ function ChatRoom({ chatId }: { chatId: number }) {
   const hasDraft = input.length > 0;
   const { startTyping, stopTyping } = room;
   useEffect(() => {
-    if (hasDraft && !saved && !readOnly) startTyping();
+    if (hasDraft && !saved && !cannotCompose) startTyping();
     else stopTyping();
-  }, [hasDraft, readOnly, saved, startTyping, stopTyping]);
+  }, [hasDraft, cannotCompose, saved, startTyping, stopTyping]);
   const policy = useUploadPolicy();
   const [file, setFile] = useState<File>();
   const recordedFile = useRef<File>(undefined);
@@ -361,14 +368,14 @@ function ChatRoom({ chatId }: { chatId: number }) {
 
   const startReply = useCallback(
     (message: Message, photoId?: string) => {
-      if (readOnly) return;
+      if (cannotCompose) return;
       if (editing) cancelEdit();
       setReply({ message, photoId });
       const focus = () => textarea.current?.focus({ preventScroll: true });
       if (photoId) requestAnimationFrame(focus);
       else focus();
     },
-    [cancelEdit, editing, readOnly],
+    [cancelEdit, editing, cannotCompose],
   );
 
   const handlePhotoAction = useCallback(
@@ -654,7 +661,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
   }
 
   async function sendPhotos() {
-    if (readOnly) return;
+    if (cannotCompose) return;
     if (!photos.length || pending || photoBatch.current || !room.connected)
       return;
     const request = new AbortController();
@@ -782,7 +789,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
   }
 
   async function submit() {
-    if (readOnly) return;
+    if (cannotCompose) return;
     if (
       (!input.trim() && !file && !uploaded && !editing?.attachments?.length) ||
       pending ||
@@ -1164,8 +1171,8 @@ function ChatRoom({ chatId }: { chatId: number }) {
                               selecting={selected.length > 0}
                               selected={selected.includes(message.id)}
                               onToggle={() => toggleSelected(message.id)}
-                              onReply={readOnly ? undefined : () => startReply(message)}
-                              onEdit={readOnly ? undefined : () => {
+                              onReply={cannotCompose ? undefined : () => startReply(message)}
+                              onEdit={cannotCompose ? undefined : () => {
                                 if (!editing) savedDraft.current = input;
                                 setReply(undefined);
                                 setEditing(message);
@@ -1409,13 +1416,13 @@ function ChatRoom({ chatId }: { chatId: number }) {
             )}
           </div>
         </div>
-        {readOnly && (
+        {cannotCompose && (
           <p role="status" className="shrink-0 border-t border-border bg-card/90 px-3 py-3 pb-[max(.75rem,var(--chat-safe-bottom,env(safe-area-inset-bottom)))] text-center text-sm text-muted-foreground">
-            This conversation is read-only.
+            {blockedPeer ? "You blocked this user. Unblock them to send messages." : "This conversation is read-only."}
           </p>
         )}
         <form
-          hidden={readOnly}
+          hidden={cannotCompose}
           className="relative max-h-[60%] shrink-0 overflow-y-auto overscroll-y-contain border-t border-border bg-card/90 p-3 pb-[max(.75rem,var(--chat-safe-bottom,env(safe-area-inset-bottom)))]"
           onSubmit={(event) => {
             event.preventDefault();
@@ -1729,7 +1736,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
           )}
         </form>
       </section>
-      {!readOnly && photoPreview && photos.length > 0 && (
+      {!cannotCompose && photoPreview && photos.length > 0 && (
         <PhotoPreview
           photos={photos}
           mimeTypes={policy.data?.imageMimeTypes ?? []}
@@ -1752,7 +1759,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
         <PhotoGallery
           photos={gallery.photos}
           initialIndex={gallery.index}
-          canReply={!readOnly}
+          canReply={!cannotCompose}
           trigger={gallery.trigger}
           onClose={() => setGallery(undefined)}
           onAction={(action, file) =>

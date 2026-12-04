@@ -1,15 +1,18 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { UserInfoDialog } from "./UserInfoDialog";
-import { createChat, getUserProfile, muteChat } from "../api";
+import { createChat, deleteChat, getBlockedUsers, getUserProfile, muteChat, setUserBlocked } from "../api";
 const state = vi.hoisted(() => ({ direct: false }));
 vi.mock("../api", () => ({
   chatKeys: { list: () => ["chats"] },
   getUserProfile: vi.fn(),
   createChat: vi.fn(),
   muteChat: vi.fn(),
+  deleteChat: vi.fn(),
+  getBlockedUsers: vi.fn(),
+  setUserBlocked: vi.fn(),
 }));
 vi.mock("../hooks/use-chat-list", () => ({
   useChatList: () => ({
@@ -19,7 +22,7 @@ vi.mock("../hooks/use-chat-list", () => ({
             id: 10,
             isGroup: false,
             muted: false,
-            participants: [{ userId: 2 }],
+            participants: [{ userId: 2, user: { id: 2, email: "person@example.invalid", profile: null } }],
           },
         ]
       : [],
@@ -60,6 +63,7 @@ function setup() {
 beforeEach(() => {
   vi.clearAllMocks();
   state.direct = false;
+  vi.mocked(getBlockedUsers).mockResolvedValue([]);
   vi.mocked(getUserProfile).mockResolvedValue({
     id: 2,
     email: "person@example.invalid",
@@ -101,4 +105,37 @@ it("shows existing shared content, mute and call actions for an existing direct 
   expect(screen.getByText("last seen recently")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Mute" }));
   await waitFor(() => expect(muteChat).toHaveBeenCalledWith(10, true));
+});
+
+it("blocks and unblocks a user from More and reuses the chat deletion confirmation", async () => {
+  state.direct = true;
+  const user = await getUserProfile(2);
+  vi.mocked(setUserBlocked).mockImplementation(async (_, blocked) => {
+    vi.mocked(getBlockedUsers).mockResolvedValue(blocked ? [user] : []);
+  });
+  setup();
+  fireEvent.click(screen.getByRole("button", { name: "Open profile" }));
+  fireEvent.click(await screen.findByRole("button", { name: "More" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Block user" }));
+  const confirmation = await screen.findByRole("dialog", { name: "Block Test Person?" });
+  expect(setUserBlocked).not.toHaveBeenCalled();
+  fireEvent.click(within(confirmation).getByRole("button", { name: "Cancel" }));
+  expect(setUserBlocked).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  fireEvent.click(screen.getByRole("button", { name: "Block user" }));
+  fireEvent.click(within(await screen.findByRole("dialog", { name: "Block Test Person?" }))
+    .getByRole("button", { name: "Block user" }));
+  expect(await screen.findByText("You blocked this user.")).toBeTruthy();
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Profile actions" })).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  fireEvent.click(screen.getByRole("button", { name: "Unblock user" }));
+  await waitFor(() => expect(screen.queryByText("You blocked this user.")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Profile actions" })).toBeNull());
+
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete chat" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Delete for me" }));
+  await waitFor(() => expect(deleteChat).toHaveBeenCalledWith(10, "me"));
 });

@@ -397,8 +397,8 @@ export class ChatGateway implements OnGatewayInit {
     @MessageBody() payload: { chatId: number },
   ) {
     try {
-      await this.participant(client, payload?.chatId);
-      const snapshot = await this.chatPresence.snapshot(payload.chatId);
+      const viewerId = await this.participant(client, payload?.chatId);
+      const snapshot = await this.chatPresence.snapshot(payload.chatId, viewerId);
       client.emit('chat:presence', snapshot);
       return snapshot;
     } catch (error) {
@@ -407,24 +407,23 @@ export class ChatGateway implements OnGatewayInit {
   }
   async broadcast(message: SentMessage & { replyToId?: number | null }) {
     const room = `chat:${message.chatId}`;
-    if (message.replyToId != null) {
-      const hidden = await this.prisma.messageVisibility.findMany({
-        where: { messageId: message.replyToId },
-        select: { userId: true },
-      });
-      const excluded = hidden.map(({ userId }) => `user:${userId}`);
-      if (!excluded.length) {
-        this.server.to(room).emit('message:new', message);
-      } else {
-        const sanitized = redactReply(message);
-        for (const socket of await this.server.in(room).fetchSockets()) {
-          socket.emit('message:new', excluded.some((userRoom) => socket.rooms.has(userRoom)) ? sanitized : message);
-        }
+    const hidden = await this.prisma.messageVisibility.findMany({
+      where: { messageId: { in: [message.id, ...(message.replyToId == null ? [] : [message.replyToId])] } },
+      select: { messageId: true, userId: true },
+    });
+    const excluded = hidden.filter((row) => row.messageId === message.id).map((row) => row.userId);
+    const excludedRooms = excluded.map((userId) => `user:${userId}`);
+    const hiddenReply = hidden.filter((row) => row.messageId === message.replyToId)
+      .map((row) => `user:${row.userId}`);
+    if (hiddenReply.length) {
+      const sanitized = redactReply(message);
+      for (const socket of await this.server.in(room).except(excludedRooms).fetchSockets()) {
+        socket.emit('message:new', hiddenReply.some((userRoom) => socket.rooms.has(userRoom)) ? sanitized : message);
       }
     } else {
-      this.server.to(room).emit('message:new', message);
+      this.server.to(room).except(excludedRooms).emit('message:new', message);
     }
-    this.notifications.dispatch(this.server, message);
+    this.notifications.dispatch(this.server, message, excluded);
   }
 
   async messageEdited(

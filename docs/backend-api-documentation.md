@@ -55,3 +55,21 @@ cookie being set, rotated, or cleared. [Session and security reference](security
 3. Reference shared OpenAPI models where the serialized shape is identical.
    Include a Socket.IO client example for new multi-step flows and verify the
    behavior with a client or the relevant integration suite.
+
+## User blocks
+
+The authenticated `GET /api/v1/realtime/blocked-users` lists the caller's
+blocked users. `PUT` and `DELETE` on `/api/v1/realtime/blocked-users/{id}`
+set and remove the caller's block and are safe to retry. The other account's
+list stays private. A block masks both accounts' presence from each other
+across shared conversations. New direct sends return HTTP 403 with
+`This user has blocked you.` for the blocked sender, or
+`You blocked this user. Unblock them to send messages.` for the sole blocker.
+These responses also apply to forwards and the initial message in chat creation.
+Group text and attachment
+messages, including forwards and initial messages, are hidden from existing
+members who had blocked the sender at send time. Per-message visibility also
+applies to chat previews, unread counts, history, sync, search, shared media,
+pins, reply previews and media downloads. Unblocking preserves earlier
+visibility decisions. Group membership and administrative activity events
+continue independently of message blocks.

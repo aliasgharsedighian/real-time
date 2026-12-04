@@ -6,7 +6,15 @@ import { Button } from "@/shared/ui/button";
 import { useState } from "react";
 import { useCalls } from "./context";
 import type { CallMode } from "./types";
-export function CallButton({ chatId }: { chatId: number }) {
+export function CallButton({
+  chatId,
+  className,
+  showLabel = false,
+}: {
+  chatId: number;
+  className?: string;
+  showLabel?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const { controller, view } = useCalls();
   const navigate = useNavigate();
@@ -29,11 +37,12 @@ export function CallButton({ chatId }: { chatId: number }) {
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
-          size="icon"
-          className="size-11 text-brand"
-          aria-label="Start a call"
+          size={showLabel ? "default" : "icon"}
+          className={className ?? "size-11 text-brand"}
+          aria-label={showLabel ? undefined : "Start a call"}
         >
           <Phone />
+          {showLabel && "Call"}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-52 rounded-xl p-2">

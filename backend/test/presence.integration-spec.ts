@@ -13,7 +13,8 @@ describe('last seen and typing over authenticated sockets', () => {
   let app: INestApplication,
     prisma: PrismaService,
     base: string,
-    chatId: number;
+    chatId: number,
+    groupId: number;
   const ids: number[] = [],
     tokens: string[] = [],
     sockets: any[] = [];
@@ -50,6 +51,14 @@ describe('last seen and typing over authenticated sockets', () => {
       },
     });
     chatId = chat.id;
+    const group = await prisma.chat.create({
+      data: {
+        isGroup: true,
+        name: 'Presence group',
+        participants: { create: ids.map((userId) => ({ userId })) },
+      },
+    });
+    groupId = group.id;
   });
   afterAll(async () => {
     for (const client of sockets) client.disconnect();
@@ -63,8 +72,8 @@ describe('last seen and typing over authenticated sockets', () => {
     // Gateway shutdown flushes disconnect writes before removing disposable records.
     if (prisma) {
       const cleanup = new PrismaClient();
-      await cleanup.chatParticipant.deleteMany({ where: { chatId } });
-      await cleanup.chat.deleteMany({ where: { id: chatId } });
+      await cleanup.chatParticipant.deleteMany({ where: { chatId: { in: [chatId, groupId] } } });
+      await cleanup.chat.deleteMany({ where: { id: { in: [chatId, groupId] } } });
       await cleanup.profile.deleteMany({ where: { userId: { in: ids } } });
       await cleanup.user.deleteMany({ where: { id: { in: ids } } });
       await cleanup.$disconnect();
@@ -209,5 +218,60 @@ describe('last seen and typing over authenticated sockets', () => {
     await until(() => changes.at(-1)?.lastSeen === 'month');
     expect(changes.at(-1).lastSeenAt).toBeNull();
     expect(app.get(PresenceService).online(ids[1])).toBe(false);
+  });
+
+  it('masks both sides in shared chats and live updates until the last block is removed', async () => {
+    const first = sockets[0];
+    const second = await connect(1);
+    const observer = await connect(2);
+    const updates = jest.fn();
+    const peerUpdates = jest.fn();
+    const observerUpdates = jest.fn();
+    first.on('chat:presence', updates);
+    second.on('chat:presence', peerUpdates);
+    observer.on('chat:presence', observerUpdates);
+    const path = (target: number) => `/api/v1/realtime/blocked-users/${ids[target]}`;
+    const block = (actor: number, target: number) =>
+      request(base).put(path(target)).auth(tokens[actor], { type: 'bearer' }).expect(200);
+    const unblock = (actor: number, target: number) =>
+      request(base).delete(path(target)).auth(tokens[actor], { type: 'bearer' }).expect(200);
+    const masked = (userId: number) => ({ userId, online: false, lastSeenAt: null, lastSeen: 'long_ago' });
+    const seen = async (viewer: any, room: number, userId: number) =>
+      (await ack(viewer, 'chat:presence', { chatId: room })).users
+        .find((entry: { userId: number }) => entry.userId === userId);
+
+    await ack(first, 'chat:join', { chatId: groupId });
+    await ack(second, 'chat:join', { chatId: groupId });
+    await ack(observer, 'chat:join', { chatId: groupId });
+    try {
+      await block(0, 1);
+      await until(() =>
+        updates.mock.calls.some(([event]) => event.chatId === chatId && event.users[0]?.lastSeen === 'long_ago') &&
+        peerUpdates.mock.calls.some(([event]) => event.chatId === groupId && event.users[0]?.lastSeen === 'long_ago'),
+      );
+      for (const room of [chatId, groupId]) {
+        expect(await seen(first, room, ids[1])).toEqual(masked(ids[1]));
+        expect(await seen(second, room, ids[0])).toEqual(masked(ids[0]));
+      }
+      expect(await seen(observer, groupId, ids[1])).toMatchObject({ online: true });
+
+      updates.mockClear();
+      observerUpdates.mockClear();
+      await profile(1, { showLastSeen: true }).expect(200);
+      await until(() => observerUpdates.mock.calls.length > 0);
+      expect(updates).not.toHaveBeenCalled();
+
+      await block(1, 0);
+      await unblock(0, 1);
+      expect(await seen(first, chatId, ids[1])).toEqual(masked(ids[1]));
+      await unblock(1, 0);
+      expect(await seen(first, chatId, ids[1])).toMatchObject({ online: true, lastSeen: null });
+      expect(await seen(second, groupId, ids[0])).toMatchObject({ online: true, lastSeen: null });
+    } finally {
+      await unblock(0, 1);
+      await unblock(1, 0);
+      second.disconnect();
+      observer.disconnect();
+    }
   });
 });

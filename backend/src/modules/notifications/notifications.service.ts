@@ -81,22 +81,22 @@ export class NotificationsService {
   }
 
   // Called after commit, detached from message acknowledgements and HTTP responses.
-  dispatch(server: Server, message: SentMessage) {
+  dispatch(server: Server, message: SentMessage, excludedUserIds: number[]) {
     if (message.kind && message.kind !== 'TEXT') return;
-    void this.deliver(server, message).catch((error: unknown) => {
+    void this.deliver(server, message, excludedUserIds).catch((error: unknown) => {
       this.logs.record('warn', 'notification.dispatch_failed', 'notifications', {
         errorCode: operationalErrorCode(error),
       });
     });
   }
-  private async deliver(server: Server, message: SentMessage) {
+  private async deliver(server: Server, message: SentMessage, excludedUserIds: number[]) {
     const chat = await this.prisma.chat.findUnique({
       where: { id: message.chatId },
       select: {
         isGroup: true,
         name: true,
         participants: {
-          where: { user: { deletedAt: null } },
+          where: { user: { deletedAt: null }, userId: { notIn: excludedUserIds } },
           select: { userId: true, muted: true },
         },
       },

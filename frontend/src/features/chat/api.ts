@@ -250,6 +250,22 @@ export async function getUserProfile(id: number, signal?: AbortSignal) {
   if (!user?.id) throw new Error("This user is no longer available.");
   return user;
 }
+
+export async function getBlockedUsers(signal?: AbortSignal) {
+  return unwrap(
+    (await api.get<ApiResponse<BlockedUser[]>>("realtime/blocked-users", { signal })).data,
+  );
+}
+
+export type BlockedUser = Pick<User, "id" | "email"> & {
+  profile: Pick<NonNullable<User["profile"]>, "firstname" | "lastname" | "avatarId"> | null;
+};
+
+export async function setUserBlocked(id: number, blocked: boolean) {
+  const url = `realtime/blocked-users/${id}`;
+  if (blocked) await api.put(url);
+  else await api.delete(url);
+}
 export type SharedKind = "IMAGE" | "VIDEO" | "AUDIO" | "MUSIC" | "LINK";
 export interface SharedContent {
   counts: Record<SharedKind, number>;

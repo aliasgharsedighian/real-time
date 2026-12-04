@@ -1,15 +1,17 @@
-import { ApiTags } from '@nestjs/swagger';
+import { ApiParam, ApiTags } from '@nestjs/swagger';
 import { DocumentBearerAuth, DocumentEndpoint } from '../../documentation/http';
 import {
   array,
   boolean,
   envelope,
+  integer,
   nullData,
   object,
   ref,
 } from '../../documentation/schemas';
 import { SharedContentDto } from './shared-content.dto';
 import { MessageActionsService } from './message-actions.service';
+import { UserBlocksService } from './user-blocks.service';
 import {
   SyncMessagesDto,
   SetReactionDto,
@@ -66,7 +68,28 @@ export class PollingController {
     private groups: GroupsService,
     private search: MessageSearchService,
     private actions: MessageActionsService,
+    private blocks: UserBlocksService,
   ) {}
+
+  @Get('realtime/blocked-users')
+  @DocumentEndpoint('List users blocked by the current account', 200, envelope(array(ref('BlockedUser'))), [], { noStore: true })
+  blockedUsers(@GetUser() user: User) {
+    return this.blocks.list(user.id);
+  }
+
+  @Put('realtime/blocked-users/:id')
+  @ApiParam({ name: 'id', schema: { ...integer, minimum: 1, maximum: 2147483647 } })
+  @DocumentEndpoint('Block a user, stop new direct messages and hide last seen for both accounts', 200, envelope(nullData), [400, 404])
+  blockUser(@Param() params: GetChatByIdParamsDto, @GetUser() user: User) {
+    return this.blocks.set(user.id, params.id, true);
+  }
+
+  @Delete('realtime/blocked-users/:id')
+  @ApiParam({ name: 'id', schema: { ...integer, minimum: 1, maximum: 2147483647 } })
+  @DocumentEndpoint('Remove a user block. Presence follows profile preferences again once neither account blocks the other', 200, envelope(nullData), [400])
+  unblockUser(@Param() params: GetChatByIdParamsDto, @GetUser() user: User) {
+    return this.blocks.set(user.id, params.id, false);
+  }
 
   @Get('realtime/chats/:id/pins')
   @DocumentEndpoint(
@@ -224,7 +247,7 @@ export class PollingController {
   }
   @Post('realtime/chats/:id/forward')
   @DocumentEndpoint(
-    'Forward messages or a photo to a writable chat, including private Saved Messages. Copied attachments count toward account storage quota',
+    'Forward messages or a photo to a writable chat, including Saved Messages. A direct block returns HTTP 403 with a message describing its direction. Group forwards exclude blocking members. Copied attachments count toward quota',
     201,
     envelope(array(ref('Message'))),
     [400, 403, 404, 413],
@@ -362,7 +385,7 @@ export class PollingController {
 
   @Post(routesV1.polling.message)
   @DocumentEndpoint(
-    'Send a message with optional drafts or a reply. Direct chats with deleted accounts are read-only',
+    'Send text, drafts or replies. A direct block returns HTTP 403 with a message describing its direction. Group delivery excludes members who blocked the sender',
     201,
     envelope(ref('Message'), 201),
     [400, 403],
@@ -377,7 +400,7 @@ export class PollingController {
 
   @Post(routesV1.polling.createChat)
   @DocumentEndpoint(
-    'Create a direct chat or named group with enabled accounts. New direct chats require available contact capacity for both participants',
+    'Create a direct chat or named group with enabled accounts. New direct chats require contact capacity for both participants. An initial direct message prevented by a block returns HTTP 403 with a message describing its direction',
     201,
     envelope(ref('ChatWithMembers'), 201),
     [400, 403],

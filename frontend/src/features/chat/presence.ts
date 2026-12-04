@@ -2,7 +2,7 @@ export interface UserPresence {
   userId: number;
   online: boolean;
   lastSeenAt: string | null;
-  lastSeen: "recently" | "week" | "month" | null;
+  lastSeen: "recently" | "week" | "month" | "long_ago" | null;
 }
 export interface ChatPresence {
   chatId: number;
@@ -14,6 +14,7 @@ export function formatPresence(
   now = Date.now(),
 ) {
   if (!value) return "";
+  if (value.lastSeen === "long_ago") return "last seen a long time ago";
   if (value.online) return "online";
   if (value.lastSeen)
     return value.lastSeen === "recently"

@@ -1,22 +1,27 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
   Bell,
   BellOff,
+  Ban,
   Mail,
   MapPin,
   MessageCircle,
+  MoreHorizontal,
   Phone,
+  Trash2,
 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
 } from "@/shared/ui/dialog";
 import { Button } from "@/shared/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { displayName } from "@/shared/lib/types";
 import { errorMessage } from "@/shared/lib/api";
@@ -25,8 +30,12 @@ import { useSession } from "@/features/auth/session-context";
 import { CallButton } from "@/features/calls/CallButton";
 import { chatKeys, createChat, getUserProfile, muteChat } from "../api";
 import { useChatList } from "../hooks/use-chat-list";
+import { useBlockedUsers, useBlockUser } from "../hooks/use-blocked-users";
 import { ChatStatus } from "./ChatStatus";
+import { DeleteConversation } from "./ChatActions";
 import { SharedContentSection } from "./SharedContentSection";
+
+const profileAction = "h-auto min-h-16 min-w-0 flex-col gap-1.5 rounded-xl border border-border/60 px-1 py-2 text-xs sm:text-sm [&_svg:not([class*='size-'])]:size-5";
 
 export function UserInfoDialog({
   userId,
@@ -65,13 +74,9 @@ export function UserInfoDialog({
         {children}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl p-0">
-          <DialogHeader className="px-6 pt-6">
-            <DialogTitle>User info</DialogTitle>
-            <DialogDescription>
-              Profile and shared conversation
-            </DialogDescription>
-          </DialogHeader>
+        <DialogContent className="max-h-[90dvh] gap-0 overflow-y-auto rounded-2xl p-0 sm:max-w-md">
+          <DialogTitle className="sr-only">User info</DialogTitle>
+          <DialogDescription className="sr-only">Profile and shared conversation</DialogDescription>
           {open && (
             <UserInfo
               userId={userId}
@@ -110,9 +115,22 @@ function UserInfo({
   );
   const cache = useQueryClient();
   const navigate = useNavigate();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState<"block" | "delete">();
+  const openingConfirmation = useRef(false);
+  const moreTrigger = useRef<HTMLButtonElement>(null);
+  const cancelBlock = useRef<HTMLButtonElement>(null);
+  const blockedUsers = useBlockedUsers(ownUser?.id !== userId);
+  const block = useBlockUser();
+  const blocked = blockedUsers.data?.some(({ id }) => id === userId) ?? false;
   const action = useMutation({
     mutationFn: (run: () => Promise<unknown>) => run(),
   });
+  function openConfirmation(kind: "block" | "delete") {
+    openingConfirmation.current = true;
+    setMoreOpen(false);
+    setConfirmation(kind);
+  }
   if (profile.isPending)
     return (
       <p role="status" className="p-6">
@@ -131,7 +149,7 @@ function UserInfo({
   const user = profile.data;
   return (
     <div className="space-y-5 pb-6">
-      <div className="flex flex-col items-center gap-3 bg-muted/40 px-6 py-5">
+      <div className="flex flex-col items-center gap-2 border-b border-border bg-muted/40 px-4 pb-5 pt-7 sm:px-5">
         <IdentityAvatar
           avatarId={user.profile?.avatarId}
           name={displayName(user)}
@@ -140,7 +158,7 @@ function UserInfo({
         />
         <h2
           dir="auto"
-          className="break-words text-center text-xl font-semibold"
+          className="mt-1 max-w-full break-words text-center text-xl font-semibold"
         >
           {displayName(user)}
         </h2>
@@ -148,29 +166,33 @@ function UserInfo({
         {!user.deletedAt && (direct || presenceChatId) && (
           <ChatStatus chatId={direct?.id ?? presenceChatId!} peerId={userId} />
         )}
-        {!user.deletedAt && ownUser?.id !== userId && (
-          <div className="flex items-center justify-center gap-2">
-            <Button
-              variant="secondary"
-              disabled={action.isPending}
-              onClick={() =>
-                action.mutate(async () => {
-                  const chat = direct ?? (await createChat([userId]));
-                  await cache.invalidateQueries({
-                    queryKey: chatKeys.list(identity),
-                  });
-                  onClose();
-                  navigate(`/dashboard/websocket/${chat.id}`);
-                })
-              }
-            >
-              <MessageCircle />
-              Message
-            </Button>
-            {direct && (
+        {ownUser?.id !== userId && (direct || !user.deletedAt) && (
+          <div className="mt-3 flex w-full max-w-sm gap-2 [&>*]:flex-1">
+            {!user.deletedAt && (
+              <Button
+                variant="secondary"
+                className={profileAction}
+                disabled={action.isPending || (blocked && !direct)}
+                onClick={() =>
+                  action.mutate(async () => {
+                    const chat = direct ?? (await createChat([userId]));
+                    await cache.invalidateQueries({
+                      queryKey: chatKeys.list(identity),
+                    });
+                    onClose();
+                    navigate(`/dashboard/websocket/${chat.id}`);
+                  })
+                }
+              >
+                <MessageCircle />
+                Message
+              </Button>
+            )}
+            {direct && !user.deletedAt && (
               <>
                 <Button
                   variant="secondary"
+                  className={profileAction}
                   disabled={action.isPending}
                   onClick={() =>
                     action.mutate(async () => {
@@ -184,11 +206,65 @@ function UserInfo({
                   {direct.muted ? <Bell /> : <BellOff />}
                   {direct.muted ? "Unmute" : "Mute"}
                 </Button>
-                <CallButton chatId={direct.id} />
+                <CallButton
+                  chatId={direct.id}
+                  className={`${profileAction} bg-secondary text-secondary-foreground hover:bg-secondary/80`}
+                  showLabel
+                />
               </>
             )}
+            <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+              <PopoverTrigger asChild>
+                <Button ref={moreTrigger} variant="secondary" className={profileAction}>
+                  <MoreHorizontal />
+                  More
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                aria-label="Profile actions"
+                align="end"
+                className="w-48 rounded-xl p-1.5"
+                onCloseAutoFocus={(event) => {
+                  if (openingConfirmation.current) event.preventDefault();
+                  openingConfirmation.current = false;
+                }}
+              >
+                {direct && (
+                  <Button
+                    variant="ghost"
+                    className="min-h-11 w-full justify-start text-destructive"
+                    onClick={() => openConfirmation("delete")}
+                  >
+                    <Trash2 /> Delete chat
+                  </Button>
+                )}
+                {!user.deletedAt && (
+                  <Button
+                    variant="ghost"
+                    className="min-h-11 w-full justify-start"
+                    disabled={blockedUsers.isPending || blockedUsers.isError || block.isPending}
+                    onClick={() => {
+                      if (blocked) {
+                        block.mutate({ user, blocked: false }, { onSuccess: () => setMoreOpen(false) });
+                      } else {
+                        block.reset();
+                        openConfirmation("block");
+                      }
+                    }}
+                  >
+                    <Ban /> {blocked ? "Unblock user" : "Block user"}
+                  </Button>
+                )}
+                {blockedUsers.isError && !user.deletedAt && (
+                  <Button variant="link" onClick={() => void blockedUsers.refetch()}>
+                    Retry block status
+                  </Button>
+                )}
+              </PopoverContent>
+            </Popover>
           </div>
         )}
+        {blocked && <p role="status" className="mt-1 text-center text-xs text-muted-foreground">You blocked this user.</p>}
       </div>
       <dl className="space-y-4 px-6 text-sm">
         {user.phoneNumber && (
@@ -221,9 +297,9 @@ function UserInfo({
           </div>
         )}
       </dl>
-      {action.isError && (
+      {(action.isError || (block.isError && block.variables?.blocked === false)) && (
         <p role="alert" className="px-6 text-sm text-destructive">
-          {errorMessage(action.error)}
+          {errorMessage(action.error ?? block.error)}
         </p>
       )}
       {direct && (
@@ -238,6 +314,55 @@ function UserInfo({
           />
         </div>
       )}
+      {direct && confirmation === "delete" && (
+        <DeleteConversation
+          chat={direct}
+          onClose={() => {
+            setConfirmation(undefined);
+            requestAnimationFrame(() => moreTrigger.current?.focus());
+          }}
+          onDeleted={onClose}
+        />
+      )}
+      <Dialog
+        open={confirmation === "block"}
+        onOpenChange={(open) => {
+          if (!open && !block.isPending) setConfirmation(undefined);
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            cancelBlock.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            moreTrigger.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Block {displayName(user)}?</DialogTitle>
+            <DialogDescription>
+              Direct messages between you will stop. Their new messages in shared groups
+              will be hidden for you, and neither of you will see the other's last seen.
+            </DialogDescription>
+          </DialogHeader>
+          {block.isError && <p role="alert" className="text-sm text-destructive">{errorMessage(block.error)}</p>}
+          <DialogFooter>
+            <Button ref={cancelBlock} variant="outline" disabled={block.isPending} onClick={() => setConfirmation(undefined)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={block.isPending}
+              onClick={() => block.mutate({ user, blocked: true }, { onSuccess: () => setConfirmation(undefined) })}
+            >
+              {block.isPending ? "Blocking…" : "Block user"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

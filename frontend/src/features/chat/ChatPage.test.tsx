@@ -55,6 +55,7 @@ vi.mock("./api", () => ({
     ],
   },
   getMessageReaders: async () => [],
+  getBlockedUsers: async () => [],
   setMessageReaction: (...args: unknown[]) => mocks.reaction(...args),
   readMessageReactions: (...args: unknown[]) => mocks.readReactions(...args),
   getPinnedMessages: (...args: unknown[]) => mocks.pins(...args),
@@ -813,6 +814,17 @@ describe("chat attachments", () => {
       ["", ["fourth", "fifth"], undefined],
     ]);
     expect(screen.queryByLabelText("Photo uploads")).toBeNull();
+  });
+
+  it("shows the peer's block error below the composer and keeps the unsent draft", async () => {
+    setup();
+    const composer = await screen.findByPlaceholderText("Write your message…");
+    fireEvent.change(composer, { target: { value: "Unsent draft" } });
+    const send = screen.getByRole("button", { name: "Send message" });
+    mocks.send.mockRejectedValueOnce(new Error("This user has blocked you."));
+    fireEvent.click(send);
+    expect(await screen.findByText("This user has blocked you.")).toBeTruthy();
+    expect((composer as HTMLTextAreaElement).value).toBe("Unsent draft");
   });
 
   it("continues separate photo sends after a partial failure without resending a delivered photo", async () => {

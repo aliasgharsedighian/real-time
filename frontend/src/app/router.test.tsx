@@ -39,6 +39,7 @@ vi.mock("@/features/chat/api", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/features/chat/api")>(),
   getHistory: vi.fn(),
   getPinnedMessages: vi.fn(),
+  getBlockedUsers: async () => [],
 }));
 
 describe("application routes", () => {

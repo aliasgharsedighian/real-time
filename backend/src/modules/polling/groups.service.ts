@@ -8,7 +8,7 @@ import {
 import { Prisma, type Message } from '@prisma/client';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { ChatGateway } from '../../gateway/chat/gateway';
-import { lockChatAccounts } from '../../gateway/chat/chat-access';
+import { lockChatAccounts, messageVisibilityForSend } from '../../gateway/chat/chat-access';
 import { chatUserSelect } from './message-include';
 import { CreateChatRequestDto } from './polling.request.dto';
 import { requireContactSpace } from '../admin/entitlements';
@@ -65,7 +65,7 @@ export class GroupsService {
         if (existing) return existing;
         for (const id of ids) await requireContactSpace(tx, id);
       }
-      return tx.chat.create({
+      const created = await tx.chat.create({
         data: {
           isGroup,
           name: isGroup ? dto.name!.trim() : null,
@@ -75,12 +75,15 @@ export class GroupsService {
               role: isGroup && id === userId ? 'OWNER' : 'MEMBER',
             })),
           },
-          messages: dto.firstMessage?.trim()
-            ? { create: { senderId: userId, content: dto.firstMessage.trim() } }
-            : undefined,
         },
         include: includeMembers,
       });
+      const content = dto.firstMessage?.trim();
+      if (content) {
+        const hiddenFor = await messageVisibilityForSend(tx, created.id, userId);
+        await tx.message.create({ data: { chatId: created.id, senderId: userId, content, hiddenFor } });
+      }
+      return created;
     });
     if (isGroup)
       this.logs.record('info', 'group.created', 'groups', {

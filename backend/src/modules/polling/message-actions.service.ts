@@ -13,7 +13,7 @@ import { cp, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { extname, join } from 'node:path';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
-import { lockActiveAccount, requireWritableChat } from '../../gateway/chat/chat-access';
+import { lockActiveAccount, messageVisibilityForSend, requireWritableChat } from '../../gateway/chat/chat-access';
 import { ChatGateway } from '../../gateway/chat/gateway';
 import { uploadRoot } from '../files-upload/upload.policy';
 import { DeletionScope } from './message-actions.dto';
@@ -384,6 +384,7 @@ export class MessageActionsService {
             if (id === targetChatId) saving = chat.savedOwnerId === userId;
           }
           await requireWritableChat(tx, targetChatId, userId);
+          const hiddenFor = await messageVisibilityForSend(tx, targetChatId, userId);
           const source = await tx.message.findMany({
             where: { chatId, id: { in: ids }, kind: 'TEXT', ...visibleMessages(userId) },
             orderBy: { id: 'asc' },
@@ -421,6 +422,7 @@ export class MessageActionsService {
                 forwardedFromId: message.forwarded
                   ? message.forwardedFromId
                   : message.senderId,
+                hiddenFor,
               },
             });
             for (const file of files) {

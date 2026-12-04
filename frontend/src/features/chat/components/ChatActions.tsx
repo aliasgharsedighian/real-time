@@ -11,7 +11,7 @@ import {
   Trash2,
   UserRound,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useMatch, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { DeleteOptions } from "./DeleteOptions";
@@ -173,15 +173,18 @@ function useConversationMute(chat: Pick<ChatDetails, "id" | "muted">) {
   return { busy, toggleMute };
 }
 
-function DeleteConversation({
+export function DeleteConversation({
   chat,
   onClose,
+  onDeleted,
 }: {
   chat: ChatDetails;
   onClose: () => void;
+  onDeleted?: () => void;
 }) {
   const cache = useQueryClient();
   const navigate = useNavigate();
+  const openChat = useMatch("/dashboard/websocket/:chatId");
   const name = chatTitle(chat);
   const canDeleteForEveryone = !chat.isGroup || chat.myRole === "OWNER";
 
@@ -214,7 +217,8 @@ function DeleteConversation({
         for (const key of Object.keys(sessionStorage))
           if (key.startsWith("beam-draft:") && key.endsWith(`:${chat.id}`))
             sessionStorage.removeItem(key);
-        if (window.location.pathname === `/dashboard/websocket/${chat.id}`)
+        onDeleted?.();
+        if (openChat?.params.chatId === String(chat.id))
           navigate("/dashboard", { replace: true });
       }}
     />

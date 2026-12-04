@@ -13,9 +13,9 @@ export function ChatStatus({
 }) {
   const { user } = useSession();
   const status = useChatStatus(chatId, user?.id);
-  const typing = groupLabel
-    ? status.typing
-    : status.typing.filter((entry) => entry.userId === peerId);
+  const typing = status.typing.filter((entry) =>
+    (groupLabel || entry.userId === peerId) && status.users[entry.userId]?.lastSeen !== "long_ago",
+  );
   const text =
     typing.length > 0
       ? groupLabel
