@@ -1,6 +1,6 @@
 import { messageSummary } from "./MessageActions";
 import { ConversationActions } from "./ChatActions";
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import {
   AtSign,
@@ -26,6 +26,7 @@ import { errorMessage } from "@/shared/lib/api";
 import { useChatList } from "../hooks/use-chat-list";
 import { NewChatDialog } from "./NewChatDialog";
 import { ChatMenu } from "./ChatMenu";
+import { SidebarSearch } from "./SidebarSearch";
 import { useInboxTyping } from "../hooks/use-inbox-typing";
 import type { Chat } from "../types";
 
@@ -42,22 +43,12 @@ export function ChatList() {
   const composeButton = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
+  const [composing, setComposing] = useState(false);
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const chats = useChatList();
   const typing = useInboxTyping();
-  const visible = useMemo(
-    () =>
-      chats.data?.filter((chat) => {
-        const title = chatTitle(chat);
-        return (
-          title
-            .toLocaleLowerCase()
-            .includes(search.trim().toLocaleLowerCase()) &&
-          (filter === "all" || hasUnread(chat))
-        );
-      }) ?? [],
-    [chats.data, search, filter],
-  );
+  const term = search.trim();
+  const visible = chats.data?.filter((chat) => filter === "all" || hasUnread(chat)) ?? [];
   const unread =
     chats.data?.filter(hasUnread).length ?? 0;
 
@@ -83,15 +74,22 @@ export function ChatList() {
             <Input
               ref={searchInput}
               onKeyDown={(event) => {
-                if (event.key === "Escape" && !event.defaultPrevented && search) {
+                if (event.key === "Escape" && !event.nativeEvent.isComposing && !event.defaultPrevented && search) {
                   event.preventDefault();
                   setSearch("");
                 }
               }}
               className="h-11 rounded-xl border-sidebar-border bg-background/60 pr-10 pl-9 dark:bg-background/50"
-              aria-label="Search conversations"
+              aria-label="Search chats, people and messages"
               placeholder="Search chats"
               value={search}
+              maxLength={100}
+              dir="auto"
+              onCompositionStart={() => setComposing(true)}
+              onCompositionEnd={(event) => {
+                setComposing(false);
+                setSearch(event.currentTarget.value);
+              }}
               onChange={(event) => setSearch(event.target.value)}
             />
             {search && (
@@ -110,7 +108,7 @@ export function ChatList() {
           </div>
           <UserButton />
         </div>
-        <div className="flex items-center justify-between gap-2">
+        {!term && <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1" role="group" aria-label="Conversation filters">
             {(["all", "unread"] as const).map((value) => (
               <button
@@ -139,9 +137,13 @@ export function ChatList() {
           >
             <SquarePen />
           </Button>
-        </div>
+        </div>}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-[max(.75rem,var(--chat-safe-bottom,env(safe-area-inset-bottom)))]">
+      <div
+        key={term ? "search" : "inbox"}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-[max(.75rem,var(--chat-safe-bottom,env(safe-area-inset-bottom)))]"
+      >
+        {term ? <SidebarSearch input={term} composing={composing} /> : <>
         {chats.isPending && <ChatListSkeleton />}
         {chats.isError && (
           <div className="space-y-3 p-4 text-center text-sm">
@@ -156,20 +158,16 @@ export function ChatList() {
           <div className="flex flex-col items-center gap-4 px-4 py-12 text-center">
             <MessageCircle className="size-10 text-brand/50" />
             <h3 className="font-medium">
-              {search
-                ? "No matching conversations"
-                : filter === "unread"
+              {filter === "unread"
                   ? "You’re all caught up"
                   : "No conversations yet"}
             </h3>
             <p className="text-sm leading-6 text-muted-foreground">
-              {search
-                ? "Try another name."
-                : filter === "unread"
+              {filter === "unread"
                   ? "No unread conversations right now."
                   : "Find a contact to start a conversation."}
             </p>
-            {!search && filter === "all" && (
+            {filter === "all" && (
               <Button onClick={() => setNewChat("direct")}>
                 <SquarePen />
                 New conversation
@@ -283,6 +281,7 @@ export function ChatList() {
             );
           })}
         </nav>
+        </>}
       </div>
     </div>
   );

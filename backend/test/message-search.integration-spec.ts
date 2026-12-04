@@ -4,6 +4,7 @@ import { AuthTokenService } from '../src/modules/auth/token.service';
 import request = require('supertest');
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/libs/db/prisma/prisma.service';
+import { setupApiDocumentation } from '../src/documentation/setup';
 
 describe('message search with PostgreSQL and authenticated HTTP', () => {
   let app: INestApplication;
@@ -25,6 +26,7 @@ describe('message search with PostgreSQL and authenticated HTTP', () => {
         forbidNonWhitelisted: true,
       }),
     );
+    setupApiDocumentation(app);
     await app.init();
     prisma = app.get(PrismaService);
     for (let i = 0; i < 3; i++) {
@@ -100,6 +102,95 @@ describe('message search with PostgreSQL and authenticated HTTP', () => {
     request(app.getHttpServer())
       .get(`/api/v1/realtime/polling/${chat}/${suffix}`)
       .auth(tokens[user], { type: 'bearer' });
+
+  it('documents the sidebar search contract in OpenAPI', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/v1/documentations/openapi.json').expect(200);
+    const search = response.body.paths['/api/v1/realtime/search'].get;
+    expect(search.security).toContainEqual({ bearer: [] });
+    expect(search.parameters).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'q', required: true }),
+      expect.objectContaining({ name: 'beforeId', required: false }),
+    ]));
+    expect(Object.keys(search.responses)).toEqual(expect.arrayContaining(['200', '400', '401', '429', '503']));
+    expect(response.body.components.schemas.SidebarSearch.properties.people.maxItems).toBe(5);
+  });
+
+  it('searches the sidebar by username and approximate message text with personal visibility', async () => {
+    const term = 'karish nemishe kard';
+    const username = 'karish_nemishe_kard';
+    await prisma.user.update({ where: { id: users[2] }, data: { username } });
+    await prisma.user.update({
+      where: { id: users[1] },
+      data: { username: 'karish_nemishe_kard_friend' },
+    });
+    const hiddenChat = await prisma.chat.create({
+      data: {
+        isGroup: true,
+        name: term,
+        participants: { create: { userId: users[0], hidden: true } },
+      },
+    });
+    const privateChat = await prisma.chat.create({
+      data: {
+        isGroup: true,
+        name: term,
+        participants: { create: { userId: users[2] } },
+      },
+    });
+    chats.push(hiddenChat.id, privateChat.id);
+    await prisma.message.createMany({
+      data: Array.from({ length: 22 }, (_, i) => ({
+        chatId: chats[i % 2],
+        senderId: users[i % 2],
+        content: i % 2 ? 'karish ke nemishe kard' : term,
+      })),
+    });
+    await prisma.message.create({
+      data: {
+        chatId: chats[0], senderId: users[1],
+        content: term + ' hidden message',
+        hiddenFor: { create: { userId: users[0] } },
+      },
+    });
+    await prisma.message.createMany({
+      data: [hiddenChat.id, privateChat.id].map((chatId) => ({
+        chatId, senderId: chatId === privateChat.id ? users[2] : users[0],
+        content: term + ' private conversation',
+      })),
+    });
+    await prisma.chatParticipant.update({
+      where: { userId_chatId: { userId: users[0], chatId: hiddenChat.id } },
+      data: { hidden: true },
+    });
+
+    const sidebar = () => request(app.getHttpServer()).get('/api/v1/realtime/search');
+    await sidebar().query({ q: term }).expect(401);
+    const search = (q: string, beforeId?: number) =>
+      sidebar().auth(tokens[0], { type: 'bearer' }).query(
+        beforeId === undefined ? { q } : { q, beforeId },
+      );
+    await search('ab').expect(400);
+    const first = (await search(term).expect(200)).body.data;
+    expect(first.chats).toEqual([expect.objectContaining({ chatId: chats[0] })]);
+    expect(first.people).toEqual([expect.objectContaining({ id: users[2], username })]);
+    expect(first.messages).toHaveLength(20);
+    expect(first.nextCursor).toBe(first.messages.at(-1).id);
+    expect(first.messages.some((hit: { content: string }) =>
+      hit.content === 'karish ke nemishe kard',
+    )).toBe(true);
+
+    const next = (await search(term, first.nextCursor).expect(200)).body.data;
+    expect(next).toMatchObject({ chats: [], people: [], nextCursor: null });
+    expect(next.messages).toHaveLength(2);
+    const hits = [...first.messages, ...next.messages];
+    expect(new Set(hits.map((hit) => hit.id)).size).toBe(22);
+    expect(hits.every((hit) => [chats[0], chats[1]].includes(hit.chatId) &&
+      [term, 'karish ke nemishe kard'].includes(hit.content))).toBe(true);
+    expect((await search('karish nemshe kard').expect(200)).body.data.people)
+      .toEqual([expect.objectContaining({ username })]);
+  });
+
   it('requires authentication and current chat membership for both endpoints', async () => {
     await request(app.getHttpServer())
       .get(`/api/v1/realtime/polling/${chats[0]}/search?q=needle`)
@@ -229,6 +320,19 @@ describe('message search with PostgreSQL and authenticated HTTP', () => {
       >`EXPLAIN (FORMAT JSON) SELECT "id" FROM "Message" WHERE "kind" = 'TEXT' AND "content" ILIKE '%searchable%'`;
     });
     expect(JSON.stringify(plan)).toContain('Message_text_search_trgm_idx');
+  });
+
+  it('can use the sidebar trigram index for literal and approximate message lookups', async () => {
+    const plan = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL enable_seqscan = off`;
+      return tx.$queryRaw`
+        EXPLAIN (FORMAT JSON) SELECT id FROM "Message"
+        WHERE kind = 'TEXT'
+          AND (sidebar_search_text(content) LIKE '%karish nemishe kard%'
+            OR sidebar_search_text(content) %> 'karish nemishe kard')
+      `;
+    });
+    expect(JSON.stringify(plan)).toContain('Message_sidebar_content_trgm_idx');
   });
 
   it('finds rare text beyond the recent page in a larger history with bounded results', async () => {

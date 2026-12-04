@@ -56,6 +56,31 @@ cookie being set, rotated, or cleared. [Session and security reference](security
    Include a Socket.IO client example for new multi-step flows and verify the
    behavior with a client or the relevant integration suite.
 
+## Sidebar search
+
+`GET /api/v1/realtime/search?q=karish%20nemishe%20kard` requires a
+valid app bearer token. The trimmed `q` must be 3–100 characters and
+contain at least three consecutive Unicode letters or digits. Pass the
+returned `nextCursor` as `beforeId` to fetch older messages.
+
+The response is `{ statusCode: 200, message, data: { chats, people, messages,
+nextCursor } }`. The first page includes up to 20 title or username matches
+from the caller's visible conversations, including groups and Saved Messages.
+Up to five other active people are ranked by username or profile name. The
+directory excludes the caller, accounts with an existing visible direct chat
+and blocks in either direction. Directory matches expose display names,
+usernames and avatar IDs.
+
+Message hits contain the chat title, avatar, message ID, timestamp and up to
+280 characters of text. Pages contain up to 20 hits in descending message-ID
+order. Only text messages from current, visible memberships are eligible and
+per-message visibility applies. On later pages `chats` and `people` are empty.
+`nextCursor` is null at the end. Searches ignore case and equate spaces,
+underscores, hyphens, Persian half-spaces and Arabic forms of Persian yeh and
+kaf. PostgreSQL trigram word similarity also allows approximate matches.
+Invalid input returns 400, an invalid session returns 401, rate-limited
+requests return 429 and a database statement timeout returns 503.
+
 ## User blocks
 
 The authenticated `GET /api/v1/realtime/blocked-users` lists the caller's

@@ -8,6 +8,7 @@ import type {
   HistoryResponse,
   PinnedMessage,
   MessageSearchPage,
+  SidebarSearchPage,
   MessageWindow,
 } from "./types";
 
@@ -17,6 +18,7 @@ export const chatKeys = {
   readers: (identity: string | undefined, chatId: number, messageId: number) =>
     ["message-readers", identity, chatId, messageId] as const,
   list: (identity?: string) => ["chats", identity] as const,
+  sidebarSearch: (identity?: string) => ["sidebar-search", identity] as const,
   history: (identity: string | undefined, id: number) =>
     ["messages", identity, id] as const,
 };
@@ -99,6 +101,14 @@ export async function searchMessages(
       )
     ).data,
   );
+}
+
+export async function searchSidebar(q: string, beforeId?: number, signal?: AbortSignal) {
+  const { data } = await api.get<ApiResponse<SidebarSearchPage>>("realtime/search", {
+    params: { q, beforeId },
+    signal,
+  });
+  return unwrap(data);
 }
 
 export async function getMessageWindow(

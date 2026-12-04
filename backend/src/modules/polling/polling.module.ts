@@ -3,6 +3,7 @@ import { UserBlocksService } from './user-blocks.service';
 import { PresenceModule } from '../presence/presence.module';
 import { GroupsService } from './groups.service';
 import { MessageSearchService } from './message-search.service';
+import { SidebarSearchService } from './sidebar-search.service';
 import { Logger, Module, Provider } from '@nestjs/common';
 import { ChatModule } from '../../gateway/chat/chat.module';
 import { CqrsModule } from '@nestjs/cqrs';
@@ -26,6 +27,7 @@ const repositories: Provider[] = [PrsimaPollingRepository];
     MessageActionsService,
     UserBlocksService,
     MessageSearchService,
+    SidebarSearchService,
     Logger,
     ...repositories,
     ...commandHandlers,

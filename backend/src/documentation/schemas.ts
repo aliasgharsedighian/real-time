@@ -73,6 +73,13 @@ const chat = {
   avatarId: nullable(uuid),
   createdAt: timestamp,
 };
+const sidebarChat = {
+  chatId: integer,
+  title: text,
+  avatarId: nullable(uuid),
+  isSaved: boolean,
+  isDeleted: boolean,
+};
 const message = {
   id: integer,
   chatId: integer,
@@ -142,6 +149,28 @@ export const schemas = {
       lastname: nullable(text),
       avatarId: nullable(uuid),
     })),
+  }),
+  SidebarSearch: object({
+    chats: { ...array(object({ ...sidebarChat, username: nullable(text) })), maxItems: 20 },
+    people: {
+      ...array(object({
+        id: integer,
+        title: text,
+        username: { ...nullable(text), example: 'karish_nemishe_kard' },
+        avatarId: nullable(uuid),
+      })),
+      maxItems: 5,
+    },
+    messages: {
+      ...array(object({
+        ...sidebarChat,
+        id: integer,
+        content: { ...text, maxLength: 280, example: 'karish ke nemishe kard' },
+        createdAt: timestamp,
+      })),
+      maxItems: 20,
+    },
+    nextCursor: nullable(integer),
   }),
   UserWithPresenceSetting: object({
     ...userAccount,

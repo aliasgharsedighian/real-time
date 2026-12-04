@@ -134,6 +134,20 @@ export interface MessageSearchPage {
   })[];
   nextCursor: number | null;
 }
+interface SidebarChatMatch {
+  chatId: number;
+  title: string;
+  avatarId: string | null;
+  isSaved: boolean;
+  isDeleted: boolean;
+}
+
+export interface SidebarSearchPage {
+  chats: (SidebarChatMatch & { username: string | null })[];
+  people: { id: number; title: string; username: string | null; avatarId: string | null }[];
+  messages: (SidebarChatMatch & { id: number; content: string; createdAt: string })[];
+  nextCursor: number | null;
+}
 export interface TypingEvent {
   chatId: number;
   userId: number;

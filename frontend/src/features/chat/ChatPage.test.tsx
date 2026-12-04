@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   discard: vi.fn(),
   history: vi.fn(),
   search: vi.fn(),
+  sidebarSearch: vi.fn(),
   window: vi.fn(),
   days: vi.fn(),
   sync: vi.fn(),
@@ -47,6 +48,7 @@ vi.mock("./api", () => ({
   chatKeys: {
     history: (_: unknown, chatId: number) => ["history", chatId],
     list: () => ["chats"],
+    sidebarSearch: () => ["sidebar-search"],
     pins: (_: unknown, chatId: number) => ["pinned-messages", chatId],
     readers: (_: unknown, chatId: number, id: number) => [
       "message-readers",
@@ -68,6 +70,7 @@ vi.mock("./api", () => ({
   getChats: (...args: unknown[]) => mocks.chats(...args),
   getUserProfile: (...args: unknown[]) => mocks.profile(...args),
   searchMessages: (...args: unknown[]) => mocks.search(...args),
+  searchSidebar: (...args: unknown[]) => mocks.sidebarSearch(...args),
   getMessageWindow: (...args: unknown[]) => mocks.window(...args),
   getMessageDays: (...args: unknown[]) => mocks.days(...args),
 }));
@@ -150,6 +153,45 @@ async function select(type = "video/mp4") {
   });
 }
 describe("chat attachments", () => {
+  it("shows sidebar search sections in order and opens the exact message in its chat", async () => {
+    const term = "karish nemishe kard";
+    const chat = { chatId: 3, title: "Alice", avatarId: null, isSaved: false, isDeleted: false };
+    const message = {
+      id: 30, chatId: 3, senderId: 2, content: "karish ke nemishe kard",
+      createdAt: "2026-11-04T10:00:00Z",
+    };
+    mocks.sidebarSearch.mockResolvedValue({
+      chats: [{ ...chat, username: "alice" }],
+      people: [{ id: 4, title: "Global contact", username: "karish_nemishe_kard", avatarId: null }],
+      messages: [{ ...chat, ...message }],
+      nextCursor: null,
+    });
+    const users = [{ userId: 2, user: { id: 2, email: "alice@test.invalid", profile: null } }];
+    mocks.chats.mockResolvedValue([]);
+    mocks.history.mockResolvedValue({
+      messages: [{ ...message, id: 100, content: "Latest message" }],
+      users,
+      unreadIds: [],
+      nextPage: null,
+      chat: { id: 3, isGroup: false, participants: users },
+    });
+    mocks.window.mockResolvedValue({ messages: [message], beforeId: null, afterId: 30 });
+
+    setup(undefined, "/dashboard");
+    const input = screen.getByRole("textbox", { name: "Search chats, people and messages" });
+    fireEvent.change(input, { target: { value: "ka" } });
+    expect(screen.queryByText("Enter at least three consecutive letters or numbers.")).not.toBeNull();
+    fireEvent.change(input, { target: { value: term } });
+    expect(mocks.sidebarSearch).not.toHaveBeenCalled();
+    await screen.findByText("@karish_nemishe_kard");
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent))
+      .toEqual(["Your chats", "People", "Messages"]);
+    expect(mocks.sidebarSearch).toHaveBeenCalledWith(term, undefined, expect.any(AbortSignal));
+    fireEvent.click(within(screen.getByRole("region", { name: "Messages" })).getByRole("link"));
+    await screen.findByText(message.content);
+    expect(mocks.window.mock.calls[0][1]).toEqual({ aroundId: message.id });
+  });
+
   it("separates local calendar days, shows only message times, and jumps to an unloaded date", async () => {
     const message = (id: number, content: string, date: Date) => ({
       id,

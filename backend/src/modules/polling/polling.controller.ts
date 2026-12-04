@@ -1,4 +1,4 @@
-import { ApiParam, ApiTags } from '@nestjs/swagger';
+import { ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { DocumentBearerAuth, DocumentEndpoint } from '../../documentation/http';
 import {
   array,
@@ -47,6 +47,7 @@ import {
   MessageWindowDto,
   SearchMessagesDto,
 } from './message-search.dto';
+import { SidebarSearchService } from './sidebar-search.service';
 import { Throttle } from '@nestjs/throttler';
 import {
   CreateChatRequestDto,
@@ -69,7 +70,32 @@ export class PollingController {
     private search: MessageSearchService,
     private actions: MessageActionsService,
     private blocks: UserBlocksService,
+    private sidebarSearch: SidebarSearchService,
   ) {}
+
+  @Get('realtime/search')
+  @Throttle({ default: { limit: 90, ttl: 60_000 } })
+  @ApiQuery({
+    name: 'q',
+    schema: { type: 'string', minLength: 3, maxLength: 100, example: 'karish nemishe kard' },
+    description: 'At least three consecutive letters or digits are required.',
+  })
+  @ApiQuery({
+    name: 'beforeId',
+    required: false,
+    schema: { ...integer, minimum: 1, maximum: 2147483647 },
+    description: 'Use nextCursor to load older messages.',
+  })
+  @DocumentEndpoint(
+    'Search your conversations, other people and visible messages across your chats',
+    200,
+    envelope(ref('SidebarSearch'), 200),
+    [400, 503],
+    { noStore: true },
+  )
+  searchSidebar(@GetUser() user: User, @Query() query: SearchMessagesDto) {
+    return this.sidebarSearch.search(user.id, query);
+  }
 
   @Get('realtime/blocked-users')
   @DocumentEndpoint('List users blocked by the current account', 200, envelope(array(ref('BlockedUser'))), [], { noStore: true })
