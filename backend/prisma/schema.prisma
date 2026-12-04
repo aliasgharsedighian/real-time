@@ -361,14 +361,45 @@ model UserSubscription {
   @@index([userId, endsAt])
 }
 
+enum SupportTopic {
+  SITE_ISSUE
+  BUG
+  SUGGESTION
+  FEEDBACK
+  USER_REPORT
+}
+
 model SupportTicket {
   id Int @id @default(autoincrement())
   userId Int
   user User @relation(fields: [userId], references: [id])
   subject String
+  topic SupportTopic?
   description String
   resolvedAt DateTime?
+  inReview Boolean @default(false)
   createdAt DateTime @default(now())
+  messages SupportTicketMessage[]
   @@index([userId, createdAt])
   @@index([resolvedAt, createdAt])
+}
+
+model SupportTicketMessage {
+  id Int @id @default(autoincrement())
+  ticketId Int
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  description String
+  fromStaff Boolean @default(false)
+  initial Boolean @default(false)
+  createdAt DateTime @default(now())
+  image SupportTicketImage?
+  @@index([ticketId, id])
+}
+
+model SupportTicketImage {
+  messageId Int @id
+  message SupportTicketMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  content Bytes
+  width Int
+  height Int
 }

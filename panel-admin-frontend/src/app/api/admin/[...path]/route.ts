@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { fetchAdminBackend, staffCookie } from "@/features/admin/admin-session.server";
 import type { Staff } from "@/features/admin/admin-api";
 
-const privateHeaders = { "Cache-Control": "private, no-store" };
+const privateHeaders = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 const cookieOptions = {
   httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/",
 } as const;

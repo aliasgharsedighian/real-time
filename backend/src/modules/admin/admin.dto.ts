@@ -1,16 +1,19 @@
 import { Type } from 'class-transformer';
+import { SupportTopic } from '@prisma/client';
 import {
   ArrayUnique,
   IsArray,
   IsBoolean,
   IsDateString,
   IsEmail,
+  IsEnum,
   IsIn,
   IsInt,
   IsOptional,
   IsString,
   Length,
   Matches,
+  MaxLength,
   Max,
   Min,
   ValidateIf,
@@ -114,13 +117,25 @@ export class LogListDto extends PageDto {
   @WhenDefined() @IsIn(['info', 'warn', 'error']) level?: string;
   @WhenDefined() @IsString() @Length(1, 80) source?: string;
 }
+export const ticketStatuses = ['open', 'review', 'closed'] as const;
+export type TicketStatus = (typeof ticketStatuses)[number];
 export class TicketListDto extends PageDto {
-  @WhenDefined() @IsIn(['open', 'resolved']) status?: 'open' | 'resolved';
+  @WhenDefined() @IsIn([...ticketStatuses, 'resolved']) status?: TicketStatus | 'resolved';
 }
 export class TicketDto {
-  @IsString() @Length(1, 160) @Matches(/\S/) subject: string;
+  @WhenDefined() @IsEnum(SupportTopic) topic?: SupportTopic;
+  @ValidateIf((ticket: TicketDto, subject) => ticket.topic === undefined || subject !== undefined)
+  @IsString() @Length(1, 160) @Matches(/\S/) subject?: string;
+  @IsString() @Length(1, 4000) @Matches(/\S/) description: string;
+}
+export class TicketMessageDto {
+  @WhenDefined() @IsString() @MaxLength(4000) description?: string;
+}
+export class StaffTicketMessageDto {
   @IsString() @Length(1, 4000) @Matches(/\S/) description: string;
 }
 export class TicketStatusDto {
-  @IsBoolean() resolved: boolean;
+  @WhenDefined() @IsIn(ticketStatuses) status?: TicketStatus;
+  @ValidateIf((ticket: TicketStatusDto, resolved) => ticket.status === undefined || resolved !== undefined)
+  @IsBoolean() resolved?: boolean;
 }

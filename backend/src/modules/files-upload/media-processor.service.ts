@@ -42,27 +42,30 @@ function audioLabel(value: unknown) {
 
 @Injectable()
 export class MediaProcessorService {
+  private async prepareImage(input: string | Buffer, avatar: boolean) {
+    const image = sharp(input, {
+      limitInputPixels: 40_000_000,
+      failOn: 'warning',
+    });
+    const metadata = await image.metadata();
+    if (
+      !['jpeg', 'png', 'webp'].includes(metadata.format || '') ||
+      (metadata.pages || 1) > 1
+    )
+      throw new Error('Unsupported image');
+    return image
+      .rotate()
+      .resize(avatar ? 512 : 1920, avatar ? 512 : 1920, {
+        fit: avatar ? 'cover' : 'inside',
+        withoutEnlargement: true,
+      })
+      .webp({ quality: 80, effort: 4 })
+      .timeout({ seconds: 30 });
+  }
+
   async image(input: string, output: string, avatar: boolean) {
     try {
-      const image = sharp(input, {
-        limitInputPixels: 40_000_000,
-        failOn: 'warning',
-      });
-      const metadata = await image.metadata();
-      if (
-        !['jpeg', 'png', 'webp'].includes(metadata.format || '') ||
-        (metadata.pages || 1) > 1
-      )
-        throw new Error('Unsupported image');
-      const info = await image
-        .rotate()
-        .resize(avatar ? 512 : 1920, avatar ? 512 : 1920, {
-          fit: avatar ? 'cover' : 'inside',
-          withoutEnlargement: true,
-        })
-        .webp({ quality: 80, effort: 4 })
-        .timeout({ seconds: 30 })
-        .toFile(output);
+      const info = await (await this.prepareImage(input, avatar)).toFile(output);
       return {
         kind: 'IMAGE',
         mimeType: 'image/webp',
@@ -70,6 +73,17 @@ export class MediaProcessorService {
         width: info.width,
         height: info.height,
       };
+    } catch {
+      throw new BadRequestException(
+        'Invalid image. Use a non-animated JPEG, PNG or WebP (up to 40 megapixels).',
+      );
+    }
+  }
+
+  async ticketImage(input: Buffer) {
+    try {
+      const { data, info } = await (await this.prepareImage(input, false)).toBuffer({ resolveWithObject: true });
+      return { content: data, width: info.width, height: info.height };
     } catch {
       throw new BadRequestException(
         'Invalid image. Use a non-animated JPEG, PNG or WebP (up to 40 megapixels).',

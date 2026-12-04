@@ -6,8 +6,8 @@ import { setTimeout } from 'node:timers/promises';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { uploadRoot } from '../files-upload/upload.policy';
 import { PresenceService } from '../presence/presence.service';
-import { audit, literalSearch, pageWindow, recordError } from './admin-write';
-import type { LogListDto, TicketDto, TicketListDto } from './admin.dto';
+import { literalSearch, pageWindow } from './admin-write';
+import type { LogListDto } from './admin.dto';
 
 const DAY = 86_400_000;
 const windows = [1, 7, 30];
@@ -198,53 +198,4 @@ export class AdminOperations {
     return { data, total };
   }
 
-  async tickets(query: TicketListDto) {
-    const search = literalSearch(query.search?.trim() ?? '');
-    const where: Prisma.SupportTicketWhereInput = {
-      ...(query.status && {
-        resolvedAt: query.status === 'resolved' ? { not: null } : null,
-      }),
-      ...(search && { subject: { contains: search, mode: 'insensitive' } }),
-    };
-    const [data, total] = await this.db.$transaction(
-      [
-        this.db.supportTicket.findMany({
-          where,
-          ...pageWindow(query),
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        }),
-        this.db.supportTicket.count({ where }),
-      ],
-      { isolationLevel: 'RepeatableRead' },
-    );
-    return { data, total };
-  }
-
-  createTicket(userId: number, dto: TicketDto) {
-    return this.db.supportTicket.create({
-      data: {
-        userId,
-        subject: dto.subject.trim(),
-        description: dto.description.trim(),
-      },
-      select: { id: true },
-    });
-  }
-
-  async updateTicket(id: number, resolved: boolean, actor: number) {
-    await this.db
-      .$transaction(async (tx) => {
-        await tx.supportTicket.update({
-          where: { id },
-          data: { resolvedAt: resolved ? new Date() : null },
-        });
-        await audit(
-          tx,
-          actor,
-          resolved ? 'ticket.resolved' : 'ticket.reopened',
-          String(id),
-        );
-      })
-      .catch(recordError);
-  }
 }

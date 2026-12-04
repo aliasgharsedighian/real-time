@@ -43,7 +43,16 @@ export type AuditEntry = {
 };
 export type Ticket = {
   id: number; userId: number; subject: string; description: string;
-  resolvedAt: string | null; createdAt: string;
+  status: "open" | "review" | "closed"; resolvedAt: string | null; createdAt: string;
+};
+export type TicketDetail = Ticket & {
+  messages: {
+    id: number | null;
+    description: string;
+    fromStaff: boolean;
+    createdAt: string;
+    image: { width: number; height: number } | null;
+  }[];
 };
 
 export class ApiError extends Error {

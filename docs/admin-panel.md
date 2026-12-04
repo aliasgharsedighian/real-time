@@ -73,9 +73,10 @@ Super Admin می‌تواند نقش‌های ترکیبی تعریف کند. م
 | `GET /plans`، `GET /users/:id/subscriptions` | پلن‌ها و تاریخچه با `subscriptions.read` |
 | `POST /plans`، `PUT /plans/:id`، `PUT /free-limits`، `POST /users/:id/subscriptions` | تنظیم سقف‌ها و مدیریت اشتراک با `subscriptions.write` |
 | `GET /logs`، `GET /audit` | لاگ عملیاتی با `logs.read` و audit با Super Admin |
-| `GET /tickets`، `PATCH /tickets/:id` | صف تیکت با `tickets.read` و تغییر وضعیت با `tickets.write` |
+| `GET /tickets`، `GET /tickets/:id`، `GET /tickets/:id/messages/:messageId/image` | صف تیکت، گفتگو و تصویر با `tickets.read` |
+| `PATCH /tickets/:id`، `POST /tickets/:id/messages` | تغییر وضعیت و پاسخ متنی با `tickets.write` |
 
-`POST /api/v1/support/tickets` با توکن معمول اپ و بدنهٔ `{ subject, description }` تیکت ثبت می‌کند. کاربر فقط برای حساب خودش تیکت می‌فرستد. قرارداد فیلدها و خطاها در OpenAPI بک‌اند در مسیر `/v1/documentations` همراه با ورودی Authorize جداگانه برای توکن پنل آمده است.
+در **Tickets**، کارکنان مجاز می‌توانند صف را بر اساس وضعیت فیلتر کنند، گفتگو و تصاویر خصوصی را ببینند و وضعیت را به **Open**، **In review** یا **Closed** تغییر دهند. تیکت بسته را برای پاسخ دوباره باز کنید. پاسخ و تغییر وضعیت در audit ثبت می‌شوند. کاربران از اپ تیکت خودشان را با موضوع، توضیح و تصویر اختیاری ثبت می‌کنند. [قرارداد API تیکت‌ها](backend-api-documentation.md#support-tickets)
 
 ## آزمون
 

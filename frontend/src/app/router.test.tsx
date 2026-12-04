@@ -7,6 +7,7 @@ import { authenticate, getCurrentUser, revokeSession } from "@/features/auth/api
 import { useSessionStore } from "@/features/auth/session-store";
 import { getHistory, getPinnedMessages } from "@/features/chat/api";
 import { clearNotificationSession } from "@/features/notifications/browser-push";
+import { createTicket, listTickets, replyToTicket, ticketDetail } from "@/features/support/api";
 
 vi.mock("@/features/uploads/api", () => ({
   useUploadPolicy: () => ({
@@ -41,6 +42,13 @@ vi.mock("@/features/chat/api", async (importOriginal) => ({
   getPinnedMessages: vi.fn(),
   getBlockedUsers: async () => [],
 }));
+vi.mock("@/features/support/api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/features/support/api")>(),
+  createTicket: vi.fn(),
+  listTickets: vi.fn(),
+  replyToTicket: vi.fn(),
+  ticketDetail: vi.fn(),
+}));
 
 describe("application routes", () => {
   beforeEach(() => {
@@ -55,6 +63,56 @@ describe("application routes", () => {
       useSessionStore.getState().setTokens(tokens);
       return tokens;
     });
+  });
+
+  it("opens only the requested conversation form from the sidebar and keeps the combined composer", async () => {
+    useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
+    const router = createMemoryRouter(routes, { initialEntries: ["/dashboard"] });
+    render(<Providers><RouterProvider router={router} /></Providers>);
+    const opener = await screen.findByRole("button", { name: "Open BatGram menu" });
+    for (const [label, other] of [["Direct message", "New group"], ["New group", "Direct message"]]) {
+      fireEvent.click(opener);
+      const menu = screen.getByRole("dialog", { name: "BatGram menu" });
+      fireEvent.click(within(menu).getByRole("button", { name: label }));
+      const dialog = await screen.findByRole("dialog", { name: label });
+      expect(within(dialog).queryByRole("button", { name: other })).toBeNull();
+      expect(within(dialog).queryByLabelText("Conversation type")).toBeNull();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Start new chat" }));
+    const combined = screen.getByRole("dialog", { name: "New conversation" });
+    expect(within(combined).getByRole("button", { name: "Direct message" })).toBeTruthy();
+    expect(within(combined).getByRole("button", { name: "New group" })).toBeTruthy();
+  });
+
+  it("opens tickets from the sidebar, creates a typed ticket and follows up with just an image", async () => {
+    useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
+    const ticket = { id: 21, subject: "Bug report", status: "review", createdAt: "2026-12-04T00:00:00Z" } as const;
+    vi.mocked(listTickets).mockResolvedValue({ data: [], total: 0 });
+    vi.mocked(createTicket).mockResolvedValue({ id: 21 });
+    vi.mocked(ticketDetail).mockResolvedValue({
+      ...ticket, messages: [{
+        id: 1, description: "The inbox does not open", fromStaff: false, createdAt: ticket.createdAt, image: null,
+      }],
+    });
+    vi.mocked(replyToTicket).mockResolvedValue({ id: 2 });
+    const router = createMemoryRouter(routes, { initialEntries: ["/dashboard"] });
+    render(<Providers><RouterProvider router={router} /></Providers>);
+    fireEvent.click(await screen.findByRole("button", { name: "Open BatGram menu" }));
+    fireEvent.click(screen.getByRole("link", { name: "Tickets" }));
+    const submit = await screen.findByRole("button", { name: "Submit ticket" }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "BUG" } });
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "The inbox does not open" } });
+    fireEvent.click(submit);
+    expect(await screen.findByText("In review")).toBeTruthy();
+    expect(createTicket).toHaveBeenCalledWith("BUG", "The inbox does not open", undefined);
+    expect(screen.queryByLabelText("Subject")).toBeNull();
+    const photo = new File(["photo"], "screen.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Choose a ticket image"), { target: { files: [photo] } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(replyToTicket).toHaveBeenCalledWith(21, "", photo));
   });
   it("renders the migrated landing page independently of Next", async () => {
     const router = createMemoryRouter(routes, { initialEntries: ["/"] });

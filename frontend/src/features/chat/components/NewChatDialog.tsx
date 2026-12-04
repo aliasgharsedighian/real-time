@@ -21,12 +21,12 @@ import { ContactPicker } from "./ContactPicker";
 export function NewChatDialog({
   open,
   onOpenChange,
-  initialMode,
+  fixedMode,
   onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  initialMode?: "direct" | "group";
+  fixedMode?: "direct" | "group";
   onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
@@ -35,7 +35,7 @@ export function NewChatDialog({
         <NewConversation
           key={String(open)}
           onClose={() => onOpenChange(false)}
-          initialMode={initialMode}
+          fixedMode={fixedMode}
         />
       </DialogContent>
     </Dialog>
@@ -44,12 +44,12 @@ export function NewChatDialog({
 
 function NewConversation({
   onClose,
-  initialMode = "direct",
+  fixedMode,
 }: {
   onClose: () => void;
-  initialMode?: "direct" | "group";
+  fixedMode?: "direct" | "group";
 }) {
-  const [mode, setMode] = useState(initialMode);
+  const [mode, setMode] = useState(fixedMode ?? "direct");
   const [step, setStep] = useState<"people" | "details">("people");
   const [selected, setSelected] = useState<User[]>([]);
   const [name, setName] = useState("");
@@ -73,17 +73,19 @@ function NewConversation({
     <>
       <DialogHeader>
         <DialogTitle>
-          {step === "details" ? "Name your group" : "New conversation"}
+          {step === "details" ? "Name your group" : fixedMode === "group" ? "New group" : fixedMode === "direct" ? "Direct message" : "New conversation"}
         </DialogTitle>
         <DialogDescription>
           {step === "details"
             ? "Choose a name everyone will recognize. You can change it later."
-            : "Start a private chat or bring your people together in a group."}
+            : fixedMode === "group" ? "Choose members for your group."
+              : fixedMode === "direct" ? "Choose a contact to message privately."
+                : "Start a private chat or bring your people together in a group."}
         </DialogDescription>
       </DialogHeader>
       {step === "people" ? (
         <>
-          <div
+          {!fixedMode && <div
             className="grid grid-cols-2 gap-2"
             aria-label="Conversation type"
           >
@@ -103,7 +105,7 @@ function NewConversation({
                 {value === "direct" ? "Direct message" : "New group"}
               </Button>
             ))}
-          </div>
+          </div>}
           <ContactPicker
             selected={selected}
             onChange={setSelected}

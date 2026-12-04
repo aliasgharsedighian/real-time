@@ -38,7 +38,7 @@ function hasUnread(chat: Chat) {
 }
 
 export function ChatList() {
-  const [newChat, setNewChat] = useState<"direct" | "group">();
+  const [newChat, setNewChat] = useState<"combined" | "direct" | "group">();
   const composeButton = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
@@ -65,7 +65,7 @@ export function ChatList() {
     <div className="flex min-h-0 flex-1 flex-col">
       <NewChatDialog
         open={newChat !== undefined}
-        initialMode={newChat}
+        fixedMode={newChat === "combined" ? undefined : newChat}
         onOpenChange={(open) => { if (!open) setNewChat(undefined); }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -135,7 +135,7 @@ export function ChatList() {
             size="icon"
             className="size-10 shrink-0 text-brand"
             aria-label="Start new chat"
-            onClick={() => setNewChat("direct")}
+              onClick={() => setNewChat("combined")}
           >
             <SquarePen />
           </Button>

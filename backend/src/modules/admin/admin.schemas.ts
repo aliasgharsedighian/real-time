@@ -6,6 +6,8 @@ import {
   text,
   uuid,
 } from '../../documentation/schemas';
+import { SupportTopic } from '@prisma/client';
+import { ticketStatuses } from './admin.dto';
 
 const date = { type: 'string', format: 'date-time' } as const;
 const nullableDate = { ...date, nullable: true };
@@ -142,13 +144,23 @@ export const adminAudit = adminList(
     createdAt: date,
   }),
 );
-export const adminTickets = adminList(
-  object({
-    ...idFields,
-    userId: integer,
-    subject: text,
-    description: text,
-    resolvedAt: nullableDate,
-    createdAt: date,
-  }),
-);
+export const supportTopic = { type: 'string', enum: Object.values(SupportTopic) } as const;
+const ticketFields = {
+  ...idFields,
+  userId: integer,
+  subject: text,
+  topic: { ...supportTopic, nullable: true },
+  description: text,
+  resolvedAt: nullableDate,
+  createdAt: date,
+  status: { type: 'string', enum: Array.from(ticketStatuses) },
+} as const;
+export const adminTickets = adminList(object(ticketFields));
+export const ticketDetail = object({
+  ...ticketFields,
+  messages: array(object({
+    id: nullableInteger, description: text, fromStaff: boolean, createdAt: date,
+    image: { ...object({ width: integer, height: integer }), nullable: true },
+  })),
+});
+export const ticketImageField = { type: 'string', format: 'binary', description: 'Optional JPEG, PNG or WebP, up to 5 MiB' } as const;

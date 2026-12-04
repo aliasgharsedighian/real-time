@@ -14,6 +14,7 @@ const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
 const LoginPage = lazy(() => import("@/pages/LoginPage"));
 const ProfilePage = lazy(() => import("@/features/profile/ProfilePage"));
 const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
+const TicketsPage = lazy(() => import("@/features/support/TicketsPage"));
 const DevicesPage = lazy(() => import("@/features/profile/DevicesPage"));
 const ChatPage = lazy(() => import("@/features/chat/ChatPage"));
 const CallsPage = lazy(() => import("@/features/calls/CallsPage"));
@@ -71,6 +72,7 @@ export const routes: RouteObject[] = [
               { path: "profile", element: <ProfilePage /> },
               { path: "profile/devices", element: <DevicesPage /> },
               { path: "settings", element: <SettingsPage /> },
+              { path: "tickets/:ticketId?", element: <TicketsPage /> },
               { path: "calls", element: <CallsPage /> },
               { path: "calls/active", element: <CallPage /> },
               { path: "websocket/:chatId", element: <ChatPage /> },

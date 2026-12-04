@@ -10,11 +10,17 @@ import {
   Post,
   Put,
   Query,
+  StreamableFile,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiConsumes, ApiProduces, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { Throttle } from '@nestjs/throttler';
 import { DocumentBearerAuth, DocumentEndpoint } from '../../documentation/http';
+import { object, text } from '../../documentation/schemas';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { GetUser } from '../../libs/decorators';
 import { JwtGuard } from '../../libs/guard';
@@ -41,6 +47,8 @@ import {
   SubscriptionChangeDto,
   TicketDto,
   TicketListDto,
+  TicketMessageDto,
+  StaffTicketMessageDto,
   TicketStatusDto,
   UserListDto,
 } from './admin.dto';
@@ -49,8 +57,16 @@ import { AdminStaffService } from './admin-staff.service';
 import { AdminSubscriptions } from './admin-subscriptions.service';
 import { AdminUsers } from './admin-users.service';
 import * as schema from './admin.schemas';
+import { SupportTicketsService } from './support-tickets.service';
 
 const privateResponse = { noStore: true };
+const ticketUpload = FileInterceptor('file', {
+  storage: memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 3, fieldSize: 16 * 1024, parts: 5 },
+});
+function ticketImage(content: Buffer) {
+  return new StreamableFile(content, { type: 'image/webp', disposition: 'inline' });
+}
 
 @ApiTags('Admin Panel')
 @Controller('api/v1/admin')
@@ -63,6 +79,7 @@ export class AdminController {
     private readonly subscriptions: AdminSubscriptions,
     private readonly operations: AdminOperations,
     private readonly deletion: DeleteAccountService,
+    private readonly support: SupportTicketsService,
   ) {}
 
   @Post('sessions')
@@ -437,15 +454,37 @@ export class AdminController {
     [400, 403],
     privateResponse,
   )
-  tickets(@Query() query: TicketListDto) {
-    return this.operations.tickets(query);
+  tickets(@Query() query: TicketListDto, @Staff() actor: StaffIdentity) {
+    return this.support.list(query, { staffId: actor.id });
+  }
+
+  @Get('tickets/:id')
+  @StaffOnly('tickets.read')
+  @DocumentEndpoint('Read a support ticket and its conversation', 200, schema.ticketDetail, [403, 404], privateResponse)
+  ticket(@Param('id', ParseIntPipe) id: number, @Staff() actor: StaffIdentity) {
+    return this.support.detail(id, { staffId: actor.id });
+  }
+
+  @Post('tickets/:id/messages')
+  @StaffOnly('tickets.write')
+  @DocumentEndpoint('Reply to an open or in-review support ticket as staff', 201, schema.adminId, [400, 403, 404, 409], privateResponse)
+  replyToTicket(@Param('id', ParseIntPipe) id: number, @Body() dto: StaffTicketMessageDto, @Staff() actor: StaffIdentity) {
+    return this.support.addMessage(id, { staffId: actor.id }, dto.description);
+  }
+
+  @Get('tickets/:id/messages/:messageId/image')
+  @StaffOnly('tickets.read')
+  @ApiProduces('image/webp')
+  @DocumentEndpoint('Read a private ticket image as staff', 200, { type: 'string', format: 'binary' }, [403, 404], privateResponse)
+  async ticketImage(@Param('id', ParseIntPipe) id: number, @Param('messageId', ParseIntPipe) messageId: number, @Staff() actor: StaffIdentity) {
+    return ticketImage(await this.support.image(id, messageId, { staffId: actor.id }));
   }
 
   @Patch('tickets/:id')
   @HttpCode(204)
   @StaffOnly('tickets.write')
   @DocumentEndpoint(
-    'Resolve or reopen a support ticket',
+    'Set a support ticket to open, in review or closed',
     204,
     undefined,
     [400, 403, 404],
@@ -456,27 +495,65 @@ export class AdminController {
     @Body() dto: TicketStatusDto,
     @Staff() actor: StaffIdentity,
   ) {
-    return this.operations.updateTicket(id, dto.resolved, actor.id);
+    return this.support.updateStatus(id, dto.status ?? (dto.resolved ? 'closed' : 'open'), actor.id);
   }
 }
 
 @ApiTags('Support')
+@UseGuards(JwtGuard)
+@DocumentBearerAuth()
 @Controller('api/v1/support')
 export class SupportTicketController {
-  constructor(private readonly operations: AdminOperations) {}
+  constructor(private readonly support: SupportTicketsService) {}
+
+  @Get('tickets')
+  @DocumentEndpoint('List support tickets owned by the signed-in user', 200, schema.adminTickets, [400], privateResponse)
+  tickets(@Query() query: TicketListDto, @GetUser() user: { id: number }) {
+    return this.support.list(query, { userId: user.id });
+  }
+
+  @Get('tickets/:id')
+  @DocumentEndpoint('Read an owned support ticket and its conversation', 200, schema.ticketDetail, [404], privateResponse)
+  ticket(@Param('id', ParseIntPipe) id: number, @GetUser() user: { id: number }) {
+    return this.support.detail(id, { userId: user.id });
+  }
 
   @Post('tickets')
-  @UseGuards(JwtGuard)
-  @DocumentBearerAuth()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @UseInterceptors(ticketUpload)
+  @ApiConsumes('multipart/form-data', 'application/json')
+  @ApiBody({ schema: { oneOf: [
+    object({ topic: schema.supportTopic, description: text, file: schema.ticketImageField }, ['file']),
+    object({ subject: text, description: text }),
+  ] } })
   @DocumentEndpoint(
-    'Submit a support ticket from an application account',
+    'Submit a support ticket with a topic, description and optional image',
     201,
     schema.adminId,
-    [400],
+    [400, 413],
     privateResponse,
   )
-  createTicket(@Body() dto: TicketDto, @GetUser() user: { id: number }) {
-    return this.operations.createTicket(user.id, dto);
+  createTicket(@Body() dto: TicketDto, @UploadedFile() file: Express.Multer.File | undefined, @GetUser() user: { id: number }) {
+    return this.support.create(user.id, dto, file);
+  }
+
+  @Post('tickets/:id/messages')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @UseInterceptors(ticketUpload)
+  @ApiConsumes('multipart/form-data', 'application/json')
+  @ApiBody({ schema: {
+    ...object({ description: text, file: schema.ticketImageField }, ['description', 'file']),
+    anyOf: [{ required: ['description'] }, { required: ['file'] }],
+  } })
+  @DocumentEndpoint('Add text, an image, or both to an owned open or in-review ticket', 201, schema.adminId, [400, 404, 409, 413], privateResponse)
+  reply(@Param('id', ParseIntPipe) id: number, @Body() dto: TicketMessageDto, @UploadedFile() file: Express.Multer.File | undefined, @GetUser() user: { id: number }) {
+    return this.support.addMessage(id, { userId: user.id }, dto.description, file);
+  }
+
+  @Get('tickets/:id/messages/:messageId/image')
+  @ApiProduces('image/webp')
+  @DocumentEndpoint('Read an image attached to an owned support ticket', 200, { type: 'string', format: 'binary' }, [404], privateResponse)
+  async image(@Param('id', ParseIntPipe) id: number, @Param('messageId', ParseIntPipe) messageId: number, @GetUser() user: { id: number }) {
+    return ticketImage(await this.support.image(id, messageId, { userId: user.id }));
   }
 }

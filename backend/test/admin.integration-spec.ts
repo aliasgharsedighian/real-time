@@ -9,6 +9,8 @@ import { AppModule } from '../src/app.module';
 import { setupApiDocumentation } from '../src/documentation/setup';
 import { PrismaService } from '../src/libs/db/prisma/prisma.service';
 import { AuthTokenService } from '../src/modules/auth/token.service';
+import type sharpType from 'sharp';
+const sharp: typeof sharpType = require('sharp');
 
 describe('admin phase one over HTTP and PostgreSQL', () => {
   let app: INestApplication;
@@ -163,6 +165,56 @@ describe('admin phase one over HTTP and PostgreSQL', () => {
       .send({ resolved: true })
       .expect(204);
 
+    const supportPath = '/api/v1/support/tickets';
+    const stranger = (await app.get(AuthTokenService).signToken(bob)).accessToken;
+    await http.get(supportPath + '/' + ticket.body.id).auth(token, { type: 'bearer' }).expect(200)
+      .expect(({ body }) => expect(body.messages[0].description).toBe('Submitted by the account owner'));
+    await http.post(supportPath).auth(token, { type: 'bearer' })
+      .send({ topic: 'BUG', description: ' ' }).expect(400);
+    const photo = await sharp({ create: { width: 8, height: 6, channels: 3, background: '#acf' } })
+      .png().toBuffer();
+    const submitted = await http.post(supportPath).auth(token, { type: 'bearer' })
+      .field('topic', 'BUG').field('description', 'An issue with the inbox')
+      .attach('file', photo, 'inbox.png').expect(201);
+    const id = submitted.body.id as number;
+    const appTicket = supportPath + '/' + id;
+    const staffTicket = prefix + 'tickets/' + id;
+    const ticketThread = await http.get(staffTicket).auth(support, { type: 'bearer' }).expect(200);
+    expect(ticketThread.body).toMatchObject({ topic: 'BUG', subject: 'Bug report', status: 'open' });
+    expect(ticketThread.body.messages[0]).toMatchObject({ description: 'An issue with the inbox', image: { width: 8, height: 6 } });
+    const image = '/messages/' + ticketThread.body.messages[0].id + '/image';
+    const encoded = await http.get(appTicket + image).auth(token, { type: 'bearer' })
+      .expect('Content-Type', /image\/webp/).expect(200);
+    expect((await sharp(encoded.body).metadata()).format).toBe('webp');
+    await http.get(staffTicket + image).auth(support, { type: 'bearer' }).expect(200);
+    await http.get(appTicket + image).auth(stranger, { type: 'bearer' }).expect(404);
+    await http.get(appTicket).auth(stranger, { type: 'bearer' }).expect(404);
+    await http.get(supportPath).auth(stranger, { type: 'bearer' }).expect(200)
+      .expect(({ body }) => expect(body.total).toBe(0));
+    await http.post(appTicket + '/messages').auth(stranger, { type: 'bearer' })
+      .send({ description: 'Not my ticket' }).expect(404);
+    await http.post(appTicket + '/messages').auth(token, { type: 'bearer' })
+      .send({ description: 'I can reproduce it', topic: 'USER_REPORT' }).expect(400);
+    await http.post(appTicket + '/messages').auth(token, { type: 'bearer' })
+      .attach('file', photo, 'follow-up.png').expect(201);
+    await http.patch(staffTicket).auth(support, { type: 'bearer' }).send({ status: 'review' }).expect(204);
+    await http.post(staffTicket + '/messages').auth(support, { type: 'bearer' })
+      .send({ description: 'Thanks, we are investigating.' }).expect(201);
+    await http.get(appTicket).auth(token, { type: 'bearer' }).expect(200)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({ status: 'review', topic: 'BUG' });
+        expect(body.messages).toHaveLength(3);
+        expect(body.messages[2]).toMatchObject({ fromStaff: true, description: 'Thanks, we are investigating.' });
+      });
+    await http.patch(staffTicket).auth(support, { type: 'bearer' })
+      .send({ status: 'closed' }).expect(204);
+    await http.post(appTicket + '/messages').auth(token, { type: 'bearer' })
+      .send({ description: 'Closed ticket follow-up' }).expect(409);
+    await http.patch(staffTicket).auth(support, { type: 'bearer' })
+      .send({ status: 'open' }).expect(204);
+    await http.get(supportPath + '?status=open').auth(token, { type: 'bearer' }).expect(200)
+      .expect(({ body }) => expect(body.data.map((item) => item.id)).toEqual([id]));
+
     const plan = (
       await http
         .post(prefix + 'plans')
@@ -310,6 +362,11 @@ describe('admin phase one over HTTP and PostgreSQL', () => {
     expect(openapi.body.paths[prefix + 'users'].get.security).toContainEqual({
       staff: [],
     });
+    const ticketRoutes = openapi.body.paths['/api/v1/support/tickets'];
+    expect(ticketRoutes.post.security).toContainEqual({ bearer: [] });
+    expect(ticketRoutes.post.requestBody.content['multipart/form-data']).toBeDefined();
+    expect(openapi.body.paths[prefix + 'tickets/{id}/messages/{messageId}/image'].get.security)
+      .toContainEqual({ staff: [] });
     expect(
       openapi.body.paths['/api/v1/realtime/polling/create-chat'].post.responses[
         '403'

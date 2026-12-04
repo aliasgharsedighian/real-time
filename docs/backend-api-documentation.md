@@ -73,3 +73,25 @@ applies to chat previews, unread counts, history, sync, search, shared media,
 pins, reply previews and media downloads. Unblocking preserves earlier
 visibility decisions. Group membership and administrative activity events
 continue independently of message blocks.
+
+## Support tickets
+
+The app's JWT routes use `/api/v1/support/tickets`. List requests return
+`{ data, total }` in pages of 25 by default. Submitting a ticket returns
+`{ id }` and accepts a required `topic` and `description`. Topics are
+`SITE_ISSUE`, `BUG`, `SUGGESTION`, `FEEDBACK` and `USER_REPORT`. Existing
+JSON clients may still submit the legacy `subject` field. Fetch a ticket at
+`/:id` and add a follow-up at `/:id/messages`. Follow-ups require text, an
+image, or both. Use multipart `file` for one optional JPEG, PNG or WebP
+up to 5 MiB. The server validates and converts it to WebP. Retrieve its
+binary content at `/:id/messages/:messageId/image`. The app can only list,
+read, or add messages to the signed-in account's tickets. Access to another
+account's detail, messages, or images returns 404.
+
+Staff use the corresponding paths under `/api/v1/admin/tickets` with the
+staff bearer token. List, detail and image reads require `tickets.read`.
+Staff replies and `PATCH /:id` require `tickets.write`. Status values are
+`open`, `review`, and `closed`. A closed ticket returns 409 on a reply.
+Reopening restores the ability to reply. Staff can still use the legacy
+`{ resolved: boolean }` PATCH payload. Subject is fixed after creation.
+The thread uses HTTP only, with a 60-second refresh while visible.

@@ -1,4 +1,4 @@
-import { Bookmark, Menu, MessageCircle, Moon, Phone, Settings, UserRound, Users, UsersRound } from "lucide-react";
+import { Bookmark, Headphones, Menu, MessageCircle, Moon, Phone, Settings, UserRound, Users, UsersRound } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "@/features/auth/session-context";
@@ -94,6 +94,11 @@ export function ChatMenu({
             </div>
             <div className="space-y-1 border-t border-sidebar-border pt-2">
               <SheetClose asChild>
+                <button type="button" className={menuRow} onClick={() => { nextMode.current = "direct"; }}>
+                  <MessageCircle />Direct message
+                </button>
+              </SheetClose>
+              <SheetClose asChild>
                 <button type="button" className={menuRow} onClick={() => { nextMode.current = "group"; }}>
                   <UsersRound />New group
                 </button>
@@ -123,6 +128,9 @@ export function ChatMenu({
                 <label htmlFor="drawer-night-mode" className="flex-1 cursor-pointer">Night mode</label>
                 <Switch id="drawer-night-mode" checked={theme === "dark"} onCheckedChange={toggleTheme} />
               </div>
+              <SheetClose asChild>
+                <Link to="/dashboard/tickets" className={menuRow}><Headphones />Tickets</Link>
+              </SheetClose>
             </div>
           </nav>
           <footer className="mt-auto border-t border-sidebar-border px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">

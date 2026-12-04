@@ -80,7 +80,8 @@ function ChatLayoutContent() {
   const profile = useMatch("/dashboard/profile");
   const devices = useMatch("/dashboard/profile/devices");
   const settings = useMatch("/dashboard/settings");
-  const accountTitle = devices ? "Devices" : profile ? "My profile" : settings ? "Settings" : undefined;
+  const tickets = useMatch("/dashboard/tickets/:ticketId?");
+  const accountTitle = devices ? "Devices" : profile ? "My profile" : settings ? "Settings" : tickets ? "Tickets" : undefined;
   const activeCall = useMatch("/dashboard/calls/active");
   const identity = useSessionStore((state) => state.tokens?.sessionId);
   const history = useQuery<History>({
@@ -238,7 +239,7 @@ function ChatLayoutContent() {
       </aside>
       <MessageSearchProvider scope={match?.params.chatId}>
         <main className={`flex min-h-0 min-w-0 flex-col overflow-hidden md:flex-1 ${inbox ? "max-md:shrink-0" : "flex-1"}`}>
-          {!inbox && (
+          {!inbox && !tickets?.params.ticketId && (
             <header className={`flex min-h-16 shrink-0 items-center gap-3 border-b border-border bg-card/50 px-3 pt-[env(safe-area-inset-top)] sm:px-5 ${match || accountTitle ? "" : "md:hidden"}`}>
               <Button
                 asChild
