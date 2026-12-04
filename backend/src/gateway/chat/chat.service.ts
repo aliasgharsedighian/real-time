@@ -1,7 +1,8 @@
 import { Prisma, type MessageReadStatus } from '@prisma/client';
 import { visibleMessages, visibleMessageSql } from '../../modules/polling/message-visibility';
 import { lockActiveAccount, messageVisibilityForSend, requireWritableChat } from './chat-access';
-import { chatUserSelect, messageInclude } from '../../modules/polling/message-include';
+import { chatMemberUserSelect, chatUserSelect, messageInclude } from '../../modules/polling/message-include';
+import { resolveGroupMentions } from '../../modules/polling/message-mentions';
 import {
   maxAlbumPhotos,
   messageAttachments,
@@ -52,7 +53,7 @@ export class ChatService {
       include: {
         participants: {
           include: {
-            user: { select: chatUserSelect },
+            user: { select: chatMemberUserSelect },
           },
         },
         _count: {
@@ -89,6 +90,7 @@ export class ChatService {
       number,
       {
         replies?: { count: number; messageId: number };
+        mentions?: { count: number; messageId: number };
         reactions?: { count: number; messageId: number; reactionVersion: number };
       }
     >();
@@ -96,7 +98,7 @@ export class ChatService {
       const rows = await this.prisma.$queryRaw<
         {
           chatId: number;
-          kind: 'replies' | 'reactions';
+          kind: 'replies' | 'reactions' | 'mentions';
           count: number;
           messageId: number;
           reactionVersion: number;
@@ -122,6 +124,15 @@ export class ChatService {
               WHERE receipt."messageId" = reply.id AND receipt."userId" = ${userId}
             )
           UNION ALL
+          SELECT DISTINCT m."chatId", 'mentions', m.id, m."createdAt", 0
+          FROM "MessageMention" mention
+          JOIN "Message" m ON m.id = mention."messageId"
+          JOIN "User" recipient ON recipient.id = mention."userId"
+          WHERE mention."userId" = ${userId} AND mention.unread
+            AND recipient."deletedAt" IS NULL AND recipient."disabledAt" IS NULL
+            AND m."chatId" = ANY(${conversationIds}::int[])
+            AND ${visibleMessageSql(Prisma.sql`m.id`, userId)}
+          UNION ALL
           SELECT owned."chatId", 'reactions', owned.id, owned."createdAt", owned."reactionVersion"
           FROM owned
           WHERE EXISTS (
@@ -139,6 +150,7 @@ export class ChatService {
       for (const { chatId, kind, count, messageId, reactionVersion } of rows) {
         const summary = attention.get(chatId) ?? {};
         if (kind === 'replies') summary.replies = { count, messageId };
+        else if (kind === 'mentions') summary.mentions = { count, messageId };
         else summary.reactions = { count, messageId, reactionVersion };
         attention.set(chatId, summary);
       }
@@ -215,8 +227,12 @@ export class ChatService {
           })))
       )
         throw new BadRequestException('Reply photo unavailable.');
+      const mentions = await resolveGroupMentions(tx, chatId, senderId, content);
       const message = await tx.message.create({
-        data: { content, chatId, senderId, replyToId, replyToPhotoId, hiddenFor },
+        data: {
+          content, chatId, senderId, replyToId, replyToPhotoId, hiddenFor,
+          mentions: mentions.length ? { createMany: { data: mentions } } : undefined,
+        },
       });
       const draftCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
       for (const [position, id] of attachmentIds.entries()) {

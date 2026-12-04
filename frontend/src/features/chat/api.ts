@@ -313,6 +313,10 @@ export async function getMessageReaders(
   );
 }
 
+export async function readMessageMentions(chatId: number, messageId: number) {
+  await api.put(`realtime/chats/${chatId}/messages/${messageId}/mentions/read`);
+}
+
 export async function readMessageReactions(
   chatId: number,
   messageId: number,

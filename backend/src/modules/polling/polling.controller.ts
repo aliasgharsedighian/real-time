@@ -184,6 +184,17 @@ export class PollingController {
     );
   }
 
+  @Put('realtime/chats/:id/messages/:messageId/mentions/read')
+  @DocumentEndpoint(
+    'Dismiss the caller’s mention indicator for a visible group message',
+    200,
+    envelope(nullData),
+    [400, 404],
+  )
+  readMentions(@Param() params: MessageReadersParamsDto, @GetUser() user: User) {
+    return this.actions.readMentions(params.id, user.id, params.messageId);
+  }
+
   @Get('realtime/chats/:id/messages/:messageId/readers')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   @DocumentEndpoint(
@@ -245,7 +256,7 @@ export class PollingController {
   }
   @Patch('realtime/chats/:id/messages')
   @DocumentEndpoint(
-    'Edit your message in a writable conversation',
+    'Edit your message in a writable conversation and update its group mentions',
     200,
     envelope(ref('Message')),
     [400, 403, 404],
@@ -358,7 +369,7 @@ export class PollingController {
 
   @Get(routesV1.polling.message)
   @DocumentEndpoint(
-    'List visible conversations, including private Saved Messages and personal unread group replies and direct or group reactions',
+    'List visible conversations, including private Saved Messages and personal unread group mentions and replies, and direct or group reactions',
     200,
     envelope(array(ref('ChatListEntry')), 200),
     [],
@@ -411,7 +422,7 @@ export class PollingController {
 
   @Post(routesV1.polling.message)
   @DocumentEndpoint(
-    'Send text, drafts or replies. A direct block returns HTTP 403 with a message describing its direction. Group delivery excludes members who blocked the sender',
+    'Send text, drafts or replies. A direct block returns HTTP 403 with a message describing its direction. Group delivery excludes members who blocked the sender. Current group members can be mentioned by handle',
     201,
     envelope(ref('Message'), 201),
     [400, 403],
@@ -426,7 +437,7 @@ export class PollingController {
 
   @Post(routesV1.polling.createChat)
   @DocumentEndpoint(
-    'Create a direct chat or named group with enabled accounts. New direct chats require contact capacity for both participants. An initial direct message prevented by a block returns HTTP 403 with a message describing its direction',
+    'Create a direct chat or named group with enabled accounts. New direct chats require contact capacity for both participants. An initial group message can mention members. An initial direct message prevented by a block returns HTTP 403 with a message describing its direction',
     201,
     envelope(ref('ChatWithMembers'), 201),
     [400, 403],

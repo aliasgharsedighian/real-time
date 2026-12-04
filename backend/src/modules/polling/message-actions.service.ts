@@ -18,7 +18,8 @@ import { ChatGateway } from '../../gateway/chat/gateway';
 import { uploadRoot } from '../files-upload/upload.policy';
 import { DeletionScope } from './message-actions.dto';
 import { redactHiddenReferences, visibleMessages } from './message-visibility';
-import { messageInclude, reactionSelect } from './message-include';
+import { messageInclude, messageMentions, reactionSelect } from './message-include';
+import { resolveGroupMentions } from './message-mentions';
 import { requireUploadSpace } from '../admin/entitlements';
 
 @Injectable()
@@ -191,6 +192,25 @@ export class MessageActionsService {
     return { data: null, message: 'Reactions read' };
   }
 
+  async readMentions(chatId: number, userId: number, messageId: number) {
+    const changed = await this.prisma.$transaction(async (tx) => {
+      const { chat } = await this.member(tx, chatId, userId);
+      const message = await tx.message.findFirst({
+        where: { id: messageId, chatId, ...visibleMessages(userId) },
+        select: { id: true },
+      });
+      if (!chat.isGroup || !message)
+        throw new NotFoundException('Message activity unavailable.');
+      const { count } = await tx.messageMention.updateMany({
+        where: { messageId, userId, unread: true },
+        data: { unread: false },
+      });
+      return count > 0;
+    });
+    if (changed) this.gateway.inboxChanged(chatId, userId);
+    return { data: null, message: 'Mentions read' };
+  }
+
   async readers(chatId: number, userId: number, messageId: number) {
     const readers = await this.prisma.$transaction(async (tx) => {
       await this.member(tx, chatId, userId);
@@ -295,25 +315,48 @@ export class MessageActionsService {
     messageId: number,
     content: string,
   ) {
-    const { message, users } = await this.prisma.$transaction(async (tx) => {
-      const { users } = await this.member(tx, chatId, userId);
+    const { message, users, newlyMentioned } = await this.prisma.$transaction(async (tx) => {
+      const { chat, users } = await this.member(tx, chatId, userId);
       await requireWritableChat(tx, chatId, userId);
       const old = await tx.message.findFirst({
         where: { id: messageId, chatId, ...visibleMessages(userId), kind: 'TEXT', senderId: userId },
-        include: { attachments: true },
+        include: { attachments: true, mentions: { select: { ...messageMentions.select, unread: true } } },
       });
       if (!old)
         throw new ForbiddenException('You can only edit your own messages.');
       if (!content.trim() && !old.attachments.length)
         throw new BadRequestException('Message cannot be empty.');
+      const mentions = chat.isGroup
+        ? await resolveGroupMentions(tx, chatId, userId, content, old.mentions)
+        : [];
+      const oldTokens = new Set(old.mentions.map(({ token }) => token));
+      const oldRecipients = new Set(old.mentions.map(({ userId }) => userId));
+      const pendingRecipients = new Set(old.mentions.filter(({ unread }) => unread).map(({ userId }) => userId));
+      const added = mentions
+        .filter(({ token }) => !oldTokens.has(token))
+        .map((mention) => ({
+          ...mention,
+          unread: !oldRecipients.has(mention.userId) || pendingRecipients.has(mention.userId),
+        }));
       const message = await tx.message.update({
         where: { id: messageId },
-        data: { content, editedAt: new Date() },
+        data: {
+          content,
+          editedAt: new Date(),
+          mentions: old.mentions.length || added.length ? {
+            deleteMany: { token: { notIn: mentions.map(({ token }) => token) } },
+            createMany: added.length ? { data: added } : undefined,
+          } : undefined,
+        },
         include: messageInclude,
       });
-      return { message, users };
+      return {
+        message,
+        users,
+        newlyMentioned: added.map(({ userId }) => userId).filter((id) => !oldRecipients.has(id)),
+      };
     });
-    await this.gateway.messageEdited(message, users);
+    await this.gateway.messageEdited(message, users, newlyMentioned);
     const [data] = await redactHiddenReferences(this.prisma, [message], userId);
     return { data, message: 'Message edited' };
   }

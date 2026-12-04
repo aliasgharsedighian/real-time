@@ -45,6 +45,7 @@ model User {
   savedChat   Chat? @relation("SavedChatOwner")
   messages    Message[]
   reactions MessageReaction[]
+  mentions MessageMention[]
   forwardedMessages Message[] @relation("ForwardOrigin")
   messageReadStatuses MessageReadStatus[] 
   createdAt   DateTime        @default(now())
@@ -179,6 +180,7 @@ model Message {
   createdAt DateTime @default(now())
   readStatuses MessageReadStatus[]
   reactions MessageReaction[]
+  mentions MessageMention[]
   hiddenFor MessageVisibility[]
   reactionVersion Int @default(0)
 
@@ -186,6 +188,18 @@ model Message {
   @@index([savedFromId])
   @@index([chatId, id])
   @@index([chatId, createdAt, id])
+}
+
+model MessageMention {
+  messageId Int
+  userId Int
+  token String
+  unread Boolean @default(true)
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, token])
+  @@index([userId, unread])
 }
 
 model MessageReaction {

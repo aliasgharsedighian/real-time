@@ -38,14 +38,14 @@ Chat IDs and message IDs are positive integers. Call and attachment IDs are UUID
 | Event | Payload | Successful acknowledgement and behavior |
 | --- | --- | --- |
 | `session:renew` | `{ token }` | `{ ok: true }` for a valid access JWT for the same active account and session. A later expiry replaces the current deadline. Returns `{ ok: false }` for invalid tokens, other sessions or expired connections. |
-| `chat:list` | None | `ChatListEntry[]`. Includes the authenticated account’s private Saved Messages room and personal unread group replies and unread reactions in direct or group chats. Also emits `chat:list` to the requesting socket. |
+| `chat:list` | None | `ChatListEntry[]`. Includes the authenticated account’s private Saved Messages room and personal pending group mentions, unread group replies and unread reactions in direct or group chats. Also emits `chat:list` to the requesting socket. |
 | `chat:join` | `{ chatId }` | `{ chatId }`. Requires membership. Emits `chat:joined` and replays active typing entries to the requester. |
 | `chat:leave` | `{ chatId }` | `{ ok: true }`. Leaves the socket room and clears that socket's typing state. |
 | `chat:presence` | `{ chatId }` | Viewer-specific `PresenceSnapshot`. Requires membership. Also emits the snapshot to the requester. Deleted accounts are omitted. If either account has blocked the other, the viewer receives the masked projection for that peer. |
 | `typing:list` | None | `TypingEntry[]` for the user's chats. Also emits `typing:list` to the requester. |
 | `typing:start` | `{ chatId }` | `{ ok: true }` when applied. Requires membership, a joined room and a writable conversation. Acknowledgement may be skipped if the socket has left or a newer update supersedes it. The server derives the display name. |
 | `typing:stop` | `{ chatId }` | Requires membership and a joined room. An acknowledgement can be skipped if the socket left or a newer update superseded it. |
-| `message:send` | `{ chatId, content, attachmentId?, attachmentIds?, replyToId?, replyToPhotoId? }` | `Message`. Requires membership and a writable conversation. A direct block returns `{ message }` and emits `error` to the sender. The message is `This user has blocked you.` if the peer blocked the sender, or `You blocked this user. Unblock them to send messages.` for a block initiated by the sender alone. Group sends succeed for eligible recipients. Send text or a draft attachment. `content` is a string of at most 10,000 characters. Use only one attachment field. Multiple attachments must be images, up to 10. Documents uploaded via REST use the single attachment field. To reply to one photo, supply its attachment UUID as `replyToPhotoId` along with `replyToId`. The reply target must be visible to the sender in the same chat. The photo must belong to that message. |
+| `message:send` | `{ chatId, content, attachmentId?, attachmentIds?, replyToId?, replyToPhotoId? }` | `Message`. Requires membership and a writable conversation. A direct block returns `{ message }` and emits `error` to the sender. The message is `This user has blocked you.` if the peer blocked the sender, or `You blocked this user. Unblock them to send messages.` for a block initiated by the sender alone. Group sends succeed for eligible recipients. Send text or a draft attachment. `content` is a string of at most 10,000 characters. Use only one attachment field. Multiple attachments must be images, up to 10. Documents uploaded via REST use the single attachment field. To reply to one photo, supply its attachment UUID as `replyToPhotoId` along with `replyToId`. The reply target must be visible to the sender in the same chat. The photo must belong to that message. Standalone group handles are resolved to current active members. See group mentions below. |
 | `message:read` | `{ chatId, messageIds }` | `Receipt[]`. Requires membership. Up to 1,000 message IDs. Messages hidden for the reader are skipped. |
 | `message:read-through` | `{ chatId, throughMessageId }` | `{ unreadCount: number }`. Requires membership. The cursor identifies a visible message in the chat. Hidden messages are excluded from the updated receipts and unread count. |
 | `notification:presence` | `{ active: boolean, chatId: number \| null }` | `{ ok: true }`, or `{ ok: false }` on failure. An invalid `active` is ignored without acknowledgement. The web client reports a visible dashboard as active, including an unfocused visible window. A chat counts as open only when the socket has joined its room. |
@@ -74,7 +74,7 @@ to 65,536 characters.
 | `session:expiring` | None | Sent to the current socket up to 60 seconds before its access JWT expires. Refresh over HTTP, then send `session:renew` on this connection. |
 | `session:revoked` | None | Sent to sockets whose sessions were revoked after the transaction commits. Logout and per-device revocation affect one session. Administrative suspension or a change to the account email/phone revokes all sessions and disconnects all its devices. The client clears its local session. |
 | `account:deleted` | None | All connected devices of the deleted account after deletion commits. Clear the session. The server then disconnects these sockets. |
-| `chat:inbox-updated` | `{ chatId }` | The reader’s devices after message receipts change, or the message author’s devices when their unread reaction summary may have changed. Refresh `chat:list`. |
+| `chat:inbox-updated` | `{ chatId }` | The reader’s devices after message receipts change, after they dismiss a pending mention, or the message author’s devices when their unread reaction summary may have changed. Refresh `chat:list`. |
 | `chat:hidden` | `{ chatId }` | Requesting account’s devices after personal conversation deletion. Clear the local conversation and refresh the chat list. Membership remains active. |
 | `chat:removed` | `{ chatId }` | Removed users' devices. The server also evicts their sockets from the chat room. |
 | `chat:presence` | `PresenceSnapshot` | Full snapshots go to the requester. Single-user updates go to joined sockets, excluding blocked pairs. Creating or removing a block refreshes each account's view of the other across their shared chats on all connected devices. |
@@ -87,7 +87,7 @@ to 65,536 characters.
 | `message:reactions` | `ReactionState` | Devices of participants who can see the message after a reaction changes on a regular message or a group photo change. |
 | `message:updated` | `Message` | Devices of participants who can see the message. Hidden reply targets are omitted per account. |
 | `message:deleted` | `{ chatId, messageIds: number[] }` | Requesting account’s devices for personal deletion, or all participants’ devices for permanent deletion. |
-| `notification:new` | `ChatNotification` | One socket reporting a visible dashboard for an unmuted recipient who can see the message, when no active socket for that account has joined and reported the target chat as open. Hidden messages are also excluded from FCM. The server rechecks routing before each FCM batch. |
+| `notification:new` | `ChatNotification` | One socket reporting a visible dashboard for a recipient who can see the message and is unmuted or mentioned, when no active socket for that account has joined and reported the target chat as open. Hidden messages are also excluded from FCM. The server rechecks routing before each FCM batch. |
 | `call:updated` | `Call` | Caller and callee devices |
 | `call:accepted` | `Call` | Caller and accepting callee sockets |
 | `call:signal` | `{ id, signal }` | Other participating call socket |
@@ -109,6 +109,37 @@ it with the message window endpoint. Normal read receipts clear replies. To
 acknowledge reactions, send the supplied version to
 `PUT /api/v1/realtime/chats/:id/messages/:messageId/reactions/read` with the
 same account’s bearer token.
+
+### Group mentions
+
+A new group message resolves standalone, case-sensitive `@username` tokens
+and `@user-<id>` handles against current active members other than the sender.
+The member's nullable `user.username` is exposed in the chat roster. The
+server stores each recognized token with its target user ID and includes
+`mentions: [{ token, userId }]` in full message payloads. Plain text, historic
+messages and forwards can carry an empty array. A repeated token is stored
+once. Editing preserves retained targets and their pending state, removes
+deleted tokens and resolves new ones.
+
+For each eligible mentioned recipient, the usual in-app or push routing
+applies even when the group is muted. Editing a message can notify recipients
+newly mentioned by the edit. The existing active-chat suppression and
+personal visibility rules apply. Mention notifications use the usual
+`ChatNotification` payload and identify the mention in `body`.
+
+`attention.mentions` is scoped to the signed-in recipient and counts
+distinct visible group messages. It points to the oldest pending mention.
+To dismiss that target after navigation, use
+`PUT /api/v1/realtime/chats/:id/messages/:messageId/mentions/read`.
+Ordinary message receipts are independent.
+
+```ts
+const message = await socket.emitWithAck('message:send', {
+  chatId: 42,
+  content: 'Can you review this, @alice?',
+});
+console.log(message.mentions); // [{ token: '@alice', userId: 17 }]
+```
 
 ```ts
 type TypingEntry = { chatId: number; userId: number; username: string };

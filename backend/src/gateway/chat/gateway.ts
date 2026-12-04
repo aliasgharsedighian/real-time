@@ -405,7 +405,10 @@ export class ChatGateway implements OnGatewayInit {
       return this.failure(client, error, 'chat:presence');
     }
   }
-  async broadcast(message: SentMessage & { replyToId?: number | null }) {
+  async broadcast(
+    message: SentMessage & { replyToId?: number | null },
+    onlyMentioned?: number[],
+  ) {
     const room = `chat:${message.chatId}`;
     const hidden = await this.prisma.messageVisibility.findMany({
       where: { messageId: { in: [message.id, ...(message.replyToId == null ? [] : [message.replyToId])] } },
@@ -423,12 +426,13 @@ export class ChatGateway implements OnGatewayInit {
     } else {
       this.server.to(room).except(excludedRooms).emit('message:new', message);
     }
-    this.notifications.dispatch(this.server, message, excluded);
+    this.notifications.dispatch(this.server, message, excluded, onlyMentioned);
   }
 
   async messageEdited(
     message: SentMessage & { replyToId: number | null },
     users: number[],
+    newlyMentioned: number[] = [],
   ) {
     const hidden = await this.prisma.messageVisibility.findMany({
       where: {
@@ -447,6 +451,8 @@ export class ChatGateway implements OnGatewayInit {
         );
     }
     this.notifyChatChanged(message.chatId, users);
+    if (newlyMentioned.length && this.server)
+      this.notifications.dispatch(this.server, message, [...hiddenMessage], newlyMentioned);
   }
 
   chatHidden(chatId: number, userId: number) {

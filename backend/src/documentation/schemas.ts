@@ -178,6 +178,7 @@ export const schemas = {
     profile: nullable(object({ ...profileSummary, showLastSeen: boolean })),
   }),
   ChatUser: chatUser,
+  ChatMemberUser: object({ ...chatUser.properties, username: nullable(text) }),
   BlockedUser: object({
     ...user,
     profile: nullable(object({
@@ -193,7 +194,7 @@ export const schemas = {
     role: memberRole,
     joinedAt: timestamp,
     muted: boolean,
-    user: component('ChatUser'),
+    user: component('ChatMemberUser'),
   }),
   Chat: object(chat),
   ChatWithMembers: object({
@@ -210,16 +211,17 @@ export const schemas = {
       ...object(
         {
           replies: object({ count: integer, messageId: integer }),
+          mentions: object({ count: integer, messageId: integer }),
           reactions: object({
             count: integer,
             messageId: integer,
             reactionVersion: integer,
           }),
         },
-        ['replies', 'reactions'],
+        ['replies', 'reactions', 'mentions'],
       ),
       description:
-        'Personal unread replies in groups and unread reactions in direct or group chats. Each category counts messages and identifies its oldest target.',
+        'Personal pending mentions and unread replies in groups, and unread reactions in direct or group chats. Each category counts messages and identifies its oldest target.',
     },
     messages: array(
       object({ ...message, attachments: array(component('Attachment')), sender: component('ChatUser') }),
@@ -274,6 +276,10 @@ export const schemas = {
     readAt: timestamp,
     user: component('ReaderUser'),
   }),
+  Mention: object({
+    token: { ...text, example: '@alice' },
+    userId: integer,
+  }),
   Reaction: object({
     userId: integer,
     emoji: { ...text, example: '👍' },
@@ -300,13 +306,18 @@ export const schemas = {
       attachments: array(component('Attachment')),
       readStatuses: array(component('Receipt')),
       reactions: array(component('Reaction')),
+      mentions: array(component('Mention')),
       forwardedFrom: nullable(chatUser),
       savedFrom: nullable(object({ id: integer, chatId: integer })),
       replyTo: component('ReplyMessage'),
     },
     ['readStatuses'],
   ),
-  UnreadMessage: object({ ...message, sender: object({ ...user, deletedAt }) }),
+  UnreadMessage: object({
+    ...message,
+    mentions: array(component('Mention')),
+    sender: object({ ...user, deletedAt }),
+  }),
   PinnedMessage: object({
     id: integer,
     content: text,

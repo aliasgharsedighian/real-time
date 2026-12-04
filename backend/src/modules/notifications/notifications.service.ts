@@ -20,6 +20,7 @@ export interface SentMessage {
   kind?: string;
   createdAt: Date;
   attachments?: { kind: string }[];
+  mentions?: { userId: number }[];
   sender?: {
     email: string | null;
     profile: { firstname: string | null; lastname: string | null } | null;
@@ -81,22 +82,35 @@ export class NotificationsService {
   }
 
   // Called after commit, detached from message acknowledgements and HTTP responses.
-  dispatch(server: Server, message: SentMessage, excludedUserIds: number[]) {
+  dispatch(
+    server: Server,
+    message: SentMessage,
+    excludedUserIds: number[],
+    onlyMentioned?: number[],
+  ) {
     if (message.kind && message.kind !== 'TEXT') return;
-    void this.deliver(server, message, excludedUserIds).catch((error: unknown) => {
+    void this.deliver(server, message, excludedUserIds, onlyMentioned).catch((error: unknown) => {
       this.logs.record('warn', 'notification.dispatch_failed', 'notifications', {
         errorCode: operationalErrorCode(error),
       });
     });
   }
-  private async deliver(server: Server, message: SentMessage, excludedUserIds: number[]) {
+  private async deliver(
+    server: Server,
+    message: SentMessage,
+    excludedUserIds: number[],
+    onlyMentioned?: number[],
+  ) {
     const chat = await this.prisma.chat.findUnique({
       where: { id: message.chatId },
       select: {
         isGroup: true,
         name: true,
         participants: {
-          where: { user: { deletedAt: null }, userId: { notIn: excludedUserIds } },
+          where: {
+            user: { deletedAt: null, disabledAt: null },
+            userId: { notIn: excludedUserIds, in: onlyMentioned },
+          },
           select: { userId: true, muted: true },
         },
       },
@@ -114,6 +128,7 @@ export class NotificationsService {
       attachments: message.attachments ?? [],
     });
     const pushRecipients: number[] = [];
+    const mentioned = new Set(message.mentions?.map(({ userId }) => userId));
     const notification = (recipientId: number): ChatNotification => ({
       type: 'chat.message',
       messageId: String(message.id),
@@ -121,7 +136,7 @@ export class NotificationsService {
       senderId: String(message.senderId),
       recipientId: String(recipientId),
       title: chat.isGroup ? chat.name || 'Group' : senderName,
-      body: chat.isGroup ? `${senderName}: ${body}` : body,
+      body: chat.isGroup ? `${senderName}${mentioned.has(recipientId) ? ' mentioned you' : ''}: ${body}` : body,
       senderName,
       mediaKind: message.attachments?.[0]?.kind || 'TEXT',
       createdAt: message.createdAt.toISOString(),
@@ -135,13 +150,12 @@ export class NotificationsService {
       return destination.mode;
     };
     for (const { userId, muted } of chat.participants) {
-      server
-        .to(`user:${userId}`)
-        .emit('chat:updated', {
+      if (!onlyMentioned)
+        server.to(`user:${userId}`).emit('chat:updated', {
           chatId: message.chatId,
           messageId: message.id,
         });
-      if (userId === message.senderId || muted) continue;
+      if (userId === message.senderId || (muted && !mentioned.has(userId))) continue;
       if (route(userId) === 'push') pushRecipients.push(userId);
     }
     if (!this.push.configured || !pushRecipients.length) return;

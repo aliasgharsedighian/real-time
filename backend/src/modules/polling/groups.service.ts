@@ -9,13 +9,14 @@ import { Prisma, type Message } from '@prisma/client';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { ChatGateway } from '../../gateway/chat/gateway';
 import { lockChatAccounts, messageVisibilityForSend } from '../../gateway/chat/chat-access';
-import { chatUserSelect } from './message-include';
+import { chatMemberUserSelect, chatUserSelect, messageInclude } from './message-include';
+import { resolveGroupMentions } from './message-mentions';
 import { CreateChatRequestDto } from './polling.request.dto';
 import { requireContactSpace } from '../admin/entitlements';
 
 const includeMembers = {
   participants: {
-    include: { user: { select: chatUserSelect } },
+    include: { user: { select: chatMemberUserSelect } },
   },
 } satisfies Prisma.ChatInclude;
 
@@ -50,7 +51,7 @@ export class GroupsService {
       );
     if (isGroup && !dto.name?.trim())
       throw new BadRequestException('A group name is required.');
-    const chat = await this.prisma.$transaction(async (tx) => {
+    const { chat, initialMention } = await this.prisma.$transaction(async (tx) => {
       await lockChatAccounts(tx, ids);
       await this.validateUsers(tx, ids);
       if (!isGroup) {
@@ -62,7 +63,7 @@ export class GroupsService {
           },
           include: includeMembers,
         });
-        if (existing) return existing;
+        if (existing) return { chat: existing };
         for (const id of ids) await requireContactSpace(tx, id);
       }
       const created = await tx.chat.create({
@@ -79,11 +80,20 @@ export class GroupsService {
         include: includeMembers,
       });
       const content = dto.firstMessage?.trim();
-      if (content) {
-        const hiddenFor = await messageVisibilityForSend(tx, created.id, userId);
-        await tx.message.create({ data: { chatId: created.id, senderId: userId, content, hiddenFor } });
-      }
-      return created;
+      if (!content) return { chat: created };
+      const hiddenFor = await messageVisibilityForSend(tx, created.id, userId);
+      const mentions = isGroup ? await resolveGroupMentions(tx, created.id, userId, content) : [];
+      const message = await tx.message.create({
+        data: {
+          chatId: created.id,
+          senderId: userId,
+          content,
+          hiddenFor,
+          mentions: mentions.length ? { createMany: { data: mentions } } : undefined,
+        },
+        include: messageInclude,
+      });
+      return { chat: created, initialMention: mentions.length ? message : undefined };
     });
     if (isGroup)
       this.logs.record('info', 'group.created', 'groups', {
@@ -91,6 +101,8 @@ export class GroupsService {
         chatId: chat.id,
       });
     this.gateway.notifyChatChanged(chat.id, ids);
+    if (initialMention)
+      await this.gateway.broadcast(initialMention, initialMention.mentions.map(({ userId }) => userId));
     return { statusCode: 201, message: 'Chat ready', data: chat };
   }
 

@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   profile: vi.fn(),
   reaction: vi.fn(),
   readReactions: vi.fn(),
+  readMentions: vi.fn(),
   pins: vi.fn(),
   setPin: vi.fn(),
 }));
@@ -60,6 +61,7 @@ vi.mock("./api", () => ({
   getBlockedUsers: async () => [],
   setMessageReaction: (...args: unknown[]) => mocks.reaction(...args),
   readMessageReactions: (...args: unknown[]) => mocks.readReactions(...args),
+  readMessageMentions: (...args: unknown[]) => mocks.readMentions(...args),
   getPinnedMessages: (...args: unknown[]) => mocks.pins(...args),
   setMessagePin: (...args: unknown[]) => mocks.setPin(...args),
   getHistory: (...args: unknown[]) => mocks.history(...args),
@@ -1422,6 +1424,60 @@ describe("chat attachments", () => {
       ).toBeNull(),
     );
   });
+  it("filters group mentions by name, inserts the selected handle and opens its profile", async () => {
+    const users = [
+      { userId: 2, user: { id: 2, email: null, username: "mina", profile: { firstname: "مینا" } } },
+      { userId: 3, user: { id: 3, email: null, profile: { firstname: "Reza" } } },
+    ];
+    const chat = { id: 3, isGroup: true, name: "Group", participants: users };
+    mocks.chats.mockResolvedValue([chat]);
+    mocks.history.mockResolvedValue({
+      chat,
+      users,
+      messages: [{
+        id: 22, chatId: 3, senderId: 3, content: "Hi @mina!",
+        createdAt: "2026-11-04T10:00:00Z",
+        mentions: [{ token: "@mina", userId: 2 }],
+      }],
+      unreadIds: [],
+    });
+    mocks.profile.mockResolvedValue(users[0].user);
+
+    setup();
+    const input = await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.change(input, { target: { value: "Hello @" } });
+    expect(within(screen.getByRole("listbox")).getAllByRole("option")).toHaveLength(2);
+    fireEvent.change(input, { target: { value: "Hello @مي" } });
+    expect(within(screen.getByRole("listbox")).getAllByRole("option")).toHaveLength(1);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect((input as HTMLTextAreaElement).value).toBe("Hello @mina ");
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "View profile of @mina" }));
+    expect(await screen.findByRole("dialog", { name: "User info" })).toBeTruthy();
+    expect(mocks.profile).toHaveBeenCalledWith(2, expect.any(AbortSignal));
+  });
+
+  it.each([true, false])("opens and dismisses a muted group's mention (from list=%s)", async (fromList) => {
+    const chat = { id: 3, isGroup: true, muted: true, name: "Muted group", participants: [], messages: [] };
+    const mention = { id: 60, chatId: 3, senderId: 2, content: "@me older message", createdAt: "2026-11-04T10:00:00Z" };
+    mocks.chats.mockResolvedValue([{ ...chat, attention: { mentions: { count: 1, messageId: mention.id } } }]);
+    mocks.history.mockResolvedValue({ chat, messages: [], users: [], unreadIds: [] });
+    mocks.window.mockResolvedValue({ messages: [mention], beforeId: null, afterId: null });
+    mocks.readMentions.mockImplementation(async () => { mocks.chats.mockResolvedValue([chat]); });
+
+    setup(undefined, fromList ? "/dashboard" : undefined);
+    const indicator = fromList
+      ? await screen.findByRole("link", { name: "unread mentions (1)" })
+      : await screen.findByRole("button", { name: "Go to unread mentions (1)" });
+    fireEvent.click(indicator);
+    await screen.findByText(mention.content);
+    expect(mocks.window).toHaveBeenCalledWith(3, { aroundId: mention.id }, expect.any(AbortSignal));
+    await waitFor(() => expect(mocks.readMentions).toHaveBeenCalledWith(3, mention.id));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Go to unread mentions (1)" })).toBeNull());
+  });
+
   it("opens the exact reply from the conversation list badge", async () => {
     const group = {
       id: 3,

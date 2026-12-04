@@ -3,6 +3,7 @@ import { deletedPeer } from "./chat-identity";
 import { ReactionChips } from "./components/ReactionPicker";
 import { MessageReaders } from "./components/MessageReaders";
 import { UserInfoDialog } from "./components/UserInfoDialog";
+import { MessageText, useMentionPicker } from "./components/MessageMentions";
 import {
   applyReactionUpdate,
   keepLatestReactions,
@@ -18,6 +19,7 @@ import {
   forwardMessages,
   getPinnedMessages,
   getMessageWindow,
+  readMessageMentions,
   readMessageReactions,
   setMessagePin,
   setMessageReaction,
@@ -31,7 +33,7 @@ import {
 } from "./components/MessageActions";
 import { getSocket } from "./socket";
 import { holdSocketForOperation } from "./socket-activity";
-import { AtSign, Heart, Reply, Pencil, Forward, Trash2, ArrowUpRight } from "lucide-react";
+import { AtSign, Heart, MessageSquareReply, Reply, Pencil, Forward, Trash2, ArrowUpRight } from "lucide-react";
 import { Media, LocalPreview, useFileUrl } from "@/features/uploads/Media";
 import { MusicMessage } from "./components/MusicPlayback";
 import { VoiceMessage } from "./components/VoicePlayback";
@@ -87,7 +89,7 @@ import {
 import { useChatRoom } from "./hooks/use-chat-room";
 import { useChatList } from "./hooks/use-chat-list";
 
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { useVoiceRecorder } from "./hooks/use-voice-recorder";
 const EmojiPicker = lazy(() => import("./components/ChatEmojiPicker"));
 
@@ -254,6 +256,13 @@ function ChatRoom({ chatId }: { chatId: number }) {
   }>();
   const [sendError, setSendError] = useState("");
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const mentionPicker = useMentionPicker(
+    history.data?.chat?.isGroup ? inboxChat?.participants ?? history.data.users : undefined,
+    user?.id,
+    input,
+    setInput,
+    textarea,
+  );
   const mountComposer = useCallback((element: HTMLTextAreaElement | null) => {
     textarea.current = element;
     // Run once when the actual input mounts, including after history loads.
@@ -349,13 +358,15 @@ function ChatRoom({ chatId }: { chatId: number }) {
   );
 
   const jumpToActivity = useCallback(
-    async ({ messageId, reactionVersion }: Omit<UnreadActivity, "count">) => {
+    async ({ messageId, reactionVersion, mention }: Omit<UnreadActivity, "count">) => {
       try {
         await focusMessage(messageId);
         if (reactionVersion !== undefined) {
           await readMessageReactions(chatId, messageId, reactionVersion);
-          await cache.invalidateQueries({ queryKey: chatKeys.list(identity) });
         }
+        if (mention) await readMessageMentions(chatId, messageId);
+        if (mention || reactionVersion !== undefined)
+          await cache.invalidateQueries({ queryKey: chatKeys.list(identity) });
       } catch (error) {
         if (!(error instanceof DOMException && error.name === "AbortError"))
           toast.error(errorMessage(error));
@@ -1269,7 +1280,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
                                     className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
                                     dir="auto"
                                   >
-                                    {message.content}
+                                    <MessageText message={message} currentUserId={user?.id} selecting={selected.length > 0} />
                                   </span>
                                 )}
                                 <div className="flex items-end gap-2">
@@ -1354,7 +1365,8 @@ function ChatRoom({ chatId }: { chatId: number }) {
           <div className="pointer-events-none absolute right-4 bottom-4 z-10 flex flex-col items-center gap-5 sm:right-6">
             {([
               [attention?.reactions, Heart, "unread reactions"],
-              [attention?.replies, AtSign, "unread replies"],
+              [attention?.replies, MessageSquareReply, "unread replies"],
+              [attention?.mentions, AtSign, "unread mentions"],
             ] as const).map(([activity, Icon, label]) =>
               activity && (
                 <Button
@@ -1364,9 +1376,9 @@ function ChatRoom({ chatId }: { chatId: number }) {
                   size="icon"
                   aria-label={`Go to ${label} (${activity.count})`}
                   title={`Go to ${label}`}
-                  className="pointer-events-auto relative size-12 rounded-full border border-border bg-card text-brand shadow-lg"
+                  className={`pointer-events-auto relative size-12 rounded-full border border-border bg-card shadow-lg ${label === "unread mentions" ? "text-teal-800 dark:text-teal-300" : "text-brand"}`}
                   disabled={history.navigating}
-                  onClick={() => void jumpToActivity(activity)}
+                  onClick={() => void jumpToActivity({ ...activity, mention: label === "unread mentions" ? true : undefined })}
                 >
                   <Icon className="size-6" />
                   <span
@@ -1570,30 +1582,44 @@ function ChatRoom({ chatId }: { chatId: number }) {
               </PopoverContent>
             </Popover>
             <div className="flex min-w-0 flex-1 items-end rounded-md border border-input bg-background/80 pr-1 shadow-inner focus-within:ring-2 focus-within:ring-ring">
-              <textarea
-                ref={mountComposer}
-                id="message-input"
-                rows={1}
-                maxLength={10000}
-                aria-busy={pending}
-                disabled={voice.active}
-                className="block min-h-11 max-h-36 min-w-0 w-full flex-1 resize-none bg-transparent px-4 py-2.5 text-base outline-none placeholder:text-muted-foreground"
-                dir="auto"
-                value={input}
-                onChange={(event) => setInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (
-                    event.key === "Enter" &&
-                    !event.shiftKey &&
-                    !window.matchMedia("(pointer: coarse)").matches &&
-                    !event.nativeEvent.isComposing
-                  ) {
-                    event.preventDefault();
-                    void submit();
-                  }
-                }}
-                placeholder="Write your message…"
-              />
+              <Popover open={mentionPicker.open} onOpenChange={(open) => {
+                if (!open) mentionPicker.close();
+              }}>
+                <PopoverAnchor asChild>
+                  <textarea
+                    {...mentionPicker.inputProps}
+                    ref={mountComposer}
+                    id="message-input"
+                    rows={1}
+                    maxLength={10000}
+                    aria-busy={pending}
+                    disabled={voice.active}
+                    className="block min-h-11 max-h-36 min-w-0 w-full flex-1 resize-none bg-transparent px-4 py-2.5 text-base outline-none placeholder:text-muted-foreground"
+                    dir="auto"
+                    value={input}
+                    onChange={(event) => {
+                      setInput(event.target.value);
+                      mentionPicker.track(event.currentTarget);
+                    }}
+                    onSelect={(event) => mentionPicker.track(event.currentTarget)}
+                    onBlur={mentionPicker.close}
+                    onKeyDown={(event) => {
+                      if (mentionPicker.onKeyDown(event)) return;
+                      if (
+                        event.key === "Enter" &&
+                        !event.shiftKey &&
+                        !window.matchMedia("(pointer: coarse)").matches &&
+                        !event.nativeEvent.isComposing
+                      ) {
+                        event.preventDefault();
+                        void submit();
+                      }
+                    }}
+                    placeholder="Write your message…"
+                  />
+                </PopoverAnchor>
+                {mentionPicker.popup}
+              </Popover>
               <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
                 <PopoverTrigger asChild>
                   <Button

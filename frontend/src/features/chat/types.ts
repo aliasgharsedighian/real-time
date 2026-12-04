@@ -61,6 +61,7 @@ export interface Message {
   sender?: User;
   readStatuses?: ReadReceipt[];
   reactions?: Reaction[];
+  mentions?: { token: string; userId: number }[];
   reactionVersion?: number;
   pinnedAt?: string | null;
 }
@@ -83,6 +84,7 @@ export interface UnreadActivity {
   count: number;
   messageId: number;
   reactionVersion?: number;
+  mention?: true;
 }
 
 export interface Chat {
@@ -97,7 +99,7 @@ export interface Chat {
   participants: Participant[];
   messages: Message[];
   _count?: { messages: number };
-  attention?: { replies?: UnreadActivity; reactions?: UnreadActivity };
+  attention?: { replies?: UnreadActivity; reactions?: UnreadActivity; mentions?: UnreadActivity };
 }
 export type ChatDetails = Omit<Chat, "messages" | "_count">;
 

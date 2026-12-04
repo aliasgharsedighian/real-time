@@ -81,6 +81,26 @@ kaf. PostgreSQL trigram word similarity also allows approximate matches.
 Invalid input returns 400, an invalid session returns 401, rate-limited
 requests return 429 and a database statement timeout returns 503.
 
+## Group mentions
+
+Sending through `POST /api/v1/realtime/polling` or `message:send` resolves
+standalone group member handles in text and captions. This also applies to
+an initial group `firstMessage` in `POST /api/v1/realtime/polling/create-chat`. Message history, unread
+messages, sync, message windows and edit responses include
+`mentions: [{ token, userId }]` on full messages. The chat roster exposes the
+member's nullable `user.username`. Edits preserve retained mentions, remove
+deleted mentions and resolve new handles. See the [Socket.IO reference](../backend/src/documentation/socket-io.md#group-mentions)
+for resolution and notification rules.
+
+The HTTP chat list and Socket.IO `chat:list` provide the recipient's optional
+`attention.mentions: { count, messageId }`. A normal message read leaves the
+mention pending. Send the authenticated
+`PUT /api/v1/realtime/chats/:id/messages/:messageId/mentions/read` with no body
+to dismiss the caller's mentions for that message. It is safe to retry and
+returns HTTP 200 with `{ message, data: null }`. A message outside a visible
+group or a caller outside the group returns 404. On a change, the caller's
+devices receive `chat:inbox-updated`.
+
 ## User blocks
 
 The authenticated `GET /api/v1/realtime/blocked-users` lists the caller's

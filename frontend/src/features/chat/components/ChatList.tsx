@@ -6,6 +6,7 @@ import {
   AtSign,
   BellOff,
   Heart,
+  MessageSquareReply,
   Users,
   MessageCircle,
   SquarePen,
@@ -34,7 +35,8 @@ function hasUnread(chat: Chat) {
   return !!(
     chat._count?.messages ||
     chat.attention?.replies ||
-    chat.attention?.reactions
+    chat.attention?.reactions ||
+    chat.attention?.mentions
   );
 }
 
@@ -246,16 +248,17 @@ export function ChatList() {
                 <div className={`pointer-events-none z-10 col-start-3 row-start-2 flex min-w-0 items-center justify-end gap-1 self-start ${chat.savedOwnerId ? "" : "min-h-6 pr-6"}`}>
                   {([
                     [chat.attention?.reactions, Heart, "unread reactions"],
-                    [chat.attention?.replies, AtSign, "unread replies"],
+                    [chat.attention?.replies, MessageSquareReply, "unread replies"],
+                    [chat.attention?.mentions, AtSign, "unread mentions"],
                   ] as const).map(([activity, Icon, label]) =>
                     activity && (
                       <Link
                         key={label}
                         to={path}
-                        state={{ activityTarget: activity }}
+                        state={{ activityTarget: { ...activity, mention: label === "unread mentions" ? true : undefined } }}
                         aria-label={`${label} (${activity.count})`}
                         title={`${label} (${activity.count})`}
-                        className="pointer-events-auto flex min-h-6 min-w-6 items-center justify-center rounded-full bg-primary/10 px-1.5 text-brand hover:bg-primary/20"
+                        className={`pointer-events-auto flex min-h-6 min-w-6 items-center justify-center rounded-full px-1.5 ${label === "unread mentions" ? "bg-teal-500/15 text-teal-800 hover:bg-teal-500/25 dark:text-teal-300" : "bg-primary/10 text-brand hover:bg-primary/20"}`}
                       >
                         <Icon aria-hidden="true" className="size-3.5" />
                       </Link>
@@ -264,7 +267,7 @@ export function ChatList() {
                   {!!chat._count?.messages && (
                     <span
                       aria-label={`${chat._count.messages} unread messages`}
-                      className={`flex min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold ${chat.muted ? "bg-neutral-500 text-white dark:bg-neutral-700" : "bg-primary text-primary-foreground"}`}
+                      className={`flex min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold ${chat.attention?.mentions ? "bg-teal-700 text-white dark:bg-teal-300 dark:text-teal-950" : chat.muted ? "bg-neutral-500 text-white dark:bg-neutral-700" : "bg-primary text-primary-foreground"}`}
                     >
                       {chat._count.messages}
                     </span>

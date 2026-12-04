@@ -6,6 +6,9 @@ export const chatUserSelect = {
   profile: true,
 } as const;
 
+export const chatMemberUserSelect = { ...chatUserSelect, username: true } as const;
+export const messageMentions = { select: { token: true, userId: true } } as const;
+
 export const reactionSelect = {
   userId: true,
   emoji: true,
@@ -19,6 +22,7 @@ export const reactionSelect = {
   },
 } as const;
 export const messageRelations = {
+  mentions: messageMentions,
   reactions: { select: reactionSelect, orderBy: { userId: 'asc' } },
   savedFrom: { select: { id: true, chatId: true } },
   forwardedFrom: { select: chatUserSelect },

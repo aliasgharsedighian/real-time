@@ -12,6 +12,7 @@ export interface User {
   email: string | null;
   deletedAt?: string | null;
   phoneNumber?: string | null;
+  username?: string | null;
   role?: "USER" | "ADMIN";
   profile: Profile | null;
 }

@@ -795,6 +795,58 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
     },
   );
 
+  it('delivers mentions through mute and keeps personal mention activity until dismissed', async () => {
+    const chat = await create({ isGroup: true, name: 'Muted mentions', participant: [ids[1], ids[2]] });
+    const author = await socket(0);
+    const recipient = await socket(1);
+    const otherMember = await socket(2);
+    for (const index of [1, 2])
+      await http(index).patch(`chats/${chat.id}/mute`).send({ muted: true }).expect(200);
+    await recipient.emitWithAck('notification:presence', { active: true, chatId: null });
+
+    const token = '@user-' + ids[1];
+    const outsider = '@user-' + ids[3];
+    const notice = once(recipient, 'notification:new');
+    const message = await author.emitWithAck('message:send', {
+      chatId: chat.id,
+      content: `Hi ${token}, ${token}! email${outsider}.invalid ${outsider}`,
+    });
+    expect(message.mentions).toEqual([{ userId: ids[1], token }]);
+    await expect(notice).resolves.toMatchObject({
+      messageId: String(message.id),
+      recipientId: String(ids[1]),
+      body: expect.stringContaining('mentioned you'),
+    });
+    const loadChat = async (client: any) =>
+      (await client.emitWithAck('chat:list')).find((entry: { id: number }) => entry.id === chat.id);
+    expect((await loadChat(recipient)).attention.mentions).toEqual({ count: 1, messageId: message.id });
+    expect((await loadChat(otherMember)).attention.mentions).toBeUndefined();
+
+    await recipient.emitWithAck('message:read', { chatId: chat.id, messageIds: [message.id] });
+    expect((await loadChat(recipient)).attention.mentions.count).toBe(1);
+
+    const acknowledge = (index: number) => request(base)
+      .put(`/api/v1/realtime/chats/${chat.id}/messages/${message.id}/mentions/read`)
+      .auth(tokens[index], { type: 'bearer' });
+    await acknowledge(3).expect(404);
+    await acknowledge(2).expect(200);
+    expect((await loadChat(recipient)).attention.mentions.count).toBe(1);
+
+    const changed = once(recipient, 'chat:inbox-updated');
+    await acknowledge(1).expect(200);
+    await expect(changed).resolves.toEqual({ chatId: chat.id });
+    await acknowledge(1).expect(200);
+    expect((await loadChat(recipient)).attention.mentions).toBeUndefined();
+
+    const edited = await http(0).patch(`chats/${chat.id}/messages`)
+      .send({ messageId: message.id, content: `Edited ${token}` }).expect(200);
+    expect(edited.body.data.mentions).toEqual([{ userId: ids[1], token }]);
+    expect((await loadChat(recipient)).attention.mentions).toBeUndefined();
+    const removed = await http(0).patch(`chats/${chat.id}/messages`)
+      .send({ messageId: message.id, content: 'Mention removed' }).expect(200);
+    expect(removed.body.data.mentions).toEqual([]);
+  });
+
   it('shows unread group activity only to the author and preserves newer reactions on acknowledgement', async () => {
     const chat = await create({
       isGroup: true,
