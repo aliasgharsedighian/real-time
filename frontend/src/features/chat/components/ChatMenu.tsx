@@ -1,4 +1,4 @@
-import { Bookmark, Headphones, Menu, MessageCircle, Moon, Phone, Settings, UserRound, Users, UsersRound } from "lucide-react";
+import { Bookmark, Headphones, Menu, MessageCircle, Moon, Phone, Settings, UserRound, Users, UsersRound, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "@/features/auth/session-context";
@@ -59,6 +59,7 @@ export function ChatMenu({
       </SheetTrigger>
       <SheetContent
         side="left"
+        showCloseButton={false}
         aria-describedby={undefined}
         className={`w-[min(21rem,86vw)] gap-0 border-sidebar-border bg-sidebar text-sidebar-foreground max-md:touch-pan-y motion-reduce:animate-none motion-reduce:transition-none ${swipe.dragging || !open ? "transition-none" : "transition-[translate] duration-200"}`}
         style={offset ? { translate: `max(-100%, ${offset}px)` } : undefined}
@@ -74,72 +75,81 @@ export function ChatMenu({
         }}
       >
         <SheetTitle className="sr-only">BatGram menu</SheetTitle>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain max-md:touch-pan-y">
-          <header className="border-b border-sidebar-border bg-[radial-gradient(ellipse_at_top_left,var(--brand-halo),transparent_75%)] px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-5">
-            <IdentityAvatar
-              avatarId={user?.profile?.avatarId}
-              name={name}
-              className="size-16 border-2 text-xl"
-            />
-            <p className="mt-3 truncate pr-6 text-lg font-semibold" dir="auto">{name}</p>
-          </header>
-          <nav aria-label="BatGram navigation" className="space-y-2 px-3 py-3">
-            <div className="space-y-1">
+        <header className="relative shrink-0 border-b border-sidebar-border bg-[radial-gradient(ellipse_at_top_left,var(--brand-halo),transparent_75%)] px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-5">
+          <IdentityAvatar
+            avatarId={user?.profile?.avatarId}
+            name={name}
+            className="size-16 border-2 text-xl"
+          />
+          <p className="mt-3 truncate text-lg font-semibold" dir="auto">{name}</p>
+          <SheetClose asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Close BatGram menu"
+              className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 size-11 rounded-xl border border-sidebar-border bg-sidebar-accent text-brand hover:border-brand/50 hover:bg-brand/10 hover:text-brand"
+            >
+              <X className="size-5" aria-hidden="true" />
+            </Button>
+          </SheetClose>
+        </header>
+        <nav aria-label="BatGram navigation" className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-3">
+          <div className="space-y-1">
+            <SheetClose asChild>
+              <Link to="/dashboard" className={menuRow}><MessageCircle />Chats</Link>
+            </SheetClose>
+            <SheetClose asChild>
+              <Link to="/dashboard/profile" className={menuRow}><UserRound />My profile</Link>
+            </SheetClose>
+          </div>
+          <div className="space-y-1 border-t border-sidebar-border pt-2">
+            {openConversation && <>
+            <SheetClose asChild>
+              <button type="button" className={menuRow} onClick={() => { nextMode.current = "direct"; }}>
+                <MessageCircle />Direct message
+              </button>
+            </SheetClose>
+            <SheetClose asChild>
+              <button type="button" className={menuRow} onClick={() => { nextMode.current = "group"; }}>
+                <UsersRound />New group
+              </button>
+            </SheetClose>
+            <SheetClose asChild>
+              <button type="button" className={menuRow} onClick={() => { nextMode.current = "direct"; }}>
+                <Users />Contacts
+              </button>
+            </SheetClose>
+            </>}
+            <SheetClose asChild>
+              <Link to="/dashboard/calls" className={menuRow}><Phone />Calls</Link>
+            </SheetClose>
+            {savedChatId !== undefined && (
               <SheetClose asChild>
-                <Link to="/dashboard" className={menuRow}><MessageCircle />Chats</Link>
+                <Link to={`/dashboard/websocket/${savedChatId}`} className={menuRow}>
+                  <Bookmark />Saved Messages
+                </Link>
               </SheetClose>
-              <SheetClose asChild>
-                <Link to="/dashboard/profile" className={menuRow}><UserRound />My profile</Link>
-              </SheetClose>
+            )}
+          </div>
+          <div className="space-y-1 border-t border-sidebar-border pt-2">
+            <SheetClose asChild>
+              <Link to="/dashboard/settings" className={menuRow}><Settings />Settings</Link>
+            </SheetClose>
+            <div className="flex min-h-11 items-center gap-3 px-3 text-sm font-medium">
+              <Moon aria-hidden="true" className="size-5 text-brand" />
+              <label htmlFor="drawer-night-mode" className="flex-1 cursor-pointer">Night mode</label>
+              <Switch id="drawer-night-mode" checked={theme === "dark"} onCheckedChange={toggleTheme} />
             </div>
-            <div className="space-y-1 border-t border-sidebar-border pt-2">
-              {openConversation && <>
-              <SheetClose asChild>
-                <button type="button" className={menuRow} onClick={() => { nextMode.current = "direct"; }}>
-                  <MessageCircle />Direct message
-                </button>
-              </SheetClose>
-              <SheetClose asChild>
-                <button type="button" className={menuRow} onClick={() => { nextMode.current = "group"; }}>
-                  <UsersRound />New group
-                </button>
-              </SheetClose>
-              <SheetClose asChild>
-                <button type="button" className={menuRow} onClick={() => { nextMode.current = "direct"; }}>
-                  <Users />Contacts
-                </button>
-              </SheetClose>
-              </>}
-              <SheetClose asChild>
-                <Link to="/dashboard/calls" className={menuRow}><Phone />Calls</Link>
-              </SheetClose>
-              {savedChatId !== undefined && (
-                <SheetClose asChild>
-                  <Link to={`/dashboard/websocket/${savedChatId}`} className={menuRow}>
-                    <Bookmark />Saved Messages
-                  </Link>
-                </SheetClose>
-              )}
-            </div>
-            <div className="space-y-1 border-t border-sidebar-border pt-2">
-              <SheetClose asChild>
-                <Link to="/dashboard/settings" className={menuRow}><Settings />Settings</Link>
-              </SheetClose>
-              <div className="flex min-h-11 items-center gap-3 px-3 text-sm font-medium">
-                <Moon aria-hidden="true" className="size-5 text-brand" />
-                <label htmlFor="drawer-night-mode" className="flex-1 cursor-pointer">Night mode</label>
-                <Switch id="drawer-night-mode" checked={theme === "dark"} onCheckedChange={toggleTheme} />
-              </div>
-              <SheetClose asChild>
-                <Link to="/dashboard/tickets" className={menuRow}><Headphones />Tickets</Link>
-              </SheetClose>
-            </div>
-          </nav>
-          <footer className="mt-auto border-t border-sidebar-border px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <Brand className="w-32" />
-            <p className="mt-1 text-xs text-muted-foreground">Version {version}</p>
-          </footer>
-        </div>
+            <SheetClose asChild>
+              <Link to="/dashboard/tickets" className={menuRow}><Headphones />Tickets</Link>
+            </SheetClose>
+          </div>
+        </nav>
+        <footer className="shrink-0 border-t border-sidebar-border px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <Brand className="w-32" />
+          <p className="mt-1 text-xs text-muted-foreground">Version {version}</p>
+        </footer>
       </SheetContent>
     </Sheet>
   );
