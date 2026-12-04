@@ -1684,7 +1684,10 @@ function ChatRoom({ chatId }: { chatId: number }) {
                 onPointerCancel={voice.cancel}
                 onLostPointerCapture={voice.stop}
                 onKeyDown={(event) => {
-                  if (event.key === "Escape") voice.cancel();
+                  if (event.key === "Escape" && !event.defaultPrevented && voice.active) {
+                    event.preventDefault();
+                    voice.cancel();
+                  }
                   if (
                     (event.key === " " || event.key === "Enter") &&
                     !event.repeat

@@ -5,6 +5,7 @@ import { Providers } from "./providers";
 import { routes } from "./router";
 import { authenticate, getCurrentUser, revokeSession } from "@/features/auth/api";
 import { useSessionStore } from "@/features/auth/session-store";
+import { getHistory, getPinnedMessages } from "@/features/chat/api";
 import { clearNotificationSession } from "@/features/notifications/browser-push";
 
 vi.mock("@/features/uploads/api", () => ({
@@ -34,6 +35,11 @@ vi.mock("@/features/chat/socket", () => {
   };
   return { getSocket: () => socket, disconnectSocket: vi.fn(), setSocketActive: vi.fn() };
 });
+vi.mock("@/features/chat/api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/features/chat/api")>(),
+  getHistory: vi.fn(),
+  getPinnedMessages: vi.fn(),
+}));
 
 describe("application routes", () => {
   beforeEach(() => {
@@ -119,6 +125,49 @@ describe("application routes", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
     expect(clearNotificationSession).toHaveBeenCalled();
     expect(revokeSession).toHaveBeenCalledWith("test-session");
+  });
+
+  it("uses Escape to dismiss chat controls first, then close the conversation and keep its draft", async () => {
+    useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
+    vi.mocked(getHistory).mockResolvedValue({
+      chat: { id: 3, isGroup: false, createdAt: "2026-12-04T00:00:00Z", participants: [] },
+      messages: [],
+      unreadIds: [],
+      users: [],
+      nextPage: null,
+    });
+    vi.mocked(getPinnedMessages).mockResolvedValue([
+      { id: 1, content: "A pinned message", createdAt: "2026-12-04T00:00:00Z" },
+    ]);
+    const router = createMemoryRouter(routes, {
+      initialEntries: ["/dashboard/websocket/3"],
+    });
+    render(
+      <Providers>
+        <RouterProvider router={router} />
+      </Providers>,
+    );
+
+    const composer = await screen.findByPlaceholderText("Write your message…");
+    fireEvent.change(composer, { target: { value: "Unsent draft" } });
+    fireEvent.click(await screen.findByRole("button", { name: "View all pinned messages" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Back to conversation" }), { key: "Escape" });
+    expect(screen.queryByRole("button", { name: "Back to conversation" })).toBeNull();
+    expect(router.state.location.pathname).toBe("/dashboard/websocket/3");
+
+    fireEvent.click(screen.getByRole("button", { name: "Attach to message" }));
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Attachments" }), { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Attachments" })).toBeNull();
+    expect(router.state.location.pathname).toBe("/dashboard/websocket/3");
+
+    fireEvent.keyDown(composer, { key: "Escape", repeat: true });
+    fireEvent.keyDown(composer, { key: "Escape", isComposing: true });
+    expect(router.state.location.pathname).toBe("/dashboard/websocket/3");
+    fireEvent.keyDown(composer, { key: "Escape" });
+    expect(await screen.findByText("Select a chat to start messaging")).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: "Chat inbox" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/dashboard");
+    expect(sessionStorage.getItem("beam-draft:1:3")).toBe("Unsent draft");
   });
 
   it("dismisses the mobile menu on a left swipe while preserving vertical scrolling", async () => {

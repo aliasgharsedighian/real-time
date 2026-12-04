@@ -95,7 +95,9 @@ export function ActionMenu({
         className="absolute flex max-h-[calc(100dvh-16px)] flex-col gap-2"
         onPointerDown={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
+          if (event.defaultPrevented) return;
           if (event.key === "Escape" || event.key === "Tab") {
+            if (event.key === "Escape") event.preventDefault();
             onClose();
             return;
           }

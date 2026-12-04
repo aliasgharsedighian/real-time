@@ -83,7 +83,10 @@ export function ChatList() {
             <Input
               ref={searchInput}
               onKeyDown={(event) => {
-                if (event.key === "Escape") setSearch("");
+                if (event.key === "Escape" && !event.defaultPrevented && search) {
+                  event.preventDefault();
+                  setSearch("");
+                }
               }}
               className="h-11 rounded-xl border-sidebar-border bg-background/60 pr-10 pl-9 dark:bg-background/50"
               aria-label="Search conversations"

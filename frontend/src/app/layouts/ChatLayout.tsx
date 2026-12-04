@@ -90,6 +90,24 @@ function ChatLayoutContent() {
   });
   const cache = useQueryClient();
   const navigate = useNavigate();
+  const chatOpen = !!match;
+  useEffect(() => {
+    if (!chatOpen) return;
+    function closeChat(event: KeyboardEvent) {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat
+      ) return;
+      event.preventDefault();
+      navigate("/dashboard", { replace: true });
+    }
+
+    // Let dialogs, menus and other focused controls handle Escape first.
+    window.addEventListener("keydown", closeChat);
+    return () => window.removeEventListener("keydown", closeChat);
+  }, [chatOpen, navigate]);
   const room = isResourceUnavailable(history.error) ? undefined : history.data;
   const group = room?.chat?.isGroup ? room.chat : undefined;
   const saved = !!room?.chat?.savedOwnerId;
