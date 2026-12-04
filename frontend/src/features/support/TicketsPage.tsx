@@ -16,6 +16,13 @@ const statusClass = {
   closed: "border-border text-muted-foreground",
 };
 const textareaClass = "w-full resize-y rounded-xl border border-input bg-background px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-ring";
+const ticketPolling = {
+  refetchInterval: 60_000,
+  refetchIntervalInBackground: false,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+  retry: false,
+} as const;
 
 function TicketStatus({ status }: Pick<Ticket, "status">) {
   return <span className={`w-fit shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium ${statusClass[status]}`}>{statusLabels[status]}</span>;
@@ -59,11 +66,12 @@ function TicketList() {
   const query = useQuery({
     queryKey: [...queryKey, "list", page],
     queryFn: ({ signal }) => listTickets(page, signal),
+    ...ticketPolling,
   });
   const creation = useMutation({
     mutationFn: () => createTicket(topic as Topic, description, file),
     onSuccess: ({ id }) => {
-      void cache.invalidateQueries({ queryKey });
+      void cache.invalidateQueries({ queryKey, refetchType: "none" });
       navigate(`/dashboard/tickets/${id}`);
     },
   });
@@ -155,7 +163,7 @@ function TicketConversation({ id }: { id: number }) {
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => ticketDetail(id, signal),
-    refetchInterval: 60_000,
+    ...ticketPolling,
   });
   const [description, setDescription] = useState("");
   const [file, setFile] = useState<File>();

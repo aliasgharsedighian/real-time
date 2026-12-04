@@ -2,27 +2,24 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Phone, Video, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { useSession } from "@/features/auth/session-context";
-import { useChatList } from "@/features/chat/hooks/use-chat-list";
 import { useSessionStore } from "@/features/auth/session-store";
-import { getSocket } from "@/features/chat/socket";
-import { useSocketConnected } from "@/features/chat/hooks/use-socket-connected";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
-import { displayName } from "@/shared/lib/types";
+import { displayName, type Profile, type User } from "@/shared/lib/types";
+import { api } from "@/shared/lib/api";
 import { Button } from "@/shared/ui/button";
-import { callRequest } from "./controller";
-import { CallButton } from "./CallButton";
 import { statusText } from "./CallPage";
 import type { CallRecord } from "./types";
+type HistoryCall = CallRecord & {
+  peer: (Pick<User, "id" | "email" | "deletedAt"> & { profile: Pick<Profile, "firstname" | "lastname" | "avatarId"> | null }) | null;
+};
 export default function CallsPage() {
   const { user } = useSession();
   const identity = useSessionStore((s) => s.tokens?.sessionId);
-  const chats = useChatList();
-  const connected = useSocketConnected();
   const calls = useQuery({
     queryKey: ["calls", identity],
-    queryFn: () => callRequest<CallRecord[]>(getSocket(), "call:list"),
-    enabled: connected,
-    refetchInterval: 10_000,
+    queryFn: async ({ signal }) => (await api.get<HistoryCall[]>("calls", { signal })).data,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: 1,
   });
   return (
@@ -60,9 +57,7 @@ export default function CallsPage() {
       )}
       <ul className="space-y-2">
         {calls.data?.map((call) => {
-          const peer = chats.data
-            ?.find((c) => c.id === call.chatId)
-            ?.participants.find((p) => p.userId !== user?.id)?.user;
+          const peer = call.peer;
           const outgoing = call.callerId === user?.id;
           const missed = ["MISSED", "FAILED", "REJECTED"].includes(call.status);
           const duration =
@@ -122,7 +117,6 @@ export default function CallsPage() {
               ) : (
                 <Phone className="hidden size-4 text-muted-foreground sm:block" />
               )}
-              {!peer?.deletedAt && <CallButton chatId={call.chatId} />}
             </li>
           );
         })}

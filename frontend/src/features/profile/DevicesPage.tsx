@@ -162,6 +162,8 @@ export default function DevicesPage() {
   const devices = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => listDeviceSessions(sessionId ?? undefined, signal),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: false,
   });
   const revoke = useMutation({

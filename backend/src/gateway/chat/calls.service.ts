@@ -11,6 +11,16 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { Call } from '@prisma/client';
 import { Server, Socket } from 'socket.io';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
+import { reactionSelect } from '../../modules/polling/message-include';
+
+const callHistoryQuery = (userId: number) => ({
+  where: {
+    OR: [{ callerId: userId }, { calleeId: userId }],
+    chat: { participants: { some: { userId } } },
+  },
+  orderBy: { createdAt: 'desc' as const },
+  take: 100,
+});
 
 type LiveCall = {
   record: Call;
@@ -69,14 +79,18 @@ export class CallsService implements OnModuleInit, OnModuleDestroy {
     return call;
   }
   async list(userId: number) {
-    return this.prisma.call.findMany({
-      where: {
-        OR: [{ callerId: userId }, { calleeId: userId }],
-        chat: { participants: { some: { userId } } },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
+    return this.prisma.call.findMany(callHistoryQuery(userId));
+  }
+
+  async history(userId: number) {
+    const records = await this.prisma.call.findMany({
+      ...callHistoryQuery(userId),
+      include: { chat: { select: { participants: {
+        where: { userId: { not: userId } },
+        select: { user: reactionSelect.user },
+      } } } },
     });
+    return records.map(({ chat, ...call }) => ({ ...call, peer: chat.participants[0]?.user ?? null }));
   }
   discardChat(chatId: number) {
     for (const [id, call] of this.calls) {

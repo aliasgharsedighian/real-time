@@ -12,6 +12,7 @@ import {
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GroupInfoDialog } from "@/features/chat/components/GroupInfoDialog";
 import { ChatList } from "@/features/chat/components/ChatList";
+import { ChatMenu } from "@/features/chat/components/ChatMenu";
 import { getSocket } from "@/features/chat/socket";
 import { chatKeys } from "@/features/chat/api";
 import type { History, ReactionUpdate } from "@/features/chat/types";
@@ -57,18 +58,21 @@ const roomQueries = new Set([
 
 export default function ChatLayout() {
   const { user } = useSession();
+  const inbox = useMatch("/dashboard");
+  const chat = useMatch("/dashboard/websocket/:chatId");
+  const activeCall = useMatch("/dashboard/calls/active");
+  const realtime = !!(inbox || chat || activeCall);
+  const content = <ChatLayoutContent realtime={realtime} />;
   return (
-    <NotificationProvider>
-      <CallProvider>
-        <VoicePlaybackProvider key={user?.id}>
-          <ChatLayoutContent />
-        </VoicePlaybackProvider>
-      </CallProvider>
+    <NotificationProvider realtime={realtime}>
+      <VoicePlaybackProvider key={user?.id}>
+        {realtime ? <CallProvider>{content}</CallProvider> : content}
+      </VoicePlaybackProvider>
     </NotificationProvider>
   );
 }
 
-function ChatLayoutContent() {
+function ChatLayoutContent({ realtime }: { realtime: boolean }) {
   const viewport = useChatViewport();
   const inbox = useMatch("/dashboard");
   const match = useMatch("/dashboard/websocket/:chatId");
@@ -129,6 +133,7 @@ function ChatLayoutContent() {
       ? group.name || "Group"
       : displayName(peer);
   useEffect(() => {
+    if (!realtime) return;
     const socket = getSocket();
     const inboxKey = chatKeys.list(identity);
     let inboxTimer: ReturnType<typeof setTimeout> | undefined;
@@ -230,19 +235,20 @@ function ChatLayoutContent() {
       socket.off("chat:removed", permanentlyRemoved);
       socket.off("chat:hidden", removed);
     };
-  }, [cache, identity, navigate]);
+  }, [cache, identity, navigate, realtime]);
   return (
     <div ref={viewport} className="chat-viewport flex min-h-0 flex-col bg-background md:flex-row">
-      <aside
+      {realtime && <aside
         aria-label="Chat inbox"
         className={`min-h-0 min-w-0 flex-1 flex-col bg-sidebar text-sidebar-foreground md:order-first md:flex md:w-[clamp(20rem,31vw,34rem)] md:flex-none md:border-r md:border-sidebar-border ${inbox ? "order-last flex" : "hidden"}`}
       >
         <ChatList />
-      </aside>
+      </aside>}
       <MessageSearchProvider scope={match?.params.chatId}>
         <main className={`flex min-h-0 min-w-0 flex-col overflow-hidden md:flex-1 ${inbox ? "max-md:shrink-0" : "flex-1"}`}>
           {!inbox && !tickets?.params.ticketId && (
-            <header className={`flex min-h-16 shrink-0 items-center gap-3 border-b border-border bg-card/50 px-3 pt-[env(safe-area-inset-top)] sm:px-5 ${match || accountTitle ? "" : "md:hidden"}`}>
+            <header className={`flex min-h-16 shrink-0 items-center gap-3 border-b border-border bg-card/50 px-3 pt-[env(safe-area-inset-top)] sm:px-5 ${!realtime || match || accountTitle ? "" : "md:hidden"}`}>
+              {!realtime && <ChatMenu />}
               <Button
                 asChild
                 variant="ghost"
@@ -250,8 +256,8 @@ function ChatLayoutContent() {
                 className="size-11 shrink-0 md:hidden"
               >
                 <Link
-                  to={devices ? "/dashboard/profile" : activeCall ? "/dashboard/calls" : "/dashboard"}
-                  aria-label={devices ? "Back to profile" : activeCall ? "Back to calls" : "Back to chats"}
+                  to={devices ? "/dashboard/profile" : activeCall ? "/dashboard/calls" : storage || subscriptions ? "/dashboard/settings" : "/dashboard"}
+                  aria-label={devices ? "Back to profile" : activeCall ? "Back to calls" : storage || subscriptions ? "Back to settings" : "Back to chats"}
                 >
                   <ArrowLeft />
                 </Link>
@@ -349,7 +355,7 @@ function ChatLayoutContent() {
             </header>
           )}
           <VoicePlaybackBar />
-          <MusicPlaybackBar />
+          <MusicPlaybackBar realtime={realtime} />
           <div
             key={accountTitle ?? "dashboard"}
             className={`min-h-0 flex-1 flex-col ${inbox ? "hidden md:flex" : "flex"} ${match ? "overflow-hidden" : "overflow-y-auto"}`}

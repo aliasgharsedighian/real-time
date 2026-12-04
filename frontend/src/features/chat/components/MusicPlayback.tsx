@@ -173,7 +173,7 @@ export function MusicMessage({
   );
 }
 
-export function MusicPlaybackBar() {
+export function MusicPlaybackBar({ realtime = true }: { realtime?: boolean }) {
   const playback = usePlayback();
   const music = playback?.current?.track.music;
   if (!music || !playback?.current) return null;
@@ -183,6 +183,7 @@ export function MusicPlaybackBar() {
       playback={playback}
       chatId={music.chatId}
       file={music.file}
+      realtime={realtime}
     />
   );
 }
@@ -191,10 +192,12 @@ function MusicPlayer({
   playback,
   chatId,
   file,
+  realtime,
 }: {
   playback: NonNullable<ReturnType<typeof usePlayback>>;
   chatId: number;
   file: MediaFile;
+  realtime: boolean;
 }) {
   const identity = useSessionStore((state) => state.tokens?.sessionId);
   const [open, setOpen] = useState(false);
@@ -215,6 +218,7 @@ function MusicPlayer({
   const [shuffle, setShuffle] = useState<{ seed: number; first: string }>();
   const { current, toggle, stop, startMusic, seek, acknowledgeEnd } = playback;
   useEffect(() => {
+    if (!realtime) return;
     const socket = getSocket();
     const removed = (event: { chatId: number }) => {
       if (event.chatId === chatId) stop();
@@ -225,11 +229,13 @@ function MusicPlayer({
       socket.off("chat:removed", removed);
     socket.off("chat:hidden", removed);
     };
-  }, [chatId, stop]);
+  }, [chatId, realtime, stop]);
   const playlist = useQuery({
     queryKey: ["shared-content", identity, chatId, "playlist"],
     queryFn: ({ signal }) => getPlaylist(chatId, signal),
     enabled: open || repeat === "all",
+    refetchOnWindowFocus: realtime,
+    refetchOnReconnect: realtime,
     staleTime: 30_000,
   });
   const queue = useMemo(() => {

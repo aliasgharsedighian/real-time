@@ -27,6 +27,8 @@ function useStorageQuery<T>(path: string) {
   return useQuery({
     queryKey: [path, sessionId],
     queryFn: async ({ signal }) => (await api.get<T>(path, { signal })).data,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 

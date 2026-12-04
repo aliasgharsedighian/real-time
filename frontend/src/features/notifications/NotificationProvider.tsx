@@ -20,12 +20,7 @@ interface Notice { id: string; messageId: string; count: number }
 function currentChatId() {
   return /^\/dashboard\/websocket\/(\d+)\/?$/.exec(window.location.pathname)?.[1] || null;
 }
-function isActive() {
-  // A visible window with a live connection takes precedence over browser push.
-  return document.visibilityState === "visible" && getSocket().connected;
-}
-
-export default function NotificationProvider({ children }: { children: ReactNode }) {
+export default function NotificationProvider({ children, realtime = true }: { children: ReactNode; realtime?: boolean }) {
   const { user } = useSession();
   const userId = user!.id;
   const identity = useSessionStore((s) => s.tokens?.sessionId);
@@ -38,6 +33,11 @@ export default function NotificationProvider({ children }: { children: ReactNode
   const stopPush = useRef<(() => void) | undefined>(undefined);
   const connecting = useRef(false);
   const configured = useRef(false);
+  const liveRoute = useRef(realtime);
+  useEffect(() => { liveRoute.current = realtime; }, [realtime]);
+  // Keep the push registration stable across navigation between dashboard pages.
+  const isActive = useCallback(() =>
+    liveRoute.current && document.visibilityState === "visible" && getSocket().connected, []);
 
   useEffect(listenForSoundActivation, [identity]);
 
@@ -47,6 +47,11 @@ export default function NotificationProvider({ children }: { children: ReactNode
     notices.current.delete(chatId);
     toast.dismiss(notice.id);
   }, []);
+
+  useEffect(() => {
+    if (realtime) return;
+    for (const chatId of notices.current.keys()) dismissChat(chatId);
+  }, [dismissChat, realtime]);
 
   useEffect(() => {
     const current = notices.current;
@@ -91,7 +96,7 @@ export default function NotificationProvider({ children }: { children: ReactNode
       onDismiss: forget,
       onAutoClose: forget,
     });
-  }, [dismissChat, identity, navigate, userId]);
+  }, [dismissChat, identity, isActive, navigate, userId]);
 
   const receive = useCallback((value: unknown) => {
     if (!isChatNotification(value) || value.recipientId !== String(userId)) return;
@@ -146,18 +151,19 @@ export default function NotificationProvider({ children }: { children: ReactNode
   }, [userId, start]);
 
   useEffect(() => {
+    if (!realtime) return;
     const socket = getSocket();
     if (socket.connected) socket.emit("notification:presence", { active: isActive(), chatId: Number(currentChatId()) || null });
     dismissChat(currentChatId() ?? "");
-  }, [dismissChat, location.pathname]);
+  }, [dismissChat, isActive, location.pathname, realtime]);
 
   useEffect(() => {
-    const socket = getSocket();
+    const socket = realtime ? getSocket() : null;
     const presence = () => {
-      if (socket.connected) socket.emit("notification:presence", { active: isActive(), chatId: Number(currentChatId()) || null });
+      if (socket?.connected) socket.emit("notification:presence", { active: isActive(), chatId: Number(currentChatId()) || null });
       if (isActive()) dismissChat(currentChatId() ?? "");
     };
-    const suspended = () => { if (socket.connected) socket.emit("notification:presence", { active: false, chatId: null }); };
+    const suspended = () => { if (socket?.connected) socket.emit("notification:presence", { active: false, chatId: null }); };
     const workerEvent = (event: MessageEvent) => {
       if (event.data?.type === "notification:state") {
         event.ports[0]?.postMessage({
@@ -175,6 +181,8 @@ export default function NotificationProvider({ children }: { children: ReactNode
       const notice = notices.current.get(String(chatId));
       if (notice && messageIds.includes(Number(notice.messageId))) dismissChat(String(chatId));
     };
+    navigator.serviceWorker?.addEventListener("message", workerEvent);
+    if (!socket) return () => navigator.serviceWorker?.removeEventListener("message", workerEvent);
     socket.on("chat:removed", removed);
     socket.on("chat:hidden", removed);
     socket.on("message:deleted", deleted);
@@ -185,7 +193,6 @@ export default function NotificationProvider({ children }: { children: ReactNode
     window.addEventListener("focus", presence);
     window.addEventListener("pageshow", presence);
     window.addEventListener("pagehide", suspended);
-    navigator.serviceWorker?.addEventListener("message", workerEvent);
     const heartbeat = setInterval(presence, 20_000);
     presence();
     return () => {
@@ -199,7 +206,7 @@ export default function NotificationProvider({ children }: { children: ReactNode
       window.removeEventListener("focus", presence); window.removeEventListener("pageshow", presence); window.removeEventListener("pagehide", suspended);
       navigator.serviceWorker?.removeEventListener("message", workerEvent);
     };
-  }, [dismissChat, identity, userId, navigate, show]);
+  }, [dismissChat, identity, isActive, userId, navigate, realtime, show]);
 
   useEffect(() => {
     const retry = () => {

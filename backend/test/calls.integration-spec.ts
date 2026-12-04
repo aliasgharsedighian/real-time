@@ -141,6 +141,16 @@ describe('authenticated call signaling and persistent history', () => {
       ]),
     );
     expect(await ack(2, 'call:list')).toEqual([]);
+    const history = (index: number) => fetch(base + '/api/v1/calls', {
+      headers: { Authorization: 'Bearer ' + tokens[index] },
+    });
+    const response = await history(0);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: call.id, status: 'ENDED', peer: expect.objectContaining({ id: ids[1] }) }),
+    ]));
+    expect(await (await history(2)).json()).toEqual([]);
+    expect((await fetch(base + '/api/v1/calls')).status).toBe(401);
   });
   it('marks unanswered calls missed after 30 seconds on the server', async () => {
     const started = performance.now();

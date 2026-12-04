@@ -8,6 +8,8 @@ export function useBlockedUsers(enabled = true) {
     queryKey: ["blocked-users", identity],
     queryFn: ({ signal }) => getBlockedUsers(signal),
     enabled,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 

@@ -20,7 +20,7 @@ export function ChatMenu({
   openConversation,
 }: {
   savedChatId?: number;
-  openConversation: (mode: "direct" | "group") => void;
+  openConversation?: (mode: "direct" | "group") => void;
 }) {
   const { user } = useSession();
   const { theme, toggleTheme } = useTheme();
@@ -69,7 +69,7 @@ export function ChatMenu({
           event.stopPropagation();
         }}
         onCloseAutoFocus={() => {
-          if (nextMode.current) openConversation(nextMode.current);
+          if (nextMode.current) openConversation?.(nextMode.current);
           nextMode.current = undefined;
         }}
       >
@@ -93,6 +93,7 @@ export function ChatMenu({
               </SheetClose>
             </div>
             <div className="space-y-1 border-t border-sidebar-border pt-2">
+              {openConversation && <>
               <SheetClose asChild>
                 <button type="button" className={menuRow} onClick={() => { nextMode.current = "direct"; }}>
                   <MessageCircle />Direct message
@@ -108,6 +109,7 @@ export function ChatMenu({
                   <Users />Contacts
                 </button>
               </SheetClose>
+              </>}
               <SheetClose asChild>
                 <Link to="/dashboard/calls" className={menuRow}><Phone />Calls</Link>
               </SheetClose>

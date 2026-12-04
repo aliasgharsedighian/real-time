@@ -6,6 +6,7 @@ import { routes } from "./router";
 import { authenticate, getCurrentUser, revokeSession } from "@/features/auth/api";
 import { useSessionStore } from "@/features/auth/session-store";
 import { getHistory, getPinnedMessages } from "@/features/chat/api";
+import { getSocket } from "@/features/chat/socket";
 import { clearNotificationSession } from "@/features/notifications/browser-push";
 import { createTicket, listTickets, replyToTicket, ticketDetail } from "@/features/support/api";
 
@@ -34,7 +35,7 @@ vi.mock("@/features/chat/socket", () => {
     timeout: () => socket,
     emitWithAck: async () => [],
   };
-  return { getSocket: () => socket, disconnectSocket: vi.fn(), setSocketActive: vi.fn() };
+  return { getSocket: vi.fn(() => socket), disconnectSocket: vi.fn(), setSocketActive: vi.fn() };
 });
 vi.mock("@/features/chat/api", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/features/chat/api")>(),
@@ -158,6 +159,7 @@ describe("application routes", () => {
   });
 
   it("opens settings separately and signs out from the profile", async () => {
+    vi.mocked(getSocket).mockClear();
     useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
     vi.mocked(revokeSession).mockImplementation(async () => {
       useSessionStore.getState().clear();
@@ -181,9 +183,24 @@ describe("application routes", () => {
     expect(menu.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/dashboard/settings");
     fireEvent.click(menu.getByRole("link", { name: "My profile" }));
     fireEvent.click(await screen.findByRole("button", { name: "Logout" }));
+    expect(getSocket).not.toHaveBeenCalled();
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
     expect(clearNotificationSession).toHaveBeenCalled();
     expect(revokeSession).toHaveBeenCalledWith("test-session");
+  });
+
+  it.each([
+    ["/dashboard/calls", "Calls"],
+    ["/dashboard/settings/storage", "Account storage"],
+    ["/dashboard/settings/subscriptions", "Available plans"],
+    ["/dashboard/tickets", "My tickets"],
+  ])("opens %s without initializing a socket", async (path, title) => {
+    vi.mocked(getSocket).mockClear();
+    useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
+    const router = createMemoryRouter(routes, { initialEntries: [path] });
+    render(<Providers><RouterProvider router={router} /></Providers>);
+    expect(await screen.findByRole("heading", { name: title })).toBeTruthy();
+    expect(getSocket).not.toHaveBeenCalled();
   });
 
   it("uses Escape to dismiss chat controls first, then close the conversation and keep its draft", async () => {
