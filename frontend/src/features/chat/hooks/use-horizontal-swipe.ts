@@ -7,6 +7,7 @@ export function useHorizontalSwipe({
   maxOffset,
   threshold,
   enabled = true,
+  allowInteractiveStart = false,
   onCommit,
 }: {
   restingOffset?: number;
@@ -14,7 +15,8 @@ export function useHorizontalSwipe({
   maxOffset: number;
   threshold: number;
   enabled?: boolean;
-  onCommit: (direction: "left" | "right") => void;
+  allowInteractiveStart?: boolean;
+  onCommit: (direction: "left" | "right", offset: number) => void;
 }) {
   const gesture = useRef<{
     x: number;
@@ -57,8 +59,9 @@ export function useHorizontalSwipe({
       event.currentTarget.releasePointerCapture(event.pointerId);
     if (cancelled || !enabled || start.axis !== "horizontal") return;
     const dx = event.clientX - start.x;
-    if (dx >= threshold && maxOffset > start.base) onCommit("right");
-    else if (dx <= -threshold && minOffset < start.base) onCommit("left");
+    const finalOffset = Math.max(minOffset, Math.min(maxOffset, start.base + dx));
+    if (dx >= threshold && maxOffset > start.base) onCommit("right", finalOffset);
+    else if (dx <= -threshold && minOffset < start.base) onCommit("left", finalOffset);
   }
 
   return {
@@ -72,9 +75,9 @@ export function useHorizontalSwipe({
           !enabled ||
           event.pointerType !== "touch" ||
           event.isPrimary === false ||
-          (event.target as HTMLElement).closest(
+          (!allowInteractiveStart && (event.target as HTMLElement).closest(
             "button,input,textarea,video,audio,[data-message-menu]",
-          )
+          ))
         )
           return;
         gesture.current = {

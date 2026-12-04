@@ -1,21 +1,21 @@
-import { NotificationSettings } from "@/features/notifications/NotificationSettings";
+import { clearNotificationSession } from "@/features/notifications/browser-push";
 import { DeleteAccount } from "./DeleteAccount";
 import { AvatarEditor } from "./AvatarEditor";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { ChevronRight, MonitorSmartphone } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { ChevronRight, LogOut, MonitorSmartphone } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
+import { revokeSession } from "@/features/auth/api";
 import { useSession } from "@/features/auth/session-context";
 import { useSessionStore } from "@/features/auth/session-store";
 import { api, errorMessage, unwrap } from "@/shared/lib/api";
 import type { ApiResponse, Profile, User } from "@/shared/lib/types";
 import { displayName } from "@/shared/lib/types";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
-import { ThemePicker } from "@/shared/components/ThemePicker";
 import { Brand } from "@/shared/components/Brand";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -46,20 +46,16 @@ type Values = z.infer<typeof schema>;
 export default function ProfilePage() {
   const { user } = useSession();
   const { hash } = useLocation();
-  const profileStart = useRef<HTMLDivElement>(null);
-  const settings = useRef<HTMLElement>(null);
+  const navigate = useNavigate();
   const cache = useQueryClient();
   const identity = useSessionStore((state) => state.tokens?.sessionId);
   const [pending, setPending] = useState(false);
+  const [logoutPending, setLogoutPending] = useState(false);
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { firstname: "", lastname: "", showLastSeen: true },
   });
   const { reset } = form;
-  useLayoutEffect(() => {
-    const section = hash === "#settings" ? settings.current : profileStart.current;
-    section?.scrollIntoView?.({ block: "start" });
-  }, [hash]);
   useEffect(() => {
     reset({
       firstname: user?.profile?.firstname ?? "",
@@ -87,9 +83,26 @@ export default function ProfilePage() {
       setPending(false);
     }
   }
+  async function logout() {
+    const sessionId = useSessionStore.getState().sessionId;
+    if (!sessionId) return;
+    setLogoutPending(true);
+    try {
+      await clearNotificationSession().catch(() => {});
+      await revokeSession(sessionId);
+    } catch {
+      toast.info("Signed out on this device. Server sign-out could not be confirmed.");
+    } finally {
+      setLogoutPending(false);
+      if (!useSessionStore.getState().sessionId) navigate("/", { replace: true });
+    }
+  }
+
+  if (hash === "#settings") return <Navigate to="/dashboard/settings" replace />;
+
   return (
     <div className="brand-scene flex-1 p-4 pb-8 sm:p-8">
-      <div ref={profileStart} className="mx-auto mb-6 flex max-w-xl scroll-mt-8 flex-col items-center gap-3 text-center">
+      <div className="mx-auto mb-6 flex max-w-xl flex-col items-center gap-3 text-center">
         <IdentityAvatar
           avatarId={user?.profile?.avatarId}
           name={displayName(user)}
@@ -163,9 +176,6 @@ export default function ProfilePage() {
           </Form>
         </CardContent>
       </Card>
-      <section ref={settings} id="settings" className="brand-panel mx-auto mt-5 max-w-xl scroll-mt-4 rounded-3xl p-6">
-        <ThemePicker />
-      </section>
       <Link
         to="/dashboard/profile/devices"
         className="brand-panel mx-auto mt-5 flex max-w-xl items-center gap-3 rounded-3xl p-5 text-sm font-semibold transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring"
@@ -174,7 +184,17 @@ export default function ProfilePage() {
         <span className="flex-1">Devices</span>
         <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
       </Link>
-      <NotificationSettings />
+      <div className="mx-auto mt-5 max-w-xl">
+        <Button
+          variant="outline"
+          className="min-h-11 w-full"
+          disabled={logoutPending}
+          onClick={() => void logout()}
+        >
+          <LogOut aria-hidden="true" />
+          {logoutPending ? "Logging out…" : "Logout"}
+        </Button>
+      </div>
       <DeleteAccount />
       <Brand className="mx-auto mt-8 w-32 opacity-70" />
     </div>

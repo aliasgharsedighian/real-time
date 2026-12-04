@@ -79,6 +79,8 @@ function ChatLayoutContent() {
   }, [chatId]);
   const profile = useMatch("/dashboard/profile");
   const devices = useMatch("/dashboard/profile/devices");
+  const settings = useMatch("/dashboard/settings");
+  const accountTitle = devices ? "Devices" : profile ? "My profile" : settings ? "Settings" : undefined;
   const activeCall = useMatch("/dashboard/calls/active");
   const identity = useSessionStore((state) => state.tokens?.sessionId);
   const history = useQuery<History>({
@@ -219,7 +221,7 @@ function ChatLayoutContent() {
       <MessageSearchProvider scope={match?.params.chatId}>
         <main className={`flex min-h-0 min-w-0 flex-col overflow-hidden md:flex-1 ${inbox ? "max-md:shrink-0" : "flex-1"}`}>
           {!inbox && (
-            <header className={`flex min-h-16 shrink-0 items-center gap-3 border-b border-border bg-card/50 px-3 pt-[env(safe-area-inset-top)] sm:px-5 ${match || profile || devices ? "" : "md:hidden"}`}>
+            <header className={`flex min-h-16 shrink-0 items-center gap-3 border-b border-border bg-card/50 px-3 pt-[env(safe-area-inset-top)] sm:px-5 ${match || accountTitle ? "" : "md:hidden"}`}>
               <Button
                 asChild
                 variant="ghost"
@@ -306,8 +308,8 @@ function ChatLayoutContent() {
                     </div>
                   </UserInfoDialog>
                 )
-              ) : profile || devices ? (
-                <h1 className="font-semibold">{devices ? "Devices" : "My profile"}</h1>
+              ) : accountTitle ? (
+                <h1 className="font-semibold">{accountTitle}</h1>
               ) : null}
               <div className="ml-auto flex shrink-0 items-center gap-1">
                 {match && room?.chat && !group && !saved && !deleted && (
@@ -327,6 +329,7 @@ function ChatLayoutContent() {
           <VoicePlaybackBar />
           <MusicPlaybackBar />
           <div
+            key={accountTitle ?? "dashboard"}
             className={`min-h-0 flex-1 flex-col ${inbox ? "hidden md:flex" : "flex"} ${match ? "overflow-hidden" : "overflow-y-auto"}`}
           >
             {match ? (

@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { Providers } from "./providers";
 import { routes } from "./router";
-import { authenticate, getCurrentUser } from "@/features/auth/api";
+import { authenticate, getCurrentUser, revokeSession } from "@/features/auth/api";
 import { useSessionStore } from "@/features/auth/session-store";
+import { clearNotificationSession } from "@/features/notifications/browser-push";
 
 vi.mock("@/features/uploads/api", () => ({
   useUploadPolicy: () => ({
@@ -14,6 +15,11 @@ vi.mock("@/features/uploads/api", () => ({
 vi.mock("@/features/auth/api", () => ({
   authenticate: vi.fn(),
   getCurrentUser: vi.fn(),
+  revokeSession: vi.fn(),
+}));
+vi.mock("@/features/notifications/browser-push", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/features/notifications/browser-push")>(),
+  clearNotificationSession: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/features/chat/socket", () => {
   const socket = {
@@ -84,5 +90,76 @@ describe("application routes", () => {
       password: "password123",
     });
     expect(getCurrentUser).toHaveBeenCalled();
+  });
+
+  it("opens settings separately and signs out from the profile", async () => {
+    useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
+    vi.mocked(revokeSession).mockImplementation(async () => {
+      useSessionStore.getState().clear();
+    });
+    const router = createMemoryRouter(routes, {
+      initialEntries: ["/dashboard/profile#settings"],
+    });
+    render(
+      <Providers>
+        <RouterProvider router={router} />
+      </Providers>,
+    );
+
+    expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/dashboard/settings");
+    expect(screen.getByRole("button", { name: "Dark" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Logout" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open BatGram menu" }));
+    const menu = within(screen.getByRole("dialog", { name: "BatGram menu" }));
+    expect(menu.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/dashboard/settings");
+    fireEvent.click(menu.getByRole("link", { name: "My profile" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Logout" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(clearNotificationSession).toHaveBeenCalled();
+    expect(revokeSession).toHaveBeenCalledWith("test-session");
+  });
+
+  it("dismisses the mobile menu on a left swipe while preserving vertical scrolling", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    try {
+      useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
+      const router = createMemoryRouter(routes, { initialEntries: ["/dashboard"] });
+      render(
+        <Providers>
+          <RouterProvider router={router} />
+        </Providers>,
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Open BatGram menu" }));
+      const menu = screen.getByRole("dialog", { name: "BatGram menu" });
+      const settings = within(menu).getByRole("link", { name: "Settings" });
+      function touch(target: Element, type: string, x: number, y: number) {
+        fireEvent(target, Object.assign(new MouseEvent(type, {
+          bubbles: true,
+          clientX: x,
+          clientY: y,
+        }), { pointerType: "touch", pointerId: 1, isPrimary: true }));
+      }
+
+      touch(settings, "pointerdown", 225, 300);
+      touch(settings, "pointermove", 205, 385);
+      touch(settings, "pointerup", 205, 385);
+      expect(menu.getAttribute("data-state")).toBe("open");
+
+      touch(settings, "pointerdown", 225, 300);
+      touch(settings, "pointermove", 200, 300);
+      expect(menu.style.translate).toBe("max(-100%, -25px)");
+      touch(settings, "pointerup", 200, 300);
+      expect(menu.getAttribute("data-state")).toBe("open");
+
+      touch(settings, "pointerdown", 225, 300);
+      touch(settings, "pointermove", 140, 300);
+      touch(settings, "pointerup", 140, 300);
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(router.state.location.pathname).toBe("/dashboard");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

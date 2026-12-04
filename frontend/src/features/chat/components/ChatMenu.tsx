@@ -1,15 +1,17 @@
 import { Bookmark, Menu, MessageCircle, Moon, Phone, Settings, UserRound, Users, UsersRound } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "@/features/auth/session-context";
 import { Brand } from "@/shared/components/Brand";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { useTheme } from "@/shared/components/ThemeProvider";
+import { useIsMobile } from "@/shared/hooks/use-mobile";
 import { displayName } from "@/shared/lib/types";
 import { Button } from "@/shared/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/shared/ui/sheet";
 import { Switch } from "@/shared/ui/switch";
 import { version } from "../../../../package.json";
+import { useHorizontalSwipe } from "../hooks/use-horizontal-swipe";
 
 const menuRow = "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring [&>svg]:size-5 [&>svg]:shrink-0 [&>svg]:text-brand";
 
@@ -24,9 +26,27 @@ export function ChatMenu({
   const { theme, toggleTheme } = useTheme();
   const name = displayName(user);
   const nextMode = useRef<"direct" | "group" | undefined>(undefined);
+  const isMobile = useIsMobile();
+  const [open, setOpen] = useState(false);
+  const [dismissOffset, setDismissOffset] = useState(0);
+  const swipe = useHorizontalSwipe({
+    enabled: isMobile && open,
+    allowInteractiveStart: true,
+    minOffset: -Infinity,
+    maxOffset: 0,
+    threshold: 64,
+    onCommit: (_direction, offset) => {
+      setDismissOffset(offset);
+      setOpen(false);
+    },
+  });
+  const offset = open ? swipe.offset : dismissOffset;
 
   return (
-    <Sheet>
+    <Sheet open={open} onOpenChange={(nextOpen) => {
+      setDismissOffset(0);
+      setOpen(nextOpen);
+    }}>
       <SheetTrigger asChild>
         <Button
           variant="outline"
@@ -40,14 +60,21 @@ export function ChatMenu({
       <SheetContent
         side="left"
         aria-describedby={undefined}
-        className="w-[min(21rem,86vw)] gap-0 border-sidebar-border bg-sidebar text-sidebar-foreground transition-transform motion-reduce:animate-none"
+        className={`w-[min(21rem,86vw)] gap-0 border-sidebar-border bg-sidebar text-sidebar-foreground max-md:touch-pan-y motion-reduce:animate-none motion-reduce:transition-none ${swipe.dragging || !open ? "transition-none" : "transition-[translate] duration-200"}`}
+        style={offset ? { translate: `max(-100%, ${offset}px)` } : undefined}
+        {...swipe.handlers}
+        onClickCapture={(event) => {
+          if (event.detail === 0 || !swipe.suppressClick.current) return;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
         onCloseAutoFocus={() => {
           if (nextMode.current) openConversation(nextMode.current);
           nextMode.current = undefined;
         }}
       >
         <SheetTitle className="sr-only">BatGram menu</SheetTitle>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain max-md:touch-pan-y">
           <header className="border-b border-sidebar-border bg-[radial-gradient(ellipse_at_top_left,var(--brand-halo),transparent_75%)] px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-5">
             <IdentityAvatar
               avatarId={user?.profile?.avatarId}
@@ -89,7 +116,7 @@ export function ChatMenu({
             </div>
             <div className="space-y-1 border-t border-sidebar-border pt-2">
               <SheetClose asChild>
-                <Link to="/dashboard/profile#settings" className={menuRow}><Settings />Settings</Link>
+                <Link to="/dashboard/settings" className={menuRow}><Settings />Settings</Link>
               </SheetClose>
               <div className="flex min-h-11 items-center gap-3 px-3 text-sm font-medium">
                 <Moon aria-hidden="true" className="size-5 text-brand" />
