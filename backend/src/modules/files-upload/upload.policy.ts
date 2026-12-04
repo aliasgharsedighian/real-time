@@ -3,7 +3,6 @@ import type { Prisma } from '@prisma/client';
 import { extname, resolve } from 'node:path';
 
 export const uploadPolicy = {
-  documentMaxBytes: 100 * 1024 * 1024,
   documentExtensions: [
     '.pdf',
     '.txt',
@@ -24,13 +23,6 @@ export const uploadPolicy = {
     '.tar',
     '.gz',
   ],
-  avatarMaxBytes: 5 * 1024 * 1024,
-  imageMaxBytes: 10 * 1024 * 1024,
-  videoMaxBytes: 100 * 1024 * 1024,
-  videoMaxSeconds: 300,
-  audioMaxBytes: 20 * 1024 * 1024,
-  audioMaxSeconds: 300,
-  musicMaxSeconds: 600,
   audioMimeTypes: [
     'audio/webm',
     'audio/mp4',
@@ -63,11 +55,9 @@ export function validateDocumentFormat(filename: string) {
     throw new BadRequestException('Unsupported document extension.');
 }
 
-export function validateUploadSize(size: number, max: number) {
-  if (!size || size > max)
-    throw new BadRequestException(
-      `File must be between 1 byte and ${max / 1024 / 1024} MB.`,
-    );
+export function validateUploadSize(size: number) {
+  if (!Number.isSafeInteger(size) || size <= 0)
+    throw new BadRequestException('Choose a non-empty file.');
 }
 
 // Store relative keys in the DB; moving the entire storage needs only this setting.

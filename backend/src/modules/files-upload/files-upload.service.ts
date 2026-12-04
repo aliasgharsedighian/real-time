@@ -20,10 +20,9 @@ import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { MediaProcessorService } from './media-processor.service';
-import { requireUploadSpace } from '../admin/entitlements';
+import { effectiveEntitlement, requireUploadSpace, storageUsage } from '../admin/entitlements';
 import {
   fileSelect,
-  uploadPolicy,
   uploadRoot,
   validateDocumentFormat,
   validateUploadFormat,
@@ -90,7 +89,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
       const title = Buffer.from(file.originalname, 'latin1').toString('utf8');
       const filename = title.includes('�') ? file.originalname : title;
       validateDocumentFormat(filename);
-      validateUploadSize(file.size, uploadPolicy.documentMaxBytes);
+      validateUploadSize(file.size);
       const storageKey = `media/${randomUUID()}`;
       output = join(uploadRoot(), storageKey);
       await rename(file.path, output);
@@ -137,14 +136,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
         avatar,
         music,
       );
-      const max = avatar
-        ? uploadPolicy.avatarMaxBytes
-        : image
-          ? uploadPolicy.imageMaxBytes
-          : audio
-            ? uploadPolicy.audioMaxBytes
-            : uploadPolicy.videoMaxBytes;
-      validateUploadSize(file.size, max);
+      validateUploadSize(file.size);
       if (this.active >= 2)
         throw new ServiceUnavailableException(
           'Media processor is busy. Please try again shortly.',
@@ -227,6 +219,39 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
       await rm(file.path, { force: true });
       if (output && !saved) await rm(output, { force: true });
     }
+  }
+
+  async remainingUploadBytes(userId: number) {
+    const [limits, usage] = await Promise.all([
+      effectiveEntitlement(this.prisma, userId), storageUsage(this.prisma, userId),
+    ]);
+    return Math.max(0, Number(limits.storageBytes - usage.usedBytes));
+  }
+
+  async usage(userId: number) {
+    return this.prisma.$transaction(async (tx) => {
+      const { storageBytes, plan } = await effectiveEntitlement(tx, userId);
+      const rows = await tx.$queryRaw<{ kind: string; bytes: bigint; count: number }[]>`
+        SELECT "kind", SUM("size"::bigint)::bigint AS bytes, COUNT(*)::int AS count
+        FROM "UploadFile" WHERE "ownerId" = ${userId} GROUP BY "kind"
+      `;
+      const used = rows.reduce((total, row) => total + row.bytes, 0n);
+      return {
+        plan,
+        storageBytes: String(storageBytes), usedBytes: String(used),
+        remainingBytes: String(storageBytes > used ? storageBytes - used : 0n),
+        categories: rows.map(({ kind, bytes, count }) => ({ kind, bytes: String(bytes), count })),
+      };
+    }, { isolationLevel: 'RepeatableRead' });
+  }
+
+  async plans() {
+    const plans = await this.prisma.subscriptionPlan.findMany({
+      where: { enabled: true },
+      orderBy: [{ months: 'asc' }, { id: 'asc' }],
+      select: { id: true, name: true, months: true, storageBytes: true, contactLimit: true },
+    });
+    return plans.map((plan) => ({ ...plan, storageBytes: String(plan.storageBytes) }));
   }
 
   private saveWithinQuota<T>(

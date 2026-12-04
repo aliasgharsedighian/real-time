@@ -80,8 +80,10 @@ function ChatLayoutContent() {
   const profile = useMatch("/dashboard/profile");
   const devices = useMatch("/dashboard/profile/devices");
   const settings = useMatch("/dashboard/settings");
+  const storage = useMatch("/dashboard/settings/storage");
+  const subscriptions = useMatch("/dashboard/settings/subscriptions");
   const tickets = useMatch("/dashboard/tickets/:ticketId?");
-  const accountTitle = devices ? "Devices" : profile ? "My profile" : settings ? "Settings" : tickets ? "Tickets" : undefined;
+  const accountTitle = devices ? "Devices" : profile ? "My profile" : storage ? "Storage & Usage Management" : subscriptions ? "Subscriptions" : settings ? "Settings" : tickets ? "Tickets" : undefined;
   const activeCall = useMatch("/dashboard/calls/active");
   const identity = useSessionStore((state) => state.tokens?.sessionId);
   const history = useQuery<History>({

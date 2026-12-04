@@ -3,19 +3,19 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { readStorageLimit, StorageLimitField } from "./storage-limit";
 import { has, type ApiRequest, type Limits, type Plan, type Plans, type Staff, type Subscription } from "./admin-api";
 import { bytes, date, ErrorMessage, Field, Form, inputStyle, Loading, optionalNumber, Panel, tableStyle, useAdminQuery, value } from "./admin-ui";
 
 function limitFields(limits?: Limits) {
   return <div className="grid gap-3 sm:grid-cols-2">
-    <Field label="Storage limit (bytes)"><input className={inputStyle} name="storageBytes" type="number" required
-      min={0} max={Number.MAX_SAFE_INTEGER} step={1} defaultValue={limits?.storageBytes} /></Field>
+    <StorageLimitField bytes={limits?.storageBytes} />
     <Field label="Direct contacts (empty means unlimited)"><input className={inputStyle} name="contactLimit" type="number"
       min={0} max={1_000_000} step={1} defaultValue={limits?.contactLimit ?? ""} /></Field>
   </div>;
 }
 function limitValues(data: FormData) {
-  return { storageBytes: Number(value(data, "storageBytes")), contactLimit: optionalNumber(data, "contactLimit") };
+  return { storageBytes: readStorageLimit(data), contactLimit: optionalNumber(data, "contactLimit") };
 }
 
 function PlanForm({ api, plan }: { api: ApiRequest; plan?: Plan }) {

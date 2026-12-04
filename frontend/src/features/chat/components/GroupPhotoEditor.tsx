@@ -154,8 +154,7 @@ export function GroupPhotoEditor({
             )}
           </div>
           <p className="text-center text-xs text-muted-foreground">
-            JPEG, PNG or WebP · up to{" "}
-            {policy.data ? policy.data.avatarMaxBytes / 1024 / 1024 : "…"} MB
+            JPEG, PNG or WebP
           </p>
           {pending && (
             <div

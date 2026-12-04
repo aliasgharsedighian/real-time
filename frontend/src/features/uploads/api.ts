@@ -14,15 +14,7 @@ export interface MediaFile {
   artist?: string | null;
 }
 export interface UploadPolicy {
-  documentMaxBytes?: number;
   documentExtensions?: string[];
-  avatarMaxBytes: number;
-  imageMaxBytes: number;
-  videoMaxBytes: number;
-  videoMaxSeconds: number;
-  audioMaxBytes: number;
-  audioMaxSeconds: number;
-  musicMaxSeconds?: number;
   audioMimeTypes: string[];
   imageMimeTypes: string[];
   videoMimeTypes: string[];
@@ -49,24 +41,14 @@ export function validateUpload(
         ? "Choose a JPEG, PNG or WebP image."
         : "Choose a JPEG, PNG, WebP, MP4, WebM, MOV or audio file.",
     );
-  const max = avatar
-    ? policy.avatarMaxBytes
-    : image
-      ? policy.imageMaxBytes
-      : audio
-        ? policy.audioMaxBytes
-        : policy.videoMaxBytes;
-  if (!file.size || file.size > max)
-    throw new Error(`File must be between 1 byte and ${max / 1024 / 1024} MB.`);
+  if (!file.size) throw new Error("Choose a non-empty file.");
 }
 export function validateDocument(file: File, policy: UploadPolicy) {
   const dot = file.name.lastIndexOf(".");
   const extension = dot > 0 ? file.name.slice(dot).toLowerCase() : "";
   if (!policy.documentExtensions?.includes(extension))
     throw new Error("Choose a supported file format.");
-  const max = policy.documentMaxBytes ?? 0;
-  if (!file.size || file.size > max)
-    throw new Error(`File must be between 1 byte and ${max / 1024 / 1024} MB.`);
+  if (!file.size) throw new Error("Choose a non-empty file.");
 }
 
 export async function uploadFile<T>(
@@ -79,7 +61,7 @@ export async function uploadFile<T>(
   form.append("file", file);
   const response = await api.post<T>(path, form, {
     signal,
-    timeout: 240_000,
+    timeout: 0,
     onUploadProgress: (event) => {
       if (event.total)
         progress(Math.min(100, Math.floor((event.loaded / event.total) * 100)));

@@ -27,7 +27,7 @@ function setup() {
   const onError = vi.fn();
   return {
     ...renderHook(() =>
-      useVoiceRecorder({ maxSeconds: 300, maxBytes: 20e6, onReady, onError }),
+      useVoiceRecorder({ onReady, onError }),
     ),
     onReady,
     onError,

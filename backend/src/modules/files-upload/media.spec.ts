@@ -265,12 +265,23 @@ describe('private media uploads', () => {
     ).toBe(403);
     expect(await readdir(join(directory, 'tmp'))).toEqual([]);
   });
-  it('rejects oversized avatars at the multipart boundary', async () => {
+  it('rejects uploads exceeding the account quota at the multipart boundary', async () => {
+    prisma.freeEntitlement.findUnique.mockResolvedValueOnce({ storageBytes: 5n, contactLimit: null });
     const response = await request(app.getHttpServer())
       .post('/api/v1/files/avatar')
-      .attach('file', Buffer.alloc(5 * 1024 * 1024 + 1), 'photo.jpg');
+      .attach('file', Buffer.alloc(6), 'photo.jpg');
     expect(response.status).toBe(413);
     expect(await readdir(join(directory, 'tmp'))).toEqual([]);
+  });
+  it('accepts a document that fills the last byte of the account quota', async () => {
+    prisma.freeEntitlement.findUnique
+      .mockResolvedValueOnce({ storageBytes: 5n, contactLimit: null })
+      .mockResolvedValueOnce({ storageBytes: 5n, contactLimit: null });
+    const response = await request(app.getHttpServer())
+      .post('/api/v1/files/chats/3/document')
+      .attach('file', Buffer.from('12345'), 'exact.txt');
+    expect(response.status).toBe(201);
+    expect(response.body.size).toBe(5);
   });
   it('rejects multiple files and cleans the accepted partial upload', async () => {
     const response = await request(app.getHttpServer())

@@ -704,7 +704,7 @@ describe("chat attachments", () => {
     const picker = await screen.findByLabelText("Choose chat music");
     const music = new File(["track"], "song.webm", { type: "audio/webm" });
     fireEvent.change(picker, { target: { files: [music] } });
-    await screen.findByText(/Music · up to/);
+    await screen.findByText("Music");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(mocks.send).toHaveBeenCalledWith("", "attachment-id"));
     expect(mocks.upload.mock.calls[0].slice(0, 2)).toEqual(["files/chats/3/music", music]);

@@ -291,6 +291,13 @@ describe('admin phase one over HTTP and PostgreSQL', () => {
       remainingBytes: '2',
       contacts: 1,
     });
+    const usage = await http.get('/api/v1/files/usage').auth(token, { type: 'bearer' }).expect(200);
+    expect(usage.body).toMatchObject({
+      storageBytes: '6', usedBytes: '4', remainingBytes: '2',
+      categories: [{ kind: 'DOCUMENT', bytes: '4', count: 1 }],
+    });
+    const plans = await http.get('/api/v1/files/storage-plans').auth(token, { type: 'bearer' }).expect(200);
+    expect(plans.body).toContainEqual(expect.objectContaining({ months: 3, storageBytes: '6' }));
     expect(JSON.stringify(detail.body)).not.toMatch(
       /private-test-marker|first\.txt|second\.txt|storageKey|password/,
     );

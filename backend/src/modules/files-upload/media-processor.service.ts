@@ -6,7 +6,6 @@ import {
 import type sharpType from 'sharp';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { uploadPolicy } from './upload.policy';
 import * as ffmpegModule from 'ffmpeg-static';
 // The package exposes a CommonJS string while its declarations use a default export.
 const ffmpegPath = ffmpegModule as unknown as string | null;
@@ -93,9 +92,6 @@ export class MediaProcessorService {
 
   async audio(input: string, output: string, musicFilename?: string) {
     const music = musicFilename !== undefined;
-    const maxSeconds = music
-      ? uploadPolicy.musicMaxSeconds
-      : uploadPolicy.audioMaxSeconds;
     try {
       const handle = await import('node:fs/promises').then((fs) =>
         fs.open(input, 'r'),
@@ -144,10 +140,7 @@ export class MediaProcessorService {
         )
       )
         throw new Error('Expected audio only');
-      // MediaRecorder WebM may have no duration until decoded. Bound decoding and verify the output.
       const sourceDuration = Number(source.format?.duration);
-      if (Number.isFinite(sourceDuration) && sourceDuration > maxSeconds)
-        throw new Error('Audio too long');
       await run(
         process.env.FFMPEG_PATH || ffmpegPath || 'ffmpeg',
         [
@@ -168,8 +161,6 @@ export class MediaProcessorService {
           '-1',
           '-map_chapters',
           '-1',
-          '-t',
-          String(maxSeconds + 1),
           '-c:a',
           'aac',
           '-b:a',
@@ -178,8 +169,6 @@ export class MediaProcessorService {
           music ? '2' : '1',
           '-movflags',
           '+faststart',
-          '-fs',
-          String(uploadPolicy.audioMaxBytes),
           output,
         ],
         { timeout: 120_000, maxBuffer: 1024 * 1024 },
@@ -190,10 +179,8 @@ export class MediaProcessorService {
       if (
         !Number.isFinite(duration) ||
         duration <= 0 ||
-        duration > maxSeconds ||
         !Number.isFinite(size) ||
         size <= 0 ||
-        size > uploadPolicy.audioMaxBytes ||
         (Number.isFinite(sourceDuration) &&
           Math.abs(sourceDuration - duration) > 1)
       )
@@ -230,7 +217,7 @@ export class MediaProcessorService {
           { cause: error },
         );
       throw new BadRequestException(
-        `Invalid audio. Use WebM, M4A, Ogg, MP3 or WAV, up to ${maxSeconds / 60} minutes.`,
+        `Invalid audio. Use WebM, M4A, Ogg, MP3 or WAV.`,
       );
     }
   }
@@ -276,7 +263,6 @@ export class MediaProcessorService {
         !stream ||
         !Number.isFinite(duration) ||
         duration <= 0 ||
-        duration > uploadPolicy.videoMaxSeconds ||
         !stream.width ||
         !stream.height ||
         stream.width * stream.height > 3840 * 2160
@@ -323,8 +309,6 @@ export class MediaProcessorService {
           '96k',
           '-movflags',
           '+faststart',
-          '-fs',
-          String(uploadPolicy.videoMaxBytes),
           output,
         ],
         { timeout: 180_000, maxBuffer: 1024 * 1024 },
@@ -358,7 +342,7 @@ export class MediaProcessorService {
           { cause: error },
         );
       throw new BadRequestException(
-        'Invalid video. Use MP4, WebM or MOV, up to 5 minutes and 4K.',
+        'Invalid video. Use MP4, WebM or MOV, up to 4K.',
       );
     }
   }

@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { has, queryString, type Account, type ApiRequest, type Identity, type List, type Staff, type Usage } from "./admin-api";
-import { bytes, date, ErrorMessage, Field, Form, inputStyle, Loading, optionalNumber, Pager, Panel, tableStyle, useAdminQuery, value } from "./admin-ui";
+import { bytes, date, ErrorMessage, Field, Form, inputStyle, Loading, Pager, Panel, tableStyle, useAdminQuery, value } from "./admin-ui";
 import { AccountSubscriptions } from "./subscriptions";
+import { readStorageLimit, StorageLimitField } from "./storage-limit";
 
 const emptyFilters = { search: "", status: "", planId: "", since: "", until: "", sort: "createdAt", direction: "desc" };
 const name = (user: Account) => [user.profile?.firstname, user.profile?.lastname].filter(Boolean).join(" ") || "—";
@@ -73,11 +74,8 @@ export function UserDetail({ api, staff, id }: {
           <dt className="text-muted-foreground">{label}</dt><dd>{detail}</dd>
         </div>)}
       </dl>
-      {writable && <Form submit={(data) => api("users/" + id + "/storage", "PUT", { storageBytes: optionalNumber(data, "storageBytes") })}>
-        <Field label="Storage override (bytes). Leave empty to use the plan limit.">
-          <input className={inputStyle} name="storageBytes" type="number" min={0} step={1} max={Number.MAX_SAFE_INTEGER}
-            defaultValue={user.usage.storageOverrideBytes ?? ""} />
-        </Field>
+      {writable && <Form submit={(data) => api("users/" + id + "/storage", "PUT", { storageBytes: readStorageLimit(data, true) })}>
+        <StorageLimitField bytes={user.usage.storageOverrideBytes} optional />
       </Form>}
     </Panel>}
     {user && has(staff, "subscriptions.read") && <AccountSubscriptions api={api} staff={staff} userId={id} editable={writable || user.status !== "deleted"} />}

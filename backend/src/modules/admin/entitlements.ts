@@ -58,7 +58,7 @@ export async function storageUsage(
   const [usage] = await db.$queryRaw<
     { usedBytes: bigint; fileCount: number }[]
   >`
-    SELECT COALESCE(SUM("size"), 0)::bigint AS "usedBytes",
+    SELECT COALESCE(SUM("size"::bigint), 0)::bigint AS "usedBytes",
            COUNT(*)::int AS "fileCount" FROM "UploadFile" WHERE "ownerId" = ${userId}
   `;
   return usage;

@@ -68,7 +68,7 @@ Click the group name/photo in the conversation header (the subtitle says `Group 
 
 Migration `20261104110000_group_avatar` adds nullable unique `Chat.avatarId` referencing `UploadFile` through `GroupAvatar`. Apply it with `npx prisma migrate deploy` and regenerate the client before starting the backend. It has been applied to local `test_realtime`.
 
-- `POST /api/v1/files/groups/:chatId/avatar`: multipart `file`, owner only; JPEG/PNG/WebP, maximum 5 MiB, re-encoded with the existing avatar image pipeline. Ownership is checked before processing and again under the group row lock when saving.
+- `POST /api/v1/files/groups/:chatId/avatar`: multipart `file`, owner only; JPEG/PNG/WebP, re-encoded with the avatar image pipeline. The owner's remaining account storage applies. Ownership is checked before processing and again under the group row lock when saving.
 - `DELETE /api/v1/files/groups/:chatId/avatar`: owner only; removes the current photo.
 - `GET /api/v1/files/:id/content`: group photos require current membership, including for the original uploader. Photos are never public and cannot be claimed as message attachments.
 - New uploads are attached to a `GROUP_PHOTO_CHANGED` history message. Members can react to that message and still view its image after the avatar changes or is cleared. Removing a set photo creates a `GROUP_PHOTO_REMOVED` message without an attachment. Previous avatars without a history attachment are cleaned up when replaced or removed. `chat:updated` invalidates member inbox/history metadata on changes.

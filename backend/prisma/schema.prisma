@@ -218,7 +218,7 @@ model UploadFile {
   storageKey String @unique
   kind String
   mimeType String
-  size Int
+  size Float
   width Int
   height Int
   duration Float?

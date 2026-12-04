@@ -120,8 +120,7 @@ export function AvatarEditor({ hasAvatar }: { hasAvatar: boolean }) {
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        JPEG, PNG or WebP · up to{" "}
-        {policy.data ? policy.data.avatarMaxBytes / 1024 / 1024 : "…"} MB
+        JPEG, PNG or WebP
       </p>
       {policy.isError && (
         <Button variant="link" onClick={() => void policy.refetch()}>

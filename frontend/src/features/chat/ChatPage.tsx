@@ -262,8 +262,6 @@ function ChatRoom({ chatId }: { chatId: number }) {
   }, []);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const voice = useVoiceRecorder({
-    maxSeconds: policy.data?.audioMaxSeconds ?? 300,
-    maxBytes: policy.data?.audioMaxBytes ?? 20 * 1024 * 1024,
     onReady: (recording) => {
       recordedFile.current = recording;
       setFile(recording);
@@ -1477,7 +1475,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
                   <p className="mt-2 text-sm">
                     {file === recordedFile.current
                       ? "Listen to your voice message, then send or discard it."
-                      : `Music · up to ${(policy.data?.musicMaxSeconds ?? 600) / 60} min`}
+                      : "Music"}
                   </p>
                 )}
                 <p className="mt-1 truncate text-xs">
@@ -1717,7 +1715,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
           </div>
           <p className="mt-2 hidden text-xs text-muted-foreground sm:block">
             {policy.data
-              ? `Photos up to ${policy.data.imageMaxBytes / 1024 / 1024} MB · Videos up to ${policy.data.videoMaxBytes / 1024 / 1024} MB / ${policy.data.videoMaxSeconds / 60} min · Hold mic to record voice`
+              ? "Photos and videos · Hold mic to record voice"
               : "Loading upload settings…"}
           </p>
           {policy.isError && (

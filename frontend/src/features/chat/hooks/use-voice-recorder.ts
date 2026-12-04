@@ -1,13 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
 export function useVoiceRecorder({
-  maxSeconds,
-  maxBytes,
   onReady,
   onError,
 }: {
-  maxSeconds: number;
-  maxBytes: number;
   onReady: (file: File) => void;
   onError: (message: string) => void;
 }) {
@@ -115,12 +111,6 @@ export function useVoiceRecorder({
         if (!event.data.size) return;
         bytes += event.data.size;
         chunks.push(event.data);
-        if (bytes > maxBytes) {
-          callbacks.current.onError(
-            "The recording exceeds the audio size limit. Please record a shorter message.",
-          );
-          finish(true);
-        }
       };
       recorder.onerror = () => {
         callbacks.current.onError("Recording failed. Please try again.");
@@ -132,7 +122,7 @@ export function useVoiceRecorder({
         if (session.current !== current) return;
         session.current = null;
         setStatus("idle");
-        if (!current.cancelled && bytes && bytes <= maxBytes) {
+        if (!current.cancelled && bytes) {
           const type = (recorder.mimeType || mimeType).split(";")[0];
           const extension =
             type === "audio/mp4"
@@ -151,7 +141,6 @@ export function useVoiceRecorder({
       current.timer = setInterval(() => {
         const elapsed = Math.floor((Date.now() - started) / 1000);
         setSeconds(elapsed);
-        if (elapsed >= maxSeconds) finish();
       }, 200);
     } catch (error) {
       current.stream?.getTracks().forEach((track) => track.stop());

@@ -14,6 +14,8 @@ const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
 const LoginPage = lazy(() => import("@/pages/LoginPage"));
 const ProfilePage = lazy(() => import("@/features/profile/ProfilePage"));
 const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
+const StorageUsagePage = lazy(() => import("@/pages/StorageUsagePage"));
+const StorageSubscriptionsPage = lazy(() => import("@/pages/StorageUsagePage").then(({ StorageSubscriptionsPage }) => ({ default: StorageSubscriptionsPage })));
 const TicketsPage = lazy(() => import("@/features/support/TicketsPage"));
 const DevicesPage = lazy(() => import("@/features/profile/DevicesPage"));
 const ChatPage = lazy(() => import("@/features/chat/ChatPage"));
@@ -72,6 +74,8 @@ export const routes: RouteObject[] = [
               { path: "profile", element: <ProfilePage /> },
               { path: "profile/devices", element: <DevicesPage /> },
               { path: "settings", element: <SettingsPage /> },
+              { path: "settings/storage", element: <StorageUsagePage /> },
+              { path: "settings/subscriptions", element: <StorageSubscriptionsPage /> },
               { path: "tickets/:ticketId?", element: <TicketsPage /> },
               { path: "calls", element: <CallsPage /> },
               { path: "calls/active", element: <CallPage /> },

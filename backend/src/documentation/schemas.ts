@@ -214,18 +214,10 @@ export const schemas = {
     artist: nullable(text),
   }),
   UploadPolicy: object({
-    documentMaxBytes: { ...integer, example: uploadPolicy.documentMaxBytes },
     documentExtensions: {
       ...array(text),
       example: uploadPolicy.documentExtensions,
     },
-    avatarMaxBytes: { ...integer, example: uploadPolicy.avatarMaxBytes },
-    imageMaxBytes: { ...integer, example: uploadPolicy.imageMaxBytes },
-    videoMaxBytes: { ...integer, example: uploadPolicy.videoMaxBytes },
-    videoMaxSeconds: { ...integer, example: uploadPolicy.videoMaxSeconds },
-    audioMaxBytes: { ...integer, example: uploadPolicy.audioMaxBytes },
-    audioMaxSeconds: { ...integer, example: uploadPolicy.audioMaxSeconds },
-    musicMaxSeconds: { ...integer, example: uploadPolicy.musicMaxSeconds },
     audioMimeTypes: { ...array(text), example: uploadPolicy.audioMimeTypes },
     imageMimeTypes: { ...array(text), example: uploadPolicy.imageMimeTypes },
     videoMimeTypes: { ...array(text), example: uploadPolicy.videoMimeTypes },

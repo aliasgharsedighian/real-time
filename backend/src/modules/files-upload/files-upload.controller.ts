@@ -4,11 +4,16 @@ import {
   DocumentEndpoint,
   DocumentUpload,
 } from '../../documentation/http';
-import { integer, ref, uuid } from '../../documentation/schemas';
+import { array, integer, object, ref, text, uuid } from '../../documentation/schemas';
 import {
   Controller,
   Delete,
   Get,
+  Injectable,
+  PayloadTooLargeException,
+  type CallHandler,
+  type ExecutionContext,
+  type NestInterceptor,
   Param,
   ParseIntPipe,
   ParseUUIDPipe,
@@ -21,6 +26,8 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { mkdirSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { defer } from 'rxjs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { Response } from 'express';
@@ -29,18 +36,48 @@ import { GetUser } from '../../libs/decorators';
 import { FilesUploadService } from './files-upload.service';
 import { uploadPolicy, uploadRoot } from './upload.policy';
 
-function interceptor(maxBytes: number) {
-  return FileInterceptor('file', {
-    storage: diskStorage({
-      destination: (_req, _file, cb) => {
-        const dir = join(uploadRoot(), 'tmp');
-        mkdirSync(dir, { recursive: true });
-        cb(null, dir);
-      },
-      filename: (_req, _file, cb) => cb(null, randomUUID()),
-    }),
-    limits: { fileSize: maxBytes, files: 1, fields: 0, parts: 2 },
-  });
+const storage = diskStorage({
+  destination: (_req, _file, cb) => {
+    const dir = join(uploadRoot(), 'tmp');
+    mkdirSync(dir, { recursive: true });
+    cb(null, dir);
+  },
+  filename: (_req, _file, cb) => cb(null, randomUUID()),
+});
+
+@Injectable()
+export class QuotaUploadInterceptor implements NestInterceptor {
+  constructor(private readonly files: FilesUploadService) {}
+
+  async intercept(context: ExecutionContext, next: CallHandler) {
+    const request = context.switchToHttp().getRequest<{
+      user: { id: number }; file?: Express.Multer.File;
+    }>();
+    const { user } = request;
+    const remaining = await this.files.remainingUploadBytes(user.id);
+    if (!remaining) throw new PayloadTooLargeException('Your account storage limit has been reached.');
+    const Multipart = FileInterceptor('file', {
+      storage,
+      // Some multipart parsers stop at equality. Verify the final size below.
+      limits: { fileSize: remaining + 1, files: 1, fields: 0, parts: 2 },
+    });
+    try {
+      return await new Multipart({}).intercept(context, {
+        handle: () => {
+          const file = request.file;
+          if (!file || file.size <= remaining) return next.handle();
+          return defer(async () => {
+            await rm(file.path, { force: true });
+            throw new PayloadTooLargeException('This file exceeds your remaining account storage.');
+          });
+        },
+      });
+    } catch (error) {
+      if (error instanceof PayloadTooLargeException)
+        throw new PayloadTooLargeException('This file exceeds your remaining account storage.');
+      throw error;
+    }
+  }
 }
 
 @ApiTags('Files')
@@ -51,7 +88,7 @@ export class FilesUploadController {
   constructor(private readonly files: FilesUploadService) {}
   @Get('policy')
   @DocumentEndpoint(
-    'Get accepted media types and upload limits',
+    'Get supported upload formats',
     200,
     ref('UploadPolicy'),
   )
@@ -59,8 +96,27 @@ export class FilesUploadController {
     return uploadPolicy;
   }
 
+  @Get('usage')
+  @DocumentEndpoint('Get your own stored bytes and remaining quota by media kind', 200, object({
+    plan: { ...object({ id: integer, name: text }), nullable: true },
+    storageBytes: text, usedBytes: text, remainingBytes: text,
+    categories: array(object({ kind: text, bytes: text, count: integer })),
+  }), [], { noStore: true })
+  usage(@GetUser() user: { id: number }) {
+    return this.files.usage(user.id);
+  }
+
+  @Get('storage-plans')
+  @DocumentEndpoint('List enabled storage subscription plans', 200, array(object({
+    id: integer, name: text, months: integer, storageBytes: text,
+    contactLimit: { ...integer, nullable: true },
+  })), [], { noStore: true })
+  plans() {
+    return this.files.plans();
+  }
+
   @Post('avatar')
-  @UseInterceptors(interceptor(uploadPolicy.avatarMaxBytes))
+  @UseInterceptors(QuotaUploadInterceptor)
   @DocumentEndpoint(
     'Upload a profile avatar within the account storage quota',
     201,
@@ -81,7 +137,7 @@ export class FilesUploadController {
   }
 
   @Post('groups/:chatId/avatar')
-  @UseInterceptors(interceptor(uploadPolicy.avatarMaxBytes))
+  @UseInterceptors(QuotaUploadInterceptor)
   @DocumentEndpoint(
     'Upload a group avatar within the owner storage quota and publish a photo activity message',
     201,
@@ -113,7 +169,7 @@ export class FilesUploadController {
   }
 
   @Post('chats/:chatId')
-  @UseInterceptors(interceptor(uploadPolicy.videoMaxBytes))
+  @UseInterceptors(QuotaUploadInterceptor)
   @DocumentEndpoint(
     'Upload a draft attachment in a writable conversation within the account storage quota',
     201,
@@ -130,7 +186,7 @@ export class FilesUploadController {
     return this.files.upload(file, user.id, chatId);
   }
   @Post('chats/:chatId/music')
-  @UseInterceptors(interceptor(uploadPolicy.audioMaxBytes))
+  @UseInterceptors(QuotaUploadInterceptor)
   @DocumentEndpoint(
     'Upload draft music in a writable conversation within the account storage quota',
     201,
@@ -147,9 +203,9 @@ export class FilesUploadController {
     return this.files.upload(file, user.id, chatId, false, true);
   }
   @Post('chats/:chatId/document')
-  @UseInterceptors(interceptor(uploadPolicy.documentMaxBytes))
+  @UseInterceptors(QuotaUploadInterceptor)
   @DocumentEndpoint(
-    'Upload a draft document within the per-file limit and account storage quota',
+    'Upload a draft document within the account storage quota',
     201,
     ref('Attachment'),
     [400, 403, 413],
