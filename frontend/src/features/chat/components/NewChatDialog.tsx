@@ -21,24 +21,35 @@ import { ContactPicker } from "./ContactPicker";
 export function NewChatDialog({
   open,
   onOpenChange,
+  initialMode,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  initialMode?: "direct" | "group";
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto" onCloseAutoFocus={onCloseAutoFocus}>
         <NewConversation
           key={String(open)}
           onClose={() => onOpenChange(false)}
+          initialMode={initialMode}
         />
       </DialogContent>
     </Dialog>
   );
 }
 
-function NewConversation({ onClose }: { onClose: () => void }) {
-  const [mode, setMode] = useState<"direct" | "group">("direct");
+function NewConversation({
+  onClose,
+  initialMode = "direct",
+}: {
+  onClose: () => void;
+  initialMode?: "direct" | "group";
+}) {
+  const [mode, setMode] = useState(initialMode);
   const [step, setStep] = useState<"people" | "details">("people");
   const [selected, setSelected] = useState<User[]>([]);
   const [name, setName] = useState("");

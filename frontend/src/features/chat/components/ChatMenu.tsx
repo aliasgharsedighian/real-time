@@ -1,0 +1,109 @@
+import { Bookmark, Menu, MessageCircle, Moon, Phone, Settings, UserRound, Users, UsersRound } from "lucide-react";
+import { useRef } from "react";
+import { Link } from "react-router-dom";
+import { useSession } from "@/features/auth/session-context";
+import { Brand } from "@/shared/components/Brand";
+import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
+import { useTheme } from "@/shared/components/ThemeProvider";
+import { displayName } from "@/shared/lib/types";
+import { Button } from "@/shared/ui/button";
+import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/shared/ui/sheet";
+import { Switch } from "@/shared/ui/switch";
+import { version } from "../../../../package.json";
+
+const menuRow = "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring [&>svg]:size-5 [&>svg]:shrink-0 [&>svg]:text-brand";
+
+export function ChatMenu({
+  savedChatId,
+  openConversation,
+}: {
+  savedChatId?: number;
+  openConversation: (mode: "direct" | "group") => void;
+}) {
+  const { user } = useSession();
+  const { theme, toggleTheme } = useTheme();
+  const name = displayName(user);
+  const nextMode = useRef<"direct" | "group" | undefined>(undefined);
+
+  return (
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="Open BatGram menu"
+          className="size-11 shrink-0 rounded-xl border-sidebar-border bg-background/40 text-brand"
+        >
+          <Menu className="size-5" />
+        </Button>
+      </SheetTrigger>
+      <SheetContent
+        side="left"
+        aria-describedby={undefined}
+        className="w-[min(21rem,86vw)] gap-0 border-sidebar-border bg-sidebar text-sidebar-foreground transition-transform motion-reduce:animate-none"
+        onCloseAutoFocus={() => {
+          if (nextMode.current) openConversation(nextMode.current);
+          nextMode.current = undefined;
+        }}
+      >
+        <SheetTitle className="sr-only">BatGram menu</SheetTitle>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+          <header className="border-b border-sidebar-border bg-[radial-gradient(ellipse_at_top_left,var(--brand-halo),transparent_75%)] px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-5">
+            <IdentityAvatar
+              avatarId={user?.profile?.avatarId}
+              name={name}
+              className="size-16 border-2 text-xl"
+            />
+            <p className="mt-3 truncate pr-6 text-lg font-semibold" dir="auto">{name}</p>
+          </header>
+          <nav aria-label="BatGram navigation" className="space-y-2 px-3 py-3">
+            <div className="space-y-1">
+              <SheetClose asChild>
+                <Link to="/dashboard" className={menuRow}><MessageCircle />Chats</Link>
+              </SheetClose>
+              <SheetClose asChild>
+                <Link to="/dashboard/profile" className={menuRow}><UserRound />My profile</Link>
+              </SheetClose>
+            </div>
+            <div className="space-y-1 border-t border-sidebar-border pt-2">
+              <SheetClose asChild>
+                <button type="button" className={menuRow} onClick={() => { nextMode.current = "group"; }}>
+                  <UsersRound />New group
+                </button>
+              </SheetClose>
+              <SheetClose asChild>
+                <button type="button" className={menuRow} onClick={() => { nextMode.current = "direct"; }}>
+                  <Users />Contacts
+                </button>
+              </SheetClose>
+              <SheetClose asChild>
+                <Link to="/dashboard/calls" className={menuRow}><Phone />Calls</Link>
+              </SheetClose>
+              {savedChatId !== undefined && (
+                <SheetClose asChild>
+                  <Link to={`/dashboard/websocket/${savedChatId}`} className={menuRow}>
+                    <Bookmark />Saved Messages
+                  </Link>
+                </SheetClose>
+              )}
+            </div>
+            <div className="space-y-1 border-t border-sidebar-border pt-2">
+              <SheetClose asChild>
+                <Link to="/dashboard/profile#settings" className={menuRow}><Settings />Settings</Link>
+              </SheetClose>
+              <div className="flex min-h-11 items-center gap-3 px-3 text-sm font-medium">
+                <Moon aria-hidden="true" className="size-5 text-brand" />
+                <label htmlFor="drawer-night-mode" className="flex-1 cursor-pointer">Night mode</label>
+                <Switch id="drawer-night-mode" checked={theme === "dark"} onCheckedChange={toggleTheme} />
+              </div>
+            </div>
+          </nav>
+          <footer className="mt-auto border-t border-sidebar-border px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <Brand className="w-32" />
+            <p className="mt-1 text-xs text-muted-foreground">Version {version}</p>
+          </footer>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}

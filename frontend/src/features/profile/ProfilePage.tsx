@@ -1,8 +1,8 @@
 import { NotificationSettings } from "@/features/notifications/NotificationSettings";
 import { DeleteAccount } from "./DeleteAccount";
 import { AvatarEditor } from "./AvatarEditor";
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { ChevronRight, MonitorSmartphone } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -45,6 +45,9 @@ type Values = z.infer<typeof schema>;
 
 export default function ProfilePage() {
   const { user } = useSession();
+  const { hash } = useLocation();
+  const profileStart = useRef<HTMLDivElement>(null);
+  const settings = useRef<HTMLElement>(null);
   const cache = useQueryClient();
   const identity = useSessionStore((state) => state.tokens?.sessionId);
   const [pending, setPending] = useState(false);
@@ -53,6 +56,10 @@ export default function ProfilePage() {
     defaultValues: { firstname: "", lastname: "", showLastSeen: true },
   });
   const { reset } = form;
+  useLayoutEffect(() => {
+    const section = hash === "#settings" ? settings.current : profileStart.current;
+    section?.scrollIntoView?.({ block: "start" });
+  }, [hash]);
   useEffect(() => {
     reset({
       firstname: user?.profile?.firstname ?? "",
@@ -82,7 +89,7 @@ export default function ProfilePage() {
   }
   return (
     <div className="brand-scene flex-1 p-4 pb-8 sm:p-8">
-      <div className="mx-auto mb-6 flex max-w-xl flex-col items-center gap-3 text-center">
+      <div ref={profileStart} className="mx-auto mb-6 flex max-w-xl scroll-mt-8 flex-col items-center gap-3 text-center">
         <IdentityAvatar
           avatarId={user?.profile?.avatarId}
           name={displayName(user)}
@@ -156,7 +163,7 @@ export default function ProfilePage() {
           </Form>
         </CardContent>
       </Card>
-      <section className="brand-panel mx-auto mt-5 max-w-xl rounded-3xl p-6">
+      <section ref={settings} id="settings" className="brand-panel mx-auto mt-5 max-w-xl scroll-mt-4 rounded-3xl p-6">
         <ThemePicker />
       </section>
       <Link

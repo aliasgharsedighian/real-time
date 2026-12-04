@@ -449,7 +449,7 @@ export function ConversationActions({
           <button
             type="button"
             aria-label="Conversation actions"
-            className="absolute right-2 bottom-1 rounded p-1 text-muted-foreground hover:bg-muted"
+            className="absolute right-2 bottom-3 rounded p-1 text-muted-foreground hover:bg-muted"
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();

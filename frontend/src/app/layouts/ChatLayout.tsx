@@ -3,7 +3,6 @@ import { useChatViewport } from "@/shared/hooks/use-chat-viewport";
 import { UserInfoDialog } from "@/features/chat/components/UserInfoDialog";
 import NotificationProvider from "@/features/notifications/NotificationProvider";
 import { Suspense, useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
 import { Link, Outlet, useMatch, useNavigate } from "react-router-dom";
 import { ArrowLeft, Search } from "lucide-react";
 import {
@@ -11,14 +10,8 @@ import {
   useMessageSearch,
 } from "@/features/chat/message-search-context";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  SidebarInset,
-  SidebarProvider,
-  SidebarTrigger,
-} from "@/shared/ui/sidebar";
-import { Separator } from "@/shared/ui/separator";
 import { GroupInfoDialog } from "@/features/chat/components/GroupInfoDialog";
-import { ChatSidebar } from "@/features/chat/components/ChatSidebar";
+import { ChatList } from "@/features/chat/components/ChatList";
 import { getSocket } from "@/features/chat/socket";
 import { chatKeys } from "@/features/chat/api";
 import type { History, ReactionUpdate } from "@/features/chat/types";
@@ -29,7 +22,6 @@ import {
   ChatHeaderSkeleton,
   ChatRoomSkeleton,
 } from "@/features/chat/components/ChatLoading";
-import { Brand } from "@/shared/components/Brand";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { Button } from "@/shared/ui/button";
 import CallProvider from "@/features/calls/CallProvider";
@@ -78,6 +70,7 @@ export default function ChatLayout() {
 
 function ChatLayoutContent() {
   const viewport = useChatViewport();
+  const inbox = useMatch("/dashboard");
   const match = useMatch("/dashboard/websocket/:chatId");
   const chatId = Number(match?.params.chatId);
   const currentChatId = useRef<number>(NaN);
@@ -86,7 +79,7 @@ function ChatLayoutContent() {
   }, [chatId]);
   const profile = useMatch("/dashboard/profile");
   const devices = useMatch("/dashboard/profile/devices");
-  const calls = useMatch("/dashboard/calls/*");
+  const activeCall = useMatch("/dashboard/calls/active");
   const identity = useSessionStore((state) => state.tokens?.sessionId);
   const history = useQuery<History>({
     queryKey: chatKeys.history(identity, chatId),
@@ -216,21 +209,17 @@ function ChatLayoutContent() {
     };
   }, [cache, identity, navigate]);
   return (
-    <SidebarProvider
-      ref={viewport}
-      style={
-        {
-          "--sidebar-width": "21rem",
-          "--sidebar-width-icon": "4.25rem",
-        } as CSSProperties
-      }
-      className="chat-viewport min-h-0 overflow-hidden"
-    >
-      <ChatSidebar />
+    <div ref={viewport} className="chat-viewport flex min-h-0 flex-col bg-background md:flex-row">
+      <aside
+        aria-label="Chat inbox"
+        className={`min-h-0 min-w-0 flex-1 flex-col bg-sidebar text-sidebar-foreground md:order-first md:flex md:w-[clamp(20rem,31vw,34rem)] md:flex-none md:border-r md:border-sidebar-border ${inbox ? "order-last flex" : "hidden"}`}
+      >
+        <ChatList />
+      </aside>
       <MessageSearchProvider scope={match?.params.chatId}>
-        <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
-          <header className="flex min-h-18 shrink-0 items-center gap-3 border-b border-border bg-card/50 px-3 pt-[env(safe-area-inset-top)] sm:px-5">
-            {(match || profile || devices || calls) && (
+        <main className={`flex min-h-0 min-w-0 flex-col overflow-hidden md:flex-1 ${inbox ? "max-md:shrink-0" : "flex-1"}`}>
+          {!inbox && (
+            <header className={`flex min-h-16 shrink-0 items-center gap-3 border-b border-border bg-card/50 px-3 pt-[env(safe-area-inset-top)] sm:px-5 ${match || profile || devices ? "" : "md:hidden"}`}>
               <Button
                 asChild
                 variant="ghost"
@@ -238,113 +227,107 @@ function ChatLayoutContent() {
                 className="size-11 shrink-0 md:hidden"
               >
                 <Link
-                  to={devices ? "/dashboard/profile" : "/dashboard"}
-                  aria-label={devices ? "Back to profile" : "Back to chats"}
+                  to={devices ? "/dashboard/profile" : activeCall ? "/dashboard/calls" : "/dashboard"}
+                  aria-label={devices ? "Back to profile" : activeCall ? "Back to calls" : "Back to chats"}
                 >
                   <ArrowLeft />
                 </Link>
               </Button>
-            )}
-            <SidebarTrigger
-              className={`size-11 shrink-0 ${match || profile || devices || calls ? "hidden md:inline-flex" : ""}`}
-            />
-            <Separator orientation="vertical" className="hidden h-6 md:block" />
-            {match ? (
-              history.isPending && Number.isSafeInteger(chatId) && chatId > 0 ? (
-                <ChatHeaderSkeleton />
-              ) : saved ? (
-                <Dialog open={infoOpen} onOpenChange={setInfoOpen}>
-                  <DialogTrigger className="flex min-w-0 items-center gap-3 rounded-xl py-2 text-left hover:bg-muted/60">
-                    <SavedMessagesAvatar className="size-10" />
-                    <h1 className="truncate text-sm font-semibold">{title}</h1>
-                  </DialogTrigger>
-                  <DialogContent
-                    aria-describedby={undefined}
-                    className="max-h-[85dvh] overflow-y-auto"
-                  >
-                    <DialogTitle>{savedMessagesTitle}</DialogTitle>
-                    <SharedContentSection
-                      chatId={chatId}
-                      onClose={() => setInfoOpen(false)}
-                    />
-                  </DialogContent>
-                </Dialog>
-              ) : group ? (
-                <GroupInfoDialog
-                  chat={group}
-                  open={infoOpen}
-                  onOpenChange={setInfoOpen}
-                  trigger={
-                    <>
-                      <IdentityAvatar
-                        avatarId={group.avatarId}
-                        name={title}
-                        className="size-10"
-                      />
-                      <div className="min-w-0">
-                        <h1 className="truncate text-sm font-semibold">
-                          {title}
-                        </h1>
-                        <ChatStatus
-                          key={group.id}
-                          chatId={group.id}
-                          groupLabel={`${group.participants.length} members · Group info`}
-                        />
-                      </div>
-                    </>
-                  }
-                />
-              ) : (
-                <UserInfoDialog
-                  userId={participants[0]?.userId ?? 0}
-                  open={infoOpen}
-                  onOpenChange={setInfoOpen}
-                  label="User info"
-                  className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-2 text-left hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <IdentityAvatar
-                    avatarId={peer?.profile?.avatarId}
-                    name={title}
-                    deleted={deleted}
-                    className="size-10"
-                  />
-                  <div className="min-w-0">
-                    <h1 className="truncate text-sm font-semibold">{title}</h1>
-                    {deleted ? (
-                      <p className="text-xs text-muted-foreground">Last seen a long time ago</p>
-                    ) : (
-                      <ChatStatus
-                        key={match.params.chatId}
+              {match ? (
+                history.isPending && Number.isSafeInteger(chatId) && chatId > 0 ? (
+                  <ChatHeaderSkeleton />
+                ) : saved ? (
+                  <Dialog open={infoOpen} onOpenChange={setInfoOpen}>
+                    <DialogTrigger className="flex min-w-0 items-center gap-3 rounded-xl py-2 text-left hover:bg-muted/60">
+                      <SavedMessagesAvatar className="size-10" />
+                      <h1 className="truncate text-sm font-semibold">{title}</h1>
+                    </DialogTrigger>
+                    <DialogContent
+                      aria-describedby={undefined}
+                      className="max-h-[85dvh] overflow-y-auto"
+                    >
+                      <DialogTitle>{savedMessagesTitle}</DialogTitle>
+                      <SharedContentSection
                         chatId={chatId}
-                        peerId={participants[0]?.userId}
+                        onClose={() => setInfoOpen(false)}
                       />
-                    )}
-                  </div>
-                </UserInfoDialog>
-              )
-            ) : profile || devices ? (
-              <h1 className="font-semibold">{devices ? "Devices" : "My profile"}</h1>
-            ) : (
-              <Brand className="w-36" />
-            )}
-            <div className="ml-auto flex shrink-0 items-center gap-1">
-              {match && room?.chat && !group && !saved && !deleted && (
-                <CallButton chatId={chatId} />
-              )}
-              {match && room && <SearchMessagesButton />}
-              {match && room?.chat && (
-                <ChatHeaderActions
-                  key={room.chat.id}
-                  chat={room.chat}
-                  onViewProfile={() => setInfoOpen(true)}
-                />
-              )}
-            </div>
-          </header>
+                    </DialogContent>
+                  </Dialog>
+                ) : group ? (
+                  <GroupInfoDialog
+                    chat={group}
+                    open={infoOpen}
+                    onOpenChange={setInfoOpen}
+                    trigger={
+                      <>
+                        <IdentityAvatar
+                          avatarId={group.avatarId}
+                          name={title}
+                          className="size-10"
+                        />
+                        <div className="min-w-0">
+                          <h1 className="truncate text-sm font-semibold">
+                            {title}
+                          </h1>
+                          <ChatStatus
+                            key={group.id}
+                            chatId={group.id}
+                            groupLabel={`${group.participants.length} members · Group info`}
+                          />
+                        </div>
+                      </>
+                    }
+                  />
+                ) : (
+                  <UserInfoDialog
+                    userId={participants[0]?.userId ?? 0}
+                    open={infoOpen}
+                    onOpenChange={setInfoOpen}
+                    label="User info"
+                    className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-2 text-left hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <IdentityAvatar
+                      avatarId={peer?.profile?.avatarId}
+                      name={title}
+                      deleted={deleted}
+                      className="size-10"
+                    />
+                    <div className="min-w-0">
+                      <h1 className="truncate text-sm font-semibold">{title}</h1>
+                      {deleted ? (
+                        <p className="text-xs text-muted-foreground">Last seen a long time ago</p>
+                      ) : (
+                        <ChatStatus
+                          key={match.params.chatId}
+                          chatId={chatId}
+                          peerId={participants[0]?.userId}
+                        />
+                      )}
+                    </div>
+                  </UserInfoDialog>
+                )
+              ) : profile || devices ? (
+                <h1 className="font-semibold">{devices ? "Devices" : "My profile"}</h1>
+              ) : null}
+              <div className="ml-auto flex shrink-0 items-center gap-1">
+                {match && room?.chat && !group && !saved && !deleted && (
+                  <CallButton chatId={chatId} />
+                )}
+                {match && room && <SearchMessagesButton />}
+                {match && room?.chat && (
+                  <ChatHeaderActions
+                    key={room.chat.id}
+                    chat={room.chat}
+                    onViewProfile={() => setInfoOpen(true)}
+                  />
+                )}
+              </div>
+            </header>
+          )}
           <VoicePlaybackBar />
           <MusicPlaybackBar />
           <div
-            className={`flex min-h-0 flex-1 flex-col ${match ? "overflow-hidden" : "overflow-y-auto"}`}
+            className={`min-h-0 flex-1 flex-col ${inbox ? "hidden md:flex" : "flex"} ${match ? "overflow-hidden" : "overflow-y-auto"}`}
           >
             {match ? (
               <Suspense fallback={<ChatRoomSkeleton />}>
@@ -354,9 +337,9 @@ function ChatLayoutContent() {
               <Outlet />
             )}
           </div>
-        </SidebarInset>
+        </main>
       </MessageSearchProvider>
-    </SidebarProvider>
+    </div>
   );
 }
 

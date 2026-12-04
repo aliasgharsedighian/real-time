@@ -28,16 +28,18 @@ function RouteBoundary() {
         chat || inbox ? (
           <div className="flex h-dvh overflow-hidden">
             <div
-              className={`${chat ? "hidden md:block" : "block"} w-full shrink-0 border-r border-border bg-sidebar px-2 pt-20 md:w-[21rem]`}
+              className={`${chat ? "hidden md:block" : "block"} w-full shrink-0 border-r border-sidebar-border bg-sidebar px-2 pt-28 md:w-[clamp(20rem,31vw,34rem)]`}
             >
               <ChatListSkeleton />
             </div>
             <div
               className={`${chat ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col`}
             >
-              <div className="flex min-h-18 items-center border-b border-border px-5">
-                {chat && <ChatHeaderSkeleton />}
-              </div>
+              {chat && (
+                <div className="flex min-h-16 items-center border-b border-border px-5">
+                  <ChatHeaderSkeleton />
+                </div>
+              )}
               {chat && <ChatRoomSkeleton />}
             </div>
           </div>
