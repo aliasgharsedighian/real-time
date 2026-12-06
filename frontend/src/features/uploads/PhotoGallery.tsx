@@ -151,6 +151,41 @@ const photoActions = [
 
 export type PhotoAction = (typeof photoActions)[number]["action"];
 
+function GallerySlide({
+  file,
+  index,
+  active,
+}: {
+  file: MediaFile;
+  index: number;
+  active: boolean;
+}) {
+  const photo = useFileUrl(file.id);
+  return (
+    <div
+      inert={!active}
+      aria-hidden={!active || undefined}
+      className="flex h-full w-full shrink-0 items-center justify-center px-2"
+    >
+      {photo.url ? (
+        <img
+          src={photo.url}
+          alt={`Photo ${index + 1}`}
+          draggable={false}
+          loading={active ? "eager" : "lazy"}
+          className="block max-h-full max-w-full object-contain"
+        />
+      ) : photo.isError ? (
+        <Button variant="secondary" onClick={() => void photo.refetch()}>
+          Retry photo
+        </Button>
+      ) : (
+        <p role="status">Loading photo…</p>
+      )}
+    </div>
+  );
+}
+
 export function PhotoGallery({
   photos,
   initialIndex,
@@ -258,7 +293,7 @@ export function PhotoGallery({
           </Button>
         </div>
         <div
-          className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-2"
+          className="relative min-h-0 flex-1 overflow-clip"
           onTouchStart={(event) => {
             const touch = event.touches[0];
             touchStart.current =
@@ -282,20 +317,21 @@ export function PhotoGallery({
             touchStart.current = null;
           }}
         >
-          {photo.url ? (
-            <img
-              src={photo.url}
-              alt={`Photo ${index + 1}`}
-              draggable={false}
-              className="block max-h-full max-w-full object-contain"
-            />
-          ) : photo.isError ? (
-            <Button variant="secondary" onClick={() => void photo.refetch()}>
-              Retry photo
-            </Button>
-          ) : (
-            <p role="status">Loading photo…</p>
-          )}
+          <div
+            data-photo-track
+            dir="ltr"
+            className="absolute inset-0 flex transition-transform duration-300 ease-out motion-reduce:transition-none"
+            style={{ transform: `translateX(${index * -100}%)` }}
+          >
+            {photos.map((item, photoIndex) => (
+              <GallerySlide
+                key={item.id}
+                file={item}
+                index={photoIndex}
+                active={index === photoIndex}
+              />
+            ))}
+          </div>
         </div>
         {photos.length > 1 && (
           <div className="flex shrink-0 justify-center gap-4 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))]">

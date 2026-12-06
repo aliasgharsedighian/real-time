@@ -954,7 +954,7 @@ describe("chat attachments", () => {
     expect(mocks.send).not.toHaveBeenCalled();
   });
 
-  it("opens a single photo and opens an album at the selected photo with navigation and download", async () => {
+  it("opens single photos and supports swiping, navigation and downloads in albums", async () => {
     const photo = (id: string) => ({
       id,
       kind: "IMAGE",
@@ -993,6 +993,24 @@ describe("chat attachments", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open photo 2" }));
     gallery = screen.getByRole("dialog");
     expect(within(gallery).getByText("Photo 2 of 2")).toBeTruthy();
+    const track = gallery.querySelector<HTMLElement>("[data-photo-track]")!;
+    const swipe = (fromX: number, toX: number, toY = 100) => {
+      const start = [{ clientX: fromX, clientY: 100 }];
+      fireEvent.touchStart(track, { touches: start, changedTouches: start });
+      fireEvent.touchEnd(track, { changedTouches: [{ clientX: toX, clientY: toY }] });
+    };
+    expect(track.style.transform).toBe("translateX(-100%)");
+    swipe(250, 100);
+    expect(track.style.transform).toBe("translateX(-100%)");
+    swipe(100, 250, 300);
+    expect(track.style.transform).toBe("translateX(-100%)");
+    swipe(100, 250);
+    expect(track.style.transform).toBe("translateX(0%)");
+    expect(within(gallery).getByRole("img", { name: "Photo 1" })).toBeTruthy();
+    expect(within(gallery).queryByRole("img", { name: "Photo 2" })).toBeNull();
+    swipe(250, 100);
+    expect(track.style.transform).toBe("translateX(-100%)");
+    expect(within(gallery).getByRole("img", { name: "Photo 2" })).toBeTruthy();
     fireEvent.click(
       within(gallery).getByRole("button", { name: "Previous photo" }),
     );
