@@ -1,6 +1,6 @@
 import { Bookmark, Headphones, Menu, MessageCircle, Moon, Phone, Settings, UserRound, Users, UsersRound, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { DashboardLink } from "@/app/dashboard-navigation";
 import { useSession } from "@/features/auth/session-context";
 import { Brand } from "@/shared/components/Brand";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
@@ -97,10 +97,10 @@ export function ChatMenu({
         <nav aria-label="BatGram navigation" className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-3">
           <div className="space-y-1">
             <SheetClose asChild>
-              <Link to="/dashboard" className={menuRow}><MessageCircle />Chats</Link>
+              <DashboardLink to="/dashboard" className={menuRow}><MessageCircle />Chats</DashboardLink>
             </SheetClose>
             <SheetClose asChild>
-              <Link to="/dashboard/profile" className={menuRow}><UserRound />My profile</Link>
+              <DashboardLink to="/dashboard/profile" className={menuRow}><UserRound />My profile</DashboardLink>
             </SheetClose>
           </div>
           <div className="space-y-1 border-t border-sidebar-border pt-2">
@@ -122,19 +122,19 @@ export function ChatMenu({
             </SheetClose>
             </>}
             <SheetClose asChild>
-              <Link to="/dashboard/calls" className={menuRow}><Phone />Calls</Link>
+              <DashboardLink to="/dashboard/calls" className={menuRow}><Phone />Calls</DashboardLink>
             </SheetClose>
             {savedChatId !== undefined && (
               <SheetClose asChild>
-                <Link to={`/dashboard/websocket/${savedChatId}`} className={menuRow}>
+                <DashboardLink to={`/dashboard/websocket/${savedChatId}`} className={menuRow}>
                   <Bookmark />Saved Messages
-                </Link>
+                </DashboardLink>
               </SheetClose>
             )}
           </div>
           <div className="space-y-1 border-t border-sidebar-border pt-2">
             <SheetClose asChild>
-              <Link to="/dashboard/settings" className={menuRow}><Settings />Settings</Link>
+              <DashboardLink to="/dashboard/settings" className={menuRow}><Settings />Settings</DashboardLink>
             </SheetClose>
             <div className="flex min-h-11 items-center gap-3 px-3 text-sm font-medium">
               <Moon aria-hidden="true" className="size-5 text-brand" />
@@ -142,7 +142,7 @@ export function ChatMenu({
               <Switch id="drawer-night-mode" checked={theme === "dark"} onCheckedChange={toggleTheme} />
             </div>
             <SheetClose asChild>
-              <Link to="/dashboard/tickets" className={menuRow}><Headphones />Tickets</Link>
+              <DashboardLink to="/dashboard/tickets" className={menuRow}><Headphones />Tickets</DashboardLink>
             </SheetClose>
           </div>
         </nav>

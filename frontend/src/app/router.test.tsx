@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { Providers } from "./providers";
 import { routes } from "./router";
@@ -201,6 +201,51 @@ describe("application routes", () => {
     render(<Providers><RouterProvider router={router} /></Providers>);
     expect(await screen.findByRole("heading", { name: title })).toBeTruthy();
     expect(getSocket).not.toHaveBeenCalled();
+  });
+
+  it("keeps Chats as the history root when switching between Tickets and Calls", async () => {
+    useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
+    vi.mocked(listTickets).mockResolvedValue({ data: [], total: 0 });
+    const router = createMemoryRouter(routes, {
+      initialEntries: ["/", "/dashboard/websocket/3", "/dashboard"],
+    });
+    render(<Providers><RouterProvider router={router} /></Providers>);
+    const inboxKey = router.state.location.key;
+    const open = async (label: string, pathname: string) => {
+      fireEvent.click(await screen.findByRole("button", { name: "Open BatGram menu" }));
+      const menu = screen.getByRole("dialog", { name: "BatGram menu" });
+      fireEvent.click(within(menu).getByRole("link", { name: label }));
+      expect(router.state.location.pathname).toBe(pathname);
+    };
+
+    await open("Tickets", "/dashboard/tickets");
+    await open("Calls", "/dashboard/calls");
+    await act(() => router.navigate(-1));
+    expect(router.state.location.key).toBe(inboxKey);
+
+    await open("Tickets", "/dashboard/tickets");
+    await open("Calls", "/dashboard/calls");
+    await open("Chats", "/dashboard");
+    expect(router.state.location.key).toBe(inboxKey);
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/dashboard");
+    expect(router.state.location.key).toBe(inboxKey);
+    await act(() => router.navigate(-1));
+    expect(router.state.location.key).toBe(inboxKey);
+    expect(screen.queryByRole("link", { name: "Back to chats" })).toBeNull();
+  });
+
+  it("uses the logical parent for a directly opened settings detail", async () => {
+    useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
+    const router = createMemoryRouter(routes, { initialEntries: ["/dashboard/settings/subscriptions"] });
+    render(<Providers><RouterProvider router={router} /></Providers>);
+
+    fireEvent.click(await screen.findByRole("link", { name: "Back to storage" }));
+    expect(router.state.location.pathname).toBe("/dashboard/settings/storage");
+    fireEvent.click(await screen.findByRole("link", { name: "Back to settings" }));
+    expect(router.state.location.pathname).toBe("/dashboard/settings");
+    fireEvent.click(await screen.findByRole("link", { name: "Back to chats" }));
+    expect(router.state.location.pathname).toBe("/dashboard");
   });
 
   it("uses Escape to dismiss chat controls first, then close the conversation and keep its draft", async () => {

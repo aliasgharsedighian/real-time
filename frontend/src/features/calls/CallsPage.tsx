@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { DashboardLink } from "@/app/dashboard-navigation";
 import { Phone, Video, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { useSession } from "@/features/auth/session-context";
 import { useSessionStore } from "@/features/auth/session-store";
@@ -51,7 +51,7 @@ export default function CallsPage() {
           <Phone className="mx-auto mb-4 size-10 text-brand" />
           <p>No calls yet</p>
           <Button asChild className="mt-4">
-            <Link to="/dashboard">Open chats</Link>
+            <DashboardLink to="/dashboard">Open chats</DashboardLink>
           </Button>
         </div>
       )}
@@ -76,7 +76,7 @@ export default function CallsPage() {
               key={call.id}
               className="brand-panel flex items-center gap-3 rounded-2xl p-3"
             >
-              <Link
+              <DashboardLink
                 className="flex min-w-0 flex-1 items-center gap-3"
                 to={`/dashboard/websocket/${call.chatId}`}
               >
@@ -111,7 +111,7 @@ export default function CallsPage() {
                     {new Date(call.createdAt).toLocaleString()}
                   </time>
                 </div>
-              </Link>
+              </DashboardLink>
               {call.mode === "video" ? (
                 <Video className="hidden size-4 text-muted-foreground sm:block" />
               ) : (

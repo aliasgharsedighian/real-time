@@ -11,7 +11,8 @@ import {
   Trash2,
   UserRound,
 } from "lucide-react";
-import { useMatch, useNavigate } from "react-router-dom";
+import { useMatch } from "react-router-dom";
+import { useDashboardNavigate } from "@/app/dashboard-navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { DeleteOptions } from "./DeleteOptions";
@@ -183,7 +184,7 @@ export function DeleteConversation({
   onDeleted?: () => void;
 }) {
   const cache = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useDashboardNavigate();
   const openChat = useMatch("/dashboard/websocket/:chatId");
   const name = chatTitle(chat);
   const canDeleteForEveryone = !chat.isGroup || chat.myRole === "OWNER";
@@ -219,7 +220,7 @@ export function DeleteConversation({
             sessionStorage.removeItem(key);
         onDeleted?.();
         if (openChat?.params.chatId === String(chat.id))
-          navigate("/dashboard", { replace: true });
+          navigate("/dashboard");
       }}
     />
   );

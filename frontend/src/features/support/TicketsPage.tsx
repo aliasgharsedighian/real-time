@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, Paperclip, Send, X } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { DashboardLink, useDashboardNavigate } from "@/app/dashboard-navigation";
 import { useSessionStore } from "@/features/auth/session-store";
 import { errorMessage } from "@/shared/lib/api";
 import { Button } from "@/shared/ui/button";
@@ -57,7 +58,7 @@ function ImageInput({ file, setFile }: { file?: File; setFile: (value?: File) =>
 function TicketList() {
   const identity = useSessionStore((state) => state.tokens?.sessionId);
   const queryKey = ticketsKey(identity);
-  const navigate = useNavigate();
+  const navigate = useDashboardNavigate();
   const cache = useQueryClient();
   const [page, setPage] = useState(1);
   const [topic, setTopic] = useState<Topic | "">("");
@@ -115,13 +116,13 @@ function TicketList() {
           {query.data?.total === 0 && <p className="text-sm text-muted-foreground">You haven’t submitted a ticket yet.</p>}
           <ul className="divide-y divide-border">
             {query.data?.data.map((ticket) => <li key={ticket.id}>
-              <Link to={`/dashboard/tickets/${ticket.id}`} className="flex min-w-0 items-center gap-3 rounded-lg px-2 py-3 hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring">
+              <DashboardLink to={`/dashboard/tickets/${ticket.id}`} className="flex min-w-0 items-center gap-3 rounded-lg px-2 py-3 hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium" dir="auto">{ticket.subject}</p>
                   <p className="text-xs text-muted-foreground">#{ticket.id} · {new Date(ticket.createdAt).toLocaleDateString()}</p>
                 </div>
                 <TicketStatus status={ticket.status} /><ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-              </Link>
+              </DashboardLink>
             </li>)}
           </ul>
           {!!query.data && (page > 1 || query.data.total > 25) && <div className="mt-4 flex items-center gap-2">
@@ -187,7 +188,7 @@ function TicketConversation({ id }: { id: number }) {
   const canReply = !!(description.trim() || file) && !oversized && !reply.isPending && query.data?.status !== "closed";
   return <div className="chat-scene flex min-h-0 flex-1 flex-col">
     <div className="flex shrink-0 items-center gap-3 border-b border-border bg-card/90 px-3 py-3 sm:px-5">
-      <Button asChild size="icon" variant="ghost"><Link to="/dashboard/tickets" aria-label="Back to tickets"><ArrowLeft /></Link></Button>
+      <Button asChild size="icon" variant="ghost"><DashboardLink to="/dashboard/tickets" aria-label="Back to tickets"><ArrowLeft /></DashboardLink></Button>
       <div className="min-w-0 flex-1">
         <h2 className="truncate font-semibold" dir="auto">{query.data?.subject ?? `Ticket #${id}`}</h2>
         {query.data && <p className="text-xs text-muted-foreground">Ticket #{id}</p>}
@@ -235,7 +236,7 @@ export default function TicketsPage() {
   if (ticketId === undefined) return <TicketList />;
   const id = Number(ticketId);
   if (!/^\d+$/.test(ticketId) || !Number.isInteger(id) || id < 1 || id > 2147483647) {
-    return <p className="p-5 text-sm">Ticket unavailable. <Link className="text-brand underline" to="/dashboard/tickets">Back to tickets</Link></p>;
+    return <p className="p-5 text-sm">Ticket unavailable. <DashboardLink className="text-brand underline" to="/dashboard/tickets">Back to tickets</DashboardLink></p>;
   }
   return <TicketConversation key={id} id={id} />;
 }

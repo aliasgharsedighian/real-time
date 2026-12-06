@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { DashboardLink } from "@/app/dashboard-navigation";
 import { ChevronRight, Database } from "lucide-react";
 import { useSessionStore } from "@/features/auth/session-store";
 import { api } from "@/shared/lib/api";
@@ -64,9 +64,9 @@ export default function StorageUsagePage() {
           })}
         </dl>
       </section>}
-      <Link to="/dashboard/settings/subscriptions" className="brand-panel flex items-center justify-between gap-3 rounded-3xl p-5 text-sm font-medium hover:text-brand">
+      <DashboardLink to="/dashboard/settings/subscriptions" className="brand-panel flex items-center justify-between gap-3 rounded-3xl p-5 text-sm font-medium hover:text-brand">
         Need more storage? View subscription plans <ChevronRight className="size-4 shrink-0" />
-      </Link>
+      </DashboardLink>
     </div>
   </div>;
 }
@@ -87,10 +87,9 @@ export function StorageSubscriptionsPage() {
               <p className="text-sm text-muted-foreground">{formatBytes(plan.storageBytes)} storage · {plan.months} {plan.months === 1 ? "month" : "months"}</p>
             </li>)}
           </ul>
-          <Link to="/dashboard/tickets" className="mt-3 inline-block text-sm font-medium text-brand hover:underline">Contact support to upgrade</Link>
+          <DashboardLink to="/dashboard/tickets" className="mt-3 inline-block text-sm font-medium text-brand hover:underline">Contact support to upgrade</DashboardLink>
         </>}
       </section>
-      <Link to="/dashboard/settings/storage" className="text-sm text-brand hover:underline">Back to Storage &amp; Usage Management</Link>
     </div>
   </div>;
 }

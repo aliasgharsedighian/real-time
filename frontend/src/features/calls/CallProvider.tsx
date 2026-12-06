@@ -4,7 +4,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { Link, useMatch, useNavigate } from "react-router-dom";
+import { useMatch } from "react-router-dom";
+import { DashboardLink, useDashboardNavigate } from "@/app/dashboard-navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Phone, PhoneOff, Video } from "lucide-react";
 import { toast } from "sonner";
@@ -32,7 +33,7 @@ export default function CallProvider({ children }: { children: ReactNode }) {
     [userId],
   );
   const view = useSyncExternalStore(controller.subscribe, controller.snapshot);
-  const navigate = useNavigate();
+  const navigate = useDashboardNavigate();
   const onCallPage = useMatch("/dashboard/calls/active");
   const cache = useQueryClient();
   const chats = useChatList();
@@ -123,13 +124,13 @@ export default function CallProvider({ children }: { children: ReactNode }) {
         </section>
       )}
       {active && !onCallPage && (
-        <Link
+        <DashboardLink
           to="/dashboard/calls/active"
           className="brand-cta fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold shadow-xl"
         >
           <Phone className="size-4" />
           Return to {view.mode} call
-        </Link>
+        </DashboardLink>
       )}
     </CallContext>
   );

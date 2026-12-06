@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { DashboardLink } from "@/app/dashboard-navigation";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { Button } from "@/shared/ui/button";
@@ -27,7 +27,7 @@ export default function UserButton() {
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-64 p-3">
-        <Link
+        <DashboardLink
           to="/dashboard/profile"
           className="flex flex-col"
           onClick={() => setOpen(false)}
@@ -35,7 +35,7 @@ export default function UserButton() {
           <span className="font-semibold">{name}</span>
           <span className="text-sm text-muted-foreground">{user?.email}</span>
           <span className="mt-2 text-sm text-brand">Edit profile</span>
-        </Link>
+        </DashboardLink>
       </PopoverContent>
     </Popover>
   );

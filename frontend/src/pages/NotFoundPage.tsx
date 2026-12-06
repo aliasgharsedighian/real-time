@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { DashboardLink } from "@/app/dashboard-navigation";
 import { Button } from "@/shared/ui/button";
 
 export default function NotFoundPage() {
@@ -8,7 +8,7 @@ export default function NotFoundPage() {
         <h1 className="text-3xl font-semibold">Page not found</h1>
         <p className="text-muted-foreground">This page does not exist.</p>
         <Button asChild>
-          <Link to="/dashboard">Back to chats</Link>
+          <DashboardLink to="/dashboard">Back to chats</DashboardLink>
         </Button>
       </div>
     </main>

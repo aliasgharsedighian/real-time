@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft,
   LogOut,
   Monitor,
   MoreHorizontal,
   Smartphone,
 } from "lucide-react";
-import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { useSessionStore } from "@/features/auth/session-store";
 import { errorMessage } from "@/shared/lib/api";
@@ -186,12 +184,6 @@ export default function DevicesPage() {
   return (
     <div className="brand-scene flex-1 px-4 py-6 sm:px-8 sm:py-8">
       <div className="mx-auto max-w-xl space-y-6">
-        <Link
-          to="/dashboard/profile"
-          className="hidden items-center gap-2 text-sm text-muted-foreground hover:text-foreground md:inline-flex"
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" /> Back to profile
-        </Link>
         {devices.isPending && (
           <p role="status" className="text-sm text-muted-foreground">
             Loading your devices…

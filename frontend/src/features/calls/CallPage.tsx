@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { DashboardLink } from "@/app/dashboard-navigation";
 import { Mic, MicOff, PhoneOff, Video, VideoOff, Volume2 } from "lucide-react";
 import { useSession } from "@/features/auth/session-context";
 import { useChatList } from "@/features/chat/hooks/use-chat-list";
@@ -209,13 +209,13 @@ export default function CallPage() {
       ) : (
         <div className="z-10 flex gap-3">
           <Button asChild variant="outline">
-            <Link to="/dashboard/calls">Call history</Link>
+            <DashboardLink to="/dashboard/calls">Call history</DashboardLink>
           </Button>
           {view.chatId && (
             <Button asChild>
-              <Link to={`/dashboard/websocket/${view.chatId}`}>
+              <DashboardLink to={`/dashboard/websocket/${view.chatId}`}>
                 Back to chat
-              </Link>
+              </DashboardLink>
             </Button>
           )}
         </div>

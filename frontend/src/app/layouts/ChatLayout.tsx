@@ -3,7 +3,8 @@ import { useChatViewport } from "@/shared/hooks/use-chat-viewport";
 import { UserInfoDialog } from "@/features/chat/components/UserInfoDialog";
 import NotificationProvider from "@/features/notifications/NotificationProvider";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { Link, Outlet, useMatch, useNavigate } from "react-router-dom";
+import { Outlet, useMatch } from "react-router-dom";
+import { DashboardLink, dashboardHome, useDashboardHistory, useDashboardNavigate } from "@/app/dashboard-navigation";
 import { ArrowLeft, Search } from "lucide-react";
 import {
   MessageSearchProvider,
@@ -57,6 +58,7 @@ const roomQueries = new Set([
 ]);
 
 export default function ChatLayout() {
+  useDashboardHistory();
   const { user } = useSession();
   const inbox = useMatch("/dashboard");
   const chat = useMatch("/dashboard/websocket/:chatId");
@@ -96,7 +98,7 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
     enabled: false,
   });
   const cache = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useDashboardNavigate();
   const chatOpen = !!match;
   useEffect(() => {
     if (!chatOpen) return;
@@ -108,7 +110,7 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
         event.repeat
       ) return;
       event.preventDefault();
-      navigate("/dashboard", { replace: true });
+      void navigate(dashboardHome);
     }
 
     // Let dialogs, menus and other focused controls handle Escape first.
@@ -197,7 +199,7 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
           sessionStorage.removeItem(key);
       refreshInbox();
       if (currentChatId.current === chatId)
-        navigate("/dashboard", { replace: true });
+        void navigate(dashboardHome);
     };
     const permanentlyRemoved = (event: { chatId: number }) => {
       void cache.invalidateQueries({ queryKey: ["calls", identity] });
@@ -236,6 +238,11 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
       socket.off("chat:hidden", removed);
     };
   }, [cache, identity, navigate, realtime]);
+  const back = devices ? { to: "/dashboard/profile", label: "Back to profile" }
+    : activeCall ? { to: "/dashboard/calls", label: "Back to calls" }
+    : subscriptions ? { to: "/dashboard/settings/storage", label: "Back to storage" }
+    : storage ? { to: "/dashboard/settings", label: "Back to settings" }
+    : { to: dashboardHome, label: "Back to chats" };
   return (
     <div ref={viewport} className="chat-viewport flex min-h-0 flex-col bg-background md:flex-row">
       {realtime && <aside
@@ -247,20 +254,17 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
       <MessageSearchProvider scope={match?.params.chatId}>
         <main className={`flex min-h-0 min-w-0 flex-col overflow-hidden md:flex-1 ${inbox ? "max-md:shrink-0" : "flex-1"}`}>
           {!inbox && !tickets?.params.ticketId && (
-            <header className={`flex min-h-16 shrink-0 items-center gap-3 border-b border-border bg-card/50 px-3 pt-[env(safe-area-inset-top)] sm:px-5 ${!realtime || match || accountTitle ? "" : "md:hidden"}`}>
+            <header className="flex min-h-16 shrink-0 items-center gap-3 border-b border-border bg-card/50 px-3 pt-[env(safe-area-inset-top)] sm:px-5">
               {!realtime && <ChatMenu />}
               <Button
                 asChild
                 variant="ghost"
                 size="icon"
-                className="size-11 shrink-0 md:hidden"
+                className={`size-11 shrink-0 ${match ? "md:hidden" : ""}`}
               >
-                <Link
-                  to={devices ? "/dashboard/profile" : activeCall ? "/dashboard/calls" : storage || subscriptions ? "/dashboard/settings" : "/dashboard"}
-                  aria-label={devices ? "Back to profile" : activeCall ? "Back to calls" : storage || subscriptions ? "Back to settings" : "Back to chats"}
-                >
+                <DashboardLink to={back.to} aria-label={back.label}>
                   <ArrowLeft />
-                </Link>
+                </DashboardLink>
               </Button>
               {match ? (
                 history.isPending && Number.isSafeInteger(chatId) && chatId > 0 ? (

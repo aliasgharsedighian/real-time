@@ -1,5 +1,5 @@
 import { Phone, Video } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useDashboardNavigate } from "@/app/dashboard-navigation";
 import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { Button } from "@/shared/ui/button";
@@ -17,7 +17,7 @@ export function CallButton({
 }) {
   const [open, setOpen] = useState(false);
   const { controller, view } = useCalls();
-  const navigate = useNavigate();
+  const navigate = useDashboardNavigate();
   function start(mode: CallMode) {
     setOpen(false);
     if (

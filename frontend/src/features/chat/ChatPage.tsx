@@ -63,7 +63,8 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
+import { useDashboardNavigate } from "@/app/dashboard-navigation";
 import { useBlockedUsers } from "./hooks/use-blocked-users";
 import { SendIcon, Paperclip, X, Mic, Smile, ChevronDown, Image, FileText, Music } from "lucide-react";
 import { useSession } from "@/features/auth/session-context";
@@ -142,7 +143,7 @@ function ReplyPhotoThumbnail({ photoId }: { photoId: string }) {
 function ChatRoom({ chatId }: { chatId: number }) {
   const { user } = useSession();
   const location = useLocation();
-  const navigate = useNavigate();
+  const navigate = useDashboardNavigate();
   const history = useChatHistory(chatId, user?.id);
   const unavailable = isResourceUnavailable(history.error);
   const saved = !!history.data?.chat?.savedOwnerId;

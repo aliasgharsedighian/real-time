@@ -2,7 +2,8 @@ import { clearNotificationSession } from "@/features/notifications/browser-push"
 import { DeleteAccount } from "./DeleteAccount";
 import { AvatarEditor } from "./AvatarEditor";
 import { useEffect, useState } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { DashboardLink } from "@/app/dashboard-navigation";
 import { ChevronRight, LogOut, MonitorSmartphone } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -45,7 +46,7 @@ type Values = z.infer<typeof schema>;
 
 export default function ProfilePage() {
   const { user } = useSession();
-  const { hash } = useLocation();
+  const { hash, state } = useLocation();
   const navigate = useNavigate();
   const cache = useQueryClient();
   const identity = useSessionStore((state) => state.tokens?.sessionId);
@@ -98,7 +99,7 @@ export default function ProfilePage() {
     }
   }
 
-  if (hash === "#settings") return <Navigate to="/dashboard/settings" replace />;
+  if (hash === "#settings") return <Navigate to="/dashboard/settings" state={state} replace />;
 
   return (
     <div className="brand-scene flex-1 p-4 pb-8 sm:p-8">
@@ -176,14 +177,14 @@ export default function ProfilePage() {
           </Form>
         </CardContent>
       </Card>
-      <Link
+      <DashboardLink
         to="/dashboard/profile/devices"
         className="brand-panel mx-auto mt-5 flex max-w-xl items-center gap-3 rounded-3xl p-5 text-sm font-semibold transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring"
       >
         <MonitorSmartphone className="size-5 text-brand" aria-hidden="true" />
         <span className="flex-1">Devices</span>
         <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
-      </Link>
+      </DashboardLink>
       <div className="mx-auto mt-5 max-w-xl">
         <Button
           variant="outline"

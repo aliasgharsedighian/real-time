@@ -14,7 +14,7 @@ export default function AuthButton({ type }: { type: "header" | "button" }) {
     return type === "header" ? (
       <UserButton />
     ) : (
-      <Button onClick={() => navigate("/dashboard")}>Open chats</Button>
+      <Button onClick={() => navigate("/dashboard", { replace: true })}>Open chats</Button>
     );
   return (
     <>

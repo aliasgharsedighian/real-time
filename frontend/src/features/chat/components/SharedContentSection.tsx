@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useDashboardNavigate } from "@/app/dashboard-navigation";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -37,7 +37,7 @@ export function SharedContentSection({
   onClose: () => void;
   canReply?: boolean;
 }) {
-  const navigate = useNavigate();
+  const navigate = useDashboardNavigate();
   const identity = useSessionStore((s) => s.tokens?.sessionId);
   const [kind, setKind] = useState<SharedKind>();
   const counts = useQuery({

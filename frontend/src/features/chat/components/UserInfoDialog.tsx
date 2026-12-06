@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useDashboardNavigate } from "@/app/dashboard-navigation";
 import {
   Bell,
   BellOff,
@@ -114,7 +114,7 @@ function UserInfo({
       !chat.isGroup && chat.participants.some((p) => p.userId === userId),
   );
   const cache = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useDashboardNavigate();
   const [moreOpen, setMoreOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<"block" | "delete">();
   const openingConfirmation = useRef(false);

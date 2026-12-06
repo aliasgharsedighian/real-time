@@ -7,7 +7,7 @@ import { muteChat } from "../api";
 import { Bell, BellOff } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useDashboardNavigate } from "@/app/dashboard-navigation";
 import { Users, UserPlus, Crown, LogOut, ArrowLeft } from "lucide-react";
 import {
   Dialog,
@@ -111,7 +111,7 @@ function GroupInfo({
   const [selected, setSelected] = useState<User[]>([]);
   const [confirmation, setConfirmation] = useState<Confirmation>();
   const cache = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useDashboardNavigate();
   const muteAction = useMutation({
     mutationFn: () => muteChat(chat.id, !muted),
     onSuccess: () => {

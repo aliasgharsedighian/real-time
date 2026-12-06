@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
+import { useDashboardNavigate } from "@/app/dashboard-navigation";
 import { toast, Toaster } from "sonner";
 import { useSession } from "@/features/auth/session-context";
 import { useSessionStore } from "@/features/auth/session-store";
@@ -24,7 +25,7 @@ export default function NotificationProvider({ children, realtime = true }: { ch
   const { user } = useSession();
   const userId = user!.id;
   const identity = useSessionStore((s) => s.tokens?.sessionId);
-  const navigate = useNavigate();
+  const navigate = useDashboardNavigate();
   const location = useLocation();
   const [status, setStatus] = useState<PushStatus>("off");
   const notices = useRef(new Map<string, Notice>());

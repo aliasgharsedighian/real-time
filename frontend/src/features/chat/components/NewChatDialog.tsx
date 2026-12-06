@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useDashboardNavigate } from "@/app/dashboard-navigation";
 import { MessageCircle, Users, ArrowLeft } from "lucide-react";
 import {
   Dialog,
@@ -55,7 +55,7 @@ function NewConversation({
   const [name, setName] = useState("");
   const identity = useSessionStore((state) => state.tokens?.sessionId);
   const cache = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useDashboardNavigate();
   const creation = useMutation({
     mutationFn: () =>
       createChat(

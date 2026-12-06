@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
+import { DashboardLink, useDashboardNavigate } from "@/app/dashboard-navigation";
 import { useSessionStore } from "@/features/auth/session-store";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { Button } from "@/shared/ui/button";
@@ -71,7 +71,7 @@ export function SidebarSearch({ input, composing }: { input: string; composing: 
   const identity = useSessionStore((state) => state.tokens?.sessionId);
   const [term, setTerm] = useState("");
   const cache = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useDashboardNavigate();
   const queryKey = chatKeys.sidebarSearch(identity);
   const valid = /[\p{L}\p{N}]{3}/u.test(input);
   const settled = !composing && input === term;
@@ -123,9 +123,9 @@ export function SidebarSearch({ input, composing }: { input: string; composing: 
       {first.chats.length > 0 && (
         <SearchSection title="Your chats">
           {first.chats.map((chat) => (
-            <Link key={chat.chatId} to={chatPath(chat.chatId)} className={rowClass}>
+            <DashboardLink key={chat.chatId} to={chatPath(chat.chatId)} className={rowClass}>
               <SearchRow result={chat} detail={chat.username && <span className="text-brand">@{chat.username}</span>} />
-            </Link>
+            </DashboardLink>
           ))}
         </SearchSection>
       )}
@@ -147,11 +147,11 @@ export function SidebarSearch({ input, composing }: { input: string; composing: 
       {messages.length > 0 && (
         <SearchSection title="Messages">
           {messages.map((message) => (
-            <Link key={message.id} to={chatPath(message.chatId)} className={rowClass}
+            <DashboardLink key={message.id} to={chatPath(message.chatId)} className={rowClass}
               state={{ activityTarget: { messageId: message.id } }}>
               <SearchRow result={message} date={message.createdAt}
                 detail={<SearchExcerpt text={message.content} term={term} />} />
-            </Link>
+            </DashboardLink>
           ))}
           {results.isFetchNextPageError && (
             <p role="alert" className="px-2 py-1 text-sm text-destructive">{errorMessage(results.error)}</p>

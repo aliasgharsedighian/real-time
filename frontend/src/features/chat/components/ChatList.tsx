@@ -1,7 +1,8 @@
 import { messageSummary } from "./MessageActions";
 import { ConversationActions } from "./ChatActions";
 import { useRef, useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { useMatch } from "react-router-dom";
+import { DashboardLink } from "@/app/dashboard-navigation";
 import {
   AtSign,
   BellOff,
@@ -41,6 +42,7 @@ function hasUnread(chat: Chat) {
 }
 
 export function ChatList() {
+  const activeChat = useMatch("/dashboard/websocket/:chatId");
   const [newChat, setNewChat] = useState<"combined" | "direct" | "group">();
   const composeButton = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -191,8 +193,9 @@ export function ChatList() {
             const path = `/dashboard/websocket/${chat.id}`;
             const row = (
               <div className="relative grid min-h-[72px] min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-2xl border border-transparent px-3 py-2 transition-colors has-[a[aria-current=page]]:border-primary/25 has-[a[aria-current=page]]:bg-primary/10 has-[a[aria-current=page]]:shadow-[inset_3px_0_0_var(--primary)] has-[a:focus-visible]:border-ring hover:bg-muted/60">
-                <NavLink
+                <DashboardLink
                   to={path}
+                  aria-current={activeChat?.params.chatId === String(chat.id) ? "page" : undefined}
                   className="col-span-3 col-start-1 row-span-2 row-start-1 grid grid-cols-subgrid grid-rows-subgrid rounded-2xl outline-none after:absolute after:inset-0 after:rounded-2xl"
                 >
                   {chat.savedOwnerId ? (
@@ -244,7 +247,7 @@ export function ChatList() {
                           ? "Save messages and media here"
                           : deleted ? "Read-only conversation" : "Start the conversation")}
                   </p>
-                </NavLink>
+                </DashboardLink>
                 <div className={`pointer-events-none z-10 col-start-3 row-start-2 flex min-w-0 items-center justify-end gap-1 self-start ${chat.savedOwnerId ? "" : "min-h-6 pr-6"}`}>
                   {([
                     [chat.attention?.reactions, Heart, "unread reactions"],
@@ -252,7 +255,7 @@ export function ChatList() {
                     [chat.attention?.mentions, AtSign, "unread mentions"],
                   ] as const).map(([activity, Icon, label]) =>
                     activity && (
-                      <Link
+                      <DashboardLink
                         key={label}
                         to={path}
                         state={{ activityTarget: { ...activity, mention: label === "unread mentions" ? true : undefined } }}
@@ -261,7 +264,7 @@ export function ChatList() {
                         className={`pointer-events-auto flex min-h-6 min-w-6 items-center justify-center rounded-full px-1.5 ${label === "unread mentions" ? "bg-teal-500/15 text-teal-800 hover:bg-teal-500/25 dark:text-teal-300" : "bg-primary/10 text-brand hover:bg-primary/20"}`}
                       >
                         <Icon aria-hidden="true" className="size-3.5" />
-                      </Link>
+                      </DashboardLink>
                     ),
                   )}
                   {!!chat._count?.messages && (
