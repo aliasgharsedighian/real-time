@@ -15,15 +15,31 @@ import {
   removeMessagesFromHistory,
 } from "../message-cache";
 import type { Chat, History, Message, ReadReceipt } from "../types";
+import type { ChatPresence } from "../presence";
 
-export function useChatRoom(chatId: number, enabled: boolean) {
+export function useChatRoom(chatId: number, enabled: boolean, peerId?: number) {
   const { user } = useSession();
   const identity = useSessionStore((state) => state.tokens?.sessionId);
   const cache = useQueryClient();
   const [connected, setConnected] = useState(false);
+  const [peerBlocked, setPeerBlocked] = useState(false);
   const composing = useRef(false);
   const userId = user?.id;
   const username = displayName(user);
+
+  useEffect(() => {
+    if (!enabled || peerId === undefined) return;
+    const socket = getSocket();
+    const onPresence = (payload: ChatPresence) => {
+      if (payload.chatId !== chatId) return;
+      const peer = payload.users.find((entry) => entry.userId === peerId);
+      if (peer) setPeerBlocked(peer.lastSeen === "long_ago");
+    };
+    socket.on("chat:presence", onPresence);
+    return () => {
+      socket.off("chat:presence", onPresence);
+    };
+  }, [chatId, enabled, peerId]);
 
   useEffect(() => {
     if (!enabled || !userId) return;
@@ -345,6 +361,7 @@ export function useChatRoom(chatId: number, enabled: boolean) {
   }
   return {
     connected,
+    peerBlocked,
     startTyping,
     stopTyping,
     send,

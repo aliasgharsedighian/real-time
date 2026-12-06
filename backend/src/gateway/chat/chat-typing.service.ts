@@ -62,6 +62,10 @@ export class ChatTypingService implements OnModuleDestroy {
       if (entry.userId === userId && entry.chatId === chatId)
         this.stop(entry.socketId, chatId);
   }
+  clearChat(chatId: number) {
+    for (const entry of this.entries.values())
+      if (entry.chatId === chatId) this.stop(entry.socketId, chatId);
+  }
   updateAudience(chatId: number, userIds: number[]) {
     for (const entry of this.entries.values())
       if (entry.chatId === chatId) entry.audience = [...userIds];

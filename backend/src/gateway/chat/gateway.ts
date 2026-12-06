@@ -22,7 +22,7 @@ import { type AccessClaims, accessJwt, activeSession } from '../../modules/auth/
 import { Server, Socket } from 'socket.io';
 import { Prisma } from '@prisma/client';
 import type { reactionSelect } from '../../modules/polling/message-include';
-import { requireWritableChat } from './chat-access';
+import { directChatBlock, lockChatAccounts, requireWritableChat } from './chat-access';
 import { ChatService } from './chat.service';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { CallsService } from './calls.service';
@@ -622,18 +622,24 @@ export class ChatGateway implements OnGatewayInit {
         sequence.get(payload.chatId) !== version
       )
         return;
-      if (event === 'typing:stop')
+      if (event === 'typing:stop') {
         this.chatTyping.stop(client.id, payload.chatId);
-      else {
-        await requireWritableChat(this.prisma, payload.chatId, userId);
-        const user = await this.prisma.user.findUniqueOrThrow({
+        return { ok: true };
+      }
+      return await this.prisma.$transaction(async (tx) => {
+        // A block and a typing start for either account must take effect in order.
+        await lockChatAccounts(tx, [userId]);
+        const chat = await requireWritableChat(tx, payload.chatId, userId);
+        if (await directChatBlock(tx, chat, payload.chatId, userId))
+          return { ok: false };
+        const user = await tx.user.findUniqueOrThrow({
           where: { id: userId },
           select: {
             email: true,
             profile: { select: { firstname: true, lastname: true } },
           },
         });
-        const members = await this.prisma.chatParticipant.findMany({
+        const members = await tx.chatParticipant.findMany({
           where: { chatId: payload.chatId },
           select: { userId: true },
         });
@@ -656,8 +662,8 @@ export class ChatGateway implements OnGatewayInit {
           username,
           members.map((member) => member.userId),
         );
-      }
-      return { ok: true };
+        return { ok: true };
+      });
     } catch (error) {
       return this.failure(client, error, event);
     }

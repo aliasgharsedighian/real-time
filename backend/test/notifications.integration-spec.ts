@@ -391,6 +391,10 @@ describe('message notification integration', () => {
       expect(action.responses['200']).toBeDefined();
       expect(action.responses['401']).toBeDefined();
     }
+    expect(actions.put.summary).toContain('clears direct typing');
+    const reaction = body.paths['/api/v1/realtime/chats/{id}/messages/{messageId}/reaction'].put;
+    expect(reaction.summary).toContain('A direct block in either direction');
+    expect(reaction.responses['403']).toBeDefined();
   });
 
   it('keeps unread updates when a recipient mutes foreground and background notifications', async () => {

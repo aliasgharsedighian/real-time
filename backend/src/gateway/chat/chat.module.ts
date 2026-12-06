@@ -12,6 +12,6 @@ import { ChatTypingService } from './chat-typing.service';
   imports: [JwtModule.register({}), NotificationsModule, PresenceModule],
   controllers: [CallsController],
   providers: [ChatService, ChatGateway, CallsService, ChatTypingService],
-  exports: [ChatService, ChatGateway],
+  exports: [ChatService, ChatGateway, ChatTypingService],
 })
 export class ChatModule {}

@@ -62,6 +62,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useBlockedUsers } from "./hooks/use-blocked-users";
 import { SendIcon, Paperclip, X, Mic, Smile, ChevronDown, Image, FileText, Music } from "lucide-react";
@@ -143,7 +144,6 @@ function ChatRoom({ chatId }: { chatId: number }) {
   const navigate = useNavigate();
   const history = useChatHistory(chatId, user?.id);
   const unavailable = isResourceUnavailable(history.error);
-  const room = useChatRoom(chatId, !!history.data && !history.opening && !unavailable);
   const saved = !!history.data?.chat?.savedOwnerId;
   const chats = useChatList(!!history.data?.chat && !saved);
   const inboxChat = chats.data?.find((chat) => chat.id === chatId);
@@ -156,9 +156,11 @@ function ChatRoom({ chatId }: { chatId: number }) {
   const peerId = !saved && history.data?.chat?.isGroup === false
     ? history.data.users[0]?.userId ?? inboxChat?.participants[0]?.userId
     : undefined;
+  const room = useChatRoom(chatId, !!history.data && !history.opening && !unavailable, peerId);
   const blockedUsers = useBlockedUsers(peerId !== undefined);
   const blockedPeer = peerId !== undefined && blockedUsers.data?.some(({ id }) => id === peerId);
   const cannotCompose = readOnly || blockedPeer;
+  const cannotReact = cannotCompose || room.peerBlocked;
   const [input, setInput] = useState(
     () => sessionStorage.getItem(`beam-draft:${user?.id}:${chatId}`) ?? "",
   );
@@ -230,9 +232,9 @@ function ChatRoom({ chatId }: { chatId: number }) {
   const hasDraft = input.length > 0;
   const { startTyping, stopTyping } = room;
   useEffect(() => {
-    if (hasDraft && !saved && !cannotCompose) startTyping();
+    if (hasDraft && !saved && !cannotReact) startTyping();
     else stopTyping();
-  }, [hasDraft, cannotCompose, saved, startTyping, stopTyping]);
+  }, [hasDraft, cannotReact, saved, startTyping, stopTyping]);
   const policy = useUploadPolicy();
   const [file, setFile] = useState<File>();
   const recordedFile = useRef<File>(undefined);
@@ -525,7 +527,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
   }, [input, chatId, user?.id, editing]);
 
   async function reactToMessage(message: Message, emoji: string) {
-    if (!user || pendingReactions.current.has(message.id)) return;
+    if (!user || cannotReact || pendingReactions.current.has(message.id)) return;
     pendingReactions.current.add(message.id);
     const selected = message.reactions?.find(
       (reaction) => reaction.userId === user.id,
@@ -1194,7 +1196,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
                               onForward={() => setForwarding({ ids: [message.id] })}
                               pinned={pinned}
                               onPin={readOnly ? undefined : () => void togglePin(message.id, pinned)}
-                              onReact={readOnly ? undefined : pickReaction}
+                              onReact={cannotReact ? undefined : pickReaction}
                               ownReaction={ownReaction}
                             >
                               <div
@@ -1288,7 +1290,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
                                     reactions={message.reactions}
                                     selected={ownReaction}
                                     selecting={selected.length > 0}
-                                    onPick={readOnly ? undefined : pickReaction}
+                                    onPick={cannotReact ? undefined : pickReaction}
                                   />
                                   <div className="ml-auto flex shrink-0 items-center gap-1 text-[10px] leading-4 whitespace-nowrap text-muted-foreground">
                                     {message.editedAt && <span>edited</span>}
@@ -1658,14 +1660,9 @@ function ChatRoom({ chatId }: { chatId: number }) {
                           const next =
                             input.slice(0, start) + emoji + input.slice(end);
                           if (next.length > 10000) return;
-                          setInput(next);
-                          requestAnimationFrame(() => {
-                            element?.focus({ preventScroll: true });
-                            element?.setSelectionRange(
-                              start + emoji.length,
-                              start + emoji.length,
-                            );
-                          });
+                          const caret = start + emoji.length;
+                          flushSync(() => setInput(next));
+                          element?.setSelectionRange(caret, caret);
                         }}
                       />
                     )}

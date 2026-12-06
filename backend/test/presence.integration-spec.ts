@@ -274,4 +274,66 @@ describe('last seen and typing over authenticated sockets', () => {
       observer.disconnect();
     }
   });
+
+  it('rejects direct reactions and clears live and replayed direct typing until unblocked', async () => {
+    const first = await connect(0);
+    const second = await connect(1);
+    const message = await prisma.message.create({
+      data: { chatId, senderId: ids[0], content: 'Direct reaction target' },
+    });
+    const react = (actor: number, emoji: string | null) =>
+      request(base)
+        .put(`/api/v1/realtime/chats/${chatId}/messages/${message.id}/reaction`)
+        .auth(tokens[actor], { type: 'bearer' })
+        .send({ emoji });
+    const blockPath = `/api/v1/realtime/blocked-users/${ids[1]}`;
+    const unblock = () =>
+      request(base).delete(blockPath).auth(tokens[0], { type: 'bearer' }).expect(200);
+    const stops = jest.fn();
+    const starts = jest.fn();
+    const reactions = jest.fn();
+    first.on('typing:stop', stops);
+
+    try {
+      for (const client of [first, second]) {
+        await ack(client, 'chat:join', { chatId });
+        expect(await ack(client, 'typing:start', { chatId })).toEqual({ ok: true });
+      }
+      await ack(second, 'chat:join', { chatId: groupId });
+      expect(await ack(second, 'typing:start', { chatId: groupId })).toEqual({ ok: true });
+      const { body } = await react(1, '👍').expect(200);
+
+      await request(base).put(blockPath).auth(tokens[0], { type: 'bearer' }).expect(200);
+      await until(() => stops.mock.calls.length === 2);
+      expect(stops.mock.calls.map(([entry]) => entry.userId)).toEqual(expect.arrayContaining(ids.slice(0, 2)));
+      first.on('typing:start', starts);
+      first.on('message:reactions', reactions);
+
+      await react(0, '🔥').expect(403);
+      await react(1, '🔥').expect(403);
+      await react(1, null).expect(403);
+      expect(await prisma.message.findUniqueOrThrow({ where: { id: message.id } }))
+        .toMatchObject({ reactionVersion: body.data.reactionVersion });
+      expect(reactions).not.toHaveBeenCalled();
+      for (const client of [first, second]) {
+        expect(await ack(client, 'typing:start', { chatId })).toEqual({ ok: false });
+        await ack(client, 'chat:join', { chatId });
+        expect(await ack(client, 'typing:list', {})).toEqual([
+          expect.objectContaining({ chatId: groupId, userId: ids[1] }),
+        ]);
+      }
+      expect(starts).not.toHaveBeenCalled();
+
+      await unblock();
+      await react(1, '🔥').expect(200);
+      expect(await ack(second, 'typing:start', { chatId })).toEqual({ ok: true });
+      await until(() => starts.mock.calls.length === 1);
+      expect(starts).toHaveBeenCalledWith(expect.objectContaining({ chatId, userId: ids[1] }));
+    } finally {
+      await unblock();
+      await prisma.message.delete({ where: { id: message.id } });
+      first.disconnect();
+      second.disconnect();
+    }
+  });
 });

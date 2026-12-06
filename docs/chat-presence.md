@@ -18,6 +18,8 @@ The React frontend shows one status line below the conversation title, replacing
 
 Presence writes are serialized per user across reconnects. Existing notification heartbeats persist activity at most once per 30 seconds, providing a recent fallback after abrupt backend failure. Live presence and typing are held in one backend process, consistent with the existing calls implementation; multiple backend replicas require shared presence/typing state and Socket.IO room delivery.
 
+A block clears active direct typing for both accounts across devices. While either block exists, direct typing starts are rejected and snapshots contain no entries for that conversation. Once the last block is removed, an open composer can publish its current draft again. Group typing follows the existing group rules.
+
 ## Database and verification
 
 Migration `20261105100000_chat_presence` adds nullable `User.lastSeenAt` and default-true `Profile.showLastSeen`. It does not infer past visits from profile edits or messages. Existing accounts acquire a visit on their next socket connection.

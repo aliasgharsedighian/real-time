@@ -105,14 +105,14 @@ export class PollingController {
 
   @Put('realtime/blocked-users/:id')
   @ApiParam({ name: 'id', schema: { ...integer, minimum: 1, maximum: 2147483647 } })
-  @DocumentEndpoint('Block a user, stop new direct messages and hide last seen for both accounts', 200, envelope(nullData), [400, 404])
+  @DocumentEndpoint('Block a user. Stops direct messages and reaction changes, clears direct typing, and hides presence for both accounts', 200, envelope(nullData), [400, 404])
   blockUser(@Param() params: GetChatByIdParamsDto, @GetUser() user: User) {
     return this.blocks.set(user.id, params.id, true);
   }
 
   @Delete('realtime/blocked-users/:id')
   @ApiParam({ name: 'id', schema: { ...integer, minimum: 1, maximum: 2147483647 } })
-  @DocumentEndpoint('Remove a user block. Presence follows profile preferences again once neither account blocks the other', 200, envelope(nullData), [400])
+  @DocumentEndpoint('Remove a user block. Direct interactions resume and presence follows profile preferences once neither account blocks the other', 200, envelope(nullData), [400])
   unblockUser(@Param() params: GetChatByIdParamsDto, @GetUser() user: User) {
     return this.blocks.set(user.id, params.id, false);
   }
@@ -146,7 +146,7 @@ export class PollingController {
 
   @Put('realtime/chats/:id/messages/:messageId/reaction')
   @DocumentEndpoint(
-    'Set or remove a reaction on a message or group photo change in a writable conversation',
+    'Set or remove a reaction on a message or group photo change in a writable conversation. A direct block in either direction returns HTTP 403 with the same direction-specific message as direct sends',
     200,
     envelope(ref('ReactionState')),
     [400, 403, 404],

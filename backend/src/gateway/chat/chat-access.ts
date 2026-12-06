@@ -27,6 +27,7 @@ export async function requireWritableChat(
       chat: {
         select: {
           isGroup: true,
+          savedOwnerId: true,
           participants: {
             where: { user: { deletedAt: { not: null } } },
             select: { id: true },
@@ -40,6 +41,41 @@ export async function requireWritableChat(
     throw new ForbiddenException('Conversation unavailable.');
   if (!membership.chat.isGroup && membership.chat.participants.length)
     throw new ForbiddenException('This conversation is read-only because the account was deleted.');
+  return membership.chat;
+}
+
+export async function directChatBlock(
+  db: Pick<Prisma.TransactionClient, 'userBlock'>,
+  chat: { isGroup: boolean; savedOwnerId: number | null },
+  chatId: number,
+  userId: number,
+) {
+  if (chat.isGroup || chat.savedOwnerId !== null) return;
+  const membership = { some: { chatId } };
+  const blocks = await db.userBlock.findMany({
+    where: {
+      OR: [
+        { blockerId: userId, blocked: { chats: membership } },
+        { blockedId: userId, blocker: { chats: membership } },
+      ],
+    },
+    select: { blockerId: true },
+  });
+  if (blocks.some(({ blockerId }) => blockerId !== userId)) return 'incoming';
+  if (blocks.length) return 'outgoing';
+}
+
+export async function requireUnblockedDirectChat(
+  db: Pick<Prisma.TransactionClient, 'userBlock'>,
+  chat: { isGroup: boolean; savedOwnerId: number | null },
+  chatId: number,
+  userId: number,
+) {
+  const block = await directChatBlock(db, chat, chatId, userId);
+  if (block === 'incoming')
+    throw new ForbiddenException('This user has blocked you.');
+  if (block === 'outgoing')
+    throw new ForbiddenException('You blocked this user. Unblock them to send messages.');
 }
 
 // Block changes take the same account locks as sends, before any chat locks.
@@ -55,19 +91,7 @@ export async function messageVisibilityForSend(
   if (chat.savedOwnerId !== null) return;
   const membership = { some: { chatId } };
   if (!chat.isGroup) {
-    const blocks = await tx.userBlock.findMany({
-      where: {
-        OR: [
-          { blockerId: senderId, blocked: { chats: membership } },
-          { blockedId: senderId, blocker: { chats: membership } },
-        ],
-      },
-      select: { blockerId: true },
-    });
-    if (blocks.some(({ blockerId }) => blockerId !== senderId))
-      throw new ForbiddenException('This user has blocked you.');
-    if (blocks.length)
-      throw new ForbiddenException('You blocked this user. Unblock them to send messages.');
+    await requireUnblockedDirectChat(tx, chat, chatId, senderId);
     return;
   }
   const blocks = await tx.userBlock.findMany({

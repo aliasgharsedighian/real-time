@@ -30,7 +30,7 @@ vi.mock("../socket", () => ({
   }),
 }));
 
-function mount() {
+function mount(peerId?: number) {
   const cache = new QueryClient();
   const key = chatKeys.history("refresh", 7);
   cache.setQueryData<History>(key, { messages: [], users: [], unreadIds: [] });
@@ -51,11 +51,28 @@ function mount() {
       </SessionContext.Provider>
     </QueryClientProvider>
   );
-  const hook = renderHook(() => useChatRoom(7, true), { wrapper });
+  const hook = renderHook(() => useChatRoom(7, true, peerId), { wrapper });
   return { cache, key, ...hook };
 }
 
 describe("chat room events", () => {
+  it("tracks the direct peer's live block status for the current conversation", () => {
+    const { result } = mount(2);
+    const presence = (chatId: number, userId: number, blocked: boolean) =>
+      act(() => fake.handlers.get("chat:presence")!({
+        chatId,
+        users: [{ userId, online: false, lastSeenAt: null, lastSeen: blocked ? "long_ago" : "month" }],
+      } as never));
+
+    presence(8, 2, true);
+    presence(7, 3, true);
+    expect(result.current.peerBlocked).toBe(false);
+    presence(7, 2, true);
+    expect(result.current.peerBlocked).toBe(true);
+    presence(7, 2, false);
+    expect(result.current.peerBlocked).toBe(false);
+  });
+
   it("plays the send sound only after the server accepts the message", async () => {
     const { result } = mount();
     fake.play.mockClear();

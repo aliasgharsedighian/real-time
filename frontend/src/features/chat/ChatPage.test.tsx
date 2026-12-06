@@ -664,15 +664,27 @@ describe("chat attachments", () => {
       screen.getByRole("button", { name: "Hold to record voice message" }),
     ).toBeTruthy();
   });
-  it("inserts the selected emoji into the message", async () => {
+  it("keeps the emoji picker open for repeated insertions at the caret", async () => {
     setup();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Choose emoji" }),
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "Pick smile" }));
-    expect(
-      (screen.getByLabelText("Message") as HTMLTextAreaElement).value,
-    ).toBe("😀");
+    const trigger = await screen.findByRole("button", { name: "Choose emoji" });
+    const composer = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.change(composer, { target: { value: "ab" } });
+    composer.setSelectionRange(1, 1);
+    fireEvent.click(trigger);
+
+    const emoji = await screen.findByRole("button", { name: "Pick smile" });
+    act(() => emoji.focus());
+    fireEvent.click(emoji);
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    expect(document.activeElement).toBe(emoji);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
+    for (let count = 1; count < 6; count += 1) {
+      fireEvent.click(emoji);
+    }
+    expect(composer.value).toBe(`a${"😀".repeat(6)}b`);
     expect(mocks.send).not.toHaveBeenCalled();
   });
   it("previews a held recording on release and uploads only after confirmation", async () => {
