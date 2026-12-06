@@ -248,7 +248,9 @@ model UploadFile {
   avatar Profile? @relation("Avatar")
   groupAvatar Chat? @relation("GroupAvatar")
   createdAt DateTime @default(now())
+  expiredAt DateTime?
   @@index([ownerId, createdAt])
+  @@index([expiredAt, createdAt, id])
   @@index([chatId])
   @@index([messageId])
 }

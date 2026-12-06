@@ -440,12 +440,12 @@ export class MessageActionsService {
           const selection = source.map((message) => ({
             message,
             files: photoId === undefined ? message.attachments
-              : message.attachments.filter((file) => file.id === photoId && file.kind === 'IMAGE'),
+              : message.attachments.filter((file) => file.id === photoId && file.kind === 'IMAGE' && !file.expiredAt),
           }));
           if (photoId !== undefined && selection[0].files.length === 0)
             throw new NotFoundException('Photo unavailable.');
           const bytes = selection.reduce(
-            (total, { files }) => total + files.reduce((subtotal, file) => subtotal + file.size, 0), 0,
+            (total, { files }) => total + files.reduce((subtotal, file) => subtotal + (file.expiredAt ? 0 : file.size), 0), 0,
           );
           if (bytes > 0) await requireUploadSpace(tx, userId, bytes);
           const result: Awaited<
@@ -472,11 +472,13 @@ export class MessageActionsService {
             });
             for (const file of files) {
               const storageKey = `media/${randomUUID()}${extname(file.storageKey)}`;
-              copied.push(storageKey);
-              await cp(
-                join(uploadRoot(), file.storageKey),
-                join(uploadRoot(), storageKey),
-              );
+              if (!file.expiredAt) {
+                copied.push(storageKey);
+                await cp(
+                  join(uploadRoot(), file.storageKey),
+                  join(uploadRoot(), storageKey),
+                );
+              }
               await tx.uploadFile.create({
                 data: {
                   storageKey,
@@ -489,6 +491,7 @@ export class MessageActionsService {
                   title: file.title,
                   artist: file.artist,
                   position: file.position,
+                  expiredAt: file.expiredAt,
                   ownerId: userId,
                   chatId: targetChatId,
                   messageId: forwarded.id,

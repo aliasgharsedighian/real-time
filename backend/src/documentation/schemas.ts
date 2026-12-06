@@ -243,6 +243,7 @@ export const schemas = {
       description: 'Track title or original document filename',
     },
     artist: nullable(text),
+    expiredAt: nullable({ type: 'string', format: 'date-time', description: 'When retention removed the file; null while available' }),
   }),
   UploadPolicy: object({
     documentExtensions: {

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { DashboardLink } from "@/app/dashboard-navigation";
-import { ChevronRight, Database } from "lucide-react";
+import { ChevronRight, Clock3, Database } from "lucide-react";
 import { useSessionStore } from "@/features/auth/session-store";
 import { api } from "@/shared/lib/api";
 import { Button } from "@/shared/ui/button";
@@ -52,6 +52,15 @@ export default function StorageUsagePage() {
           <progress aria-label="Storage used" className="h-2 w-full overflow-hidden rounded-full accent-primary" value={percent} max={100} />
           <p className="mt-2 text-sm text-muted-foreground">{data.plan?.name ?? "Free plan"}</p>
         </>}
+      </section>
+      <section className="brand-panel flex gap-3 rounded-3xl p-5 sm:p-6">
+        <Clock3 aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-brand" />
+        <div>
+          <h2 className="font-semibold">File retention</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Without an active subscription, your files are automatically deleted 30 days after upload.
+          </p>
+        </div>
       </section>
       {data && <section className="brand-panel rounded-3xl p-5 sm:p-6">
         <h2 className="mb-2 font-semibold">Usage by file type</h2>

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSessionStore } from "@/features/auth/session-store";
+import { DeletedAttachment, isDeletedAttachment } from "@/features/uploads/DeletedAttachment";
 import { fetchFileBlob } from "@/features/uploads/Media";
 import { TransferProgress } from "@/features/uploads/TransferProgress";
 import type { MediaFile } from "@/features/uploads/api";
@@ -44,7 +45,7 @@ async function getPlaylist(chatId: number, signal: AbortSignal) {
     const page = await getSharedContent(chatId, "MUSIC", cursor, signal);
     for (const message of page.messages) {
       for (const file of message.attachments ?? []) {
-        if (file.kind === "MUSIC") tracks.set(file.id, file);
+        if (file.kind === "MUSIC" && !file.expiredAt) tracks.set(file.id, file);
       }
     }
     cursor = page.nextCursor ?? undefined;
@@ -92,8 +93,9 @@ function MusicDownload({ file }: { file: MediaFile }) {
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
-    } catch {
-      if (!controller.signal.aborted) toast.error("Unable to download music.");
+    } catch (error) {
+      if (!controller.signal.aborted)
+        toast.error(isDeletedAttachment(error) ? "This file was deleted." : "Unable to download music.");
     } finally {
       request.current = null;
       if (!controller.signal.aborted) setPercent(null);
@@ -135,6 +137,7 @@ export function MusicMessage({
     playback?.current?.track.music?.file.id === file.id
       ? playback.current
       : null;
+  if (file.expiredAt) return <DeletedAttachment file={file} />;
   const Icon = active?.loading ? LoaderCircle : active?.playing ? Pause : Play;
   return (
     <div className="flex w-[min(20rem,62vw)] max-w-full items-center gap-2">

@@ -97,7 +97,7 @@ export class FilesUploadController {
   }
 
   @Get('usage')
-  @DocumentEndpoint('Get your own stored bytes and remaining quota by media kind', 200, object({
+  @DocumentEndpoint('Get your own stored bytes and remaining quota by media kind, excluding expired files', 200, object({
     plan: { ...object({ id: integer, name: text }), nullable: true },
     storageBytes: text, usedBytes: text, remainingBytes: text,
     categories: array(object({ kind: text, bytes: text, count: integer })),
@@ -250,10 +250,10 @@ export class FilesUploadController {
     },
   })
   @DocumentEndpoint(
-    'Download a visible attachment or authorized avatar',
+    'Download a visible attachment or authorized avatar. An expired attachment returns 410.',
     200,
     undefined,
-    [400, 403, 404],
+    [400, 403, 404, 410],
   )
   @ApiParam({ name: 'id', schema: uuid })
   async content(

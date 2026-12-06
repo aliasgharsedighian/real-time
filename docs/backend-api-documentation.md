@@ -119,6 +119,24 @@ pins, reply previews and media downloads. Unblocking preserves earlier
 visibility decisions. Group membership and administrative activity events
 continue independently of message blocks.
 
+## Attachment retention
+
+The media cleanup job runs at startup and hourly. Accounts without a
+currently active subscription lose uploaded media and avatars once the
+uploads reach 30 days of age. The same rule applies to existing uploads.
+A storage quota override does not count as a subscription. Unsent drafts
+still have the existing 24-hour cleanup.
+
+History, reply previews, Socket.IO messages and full message responses
+retain the attachment metadata with nullable ISO 8601 `expiredAt`.
+`GET /api/v1/files/:id/content` returns 410 for an expired attachment the
+caller is authorized to see. Access to hidden attachments still returns
+404. Storage usage and quota checks omit expired files, as do shared media
+counts and category results. Forwarding an entire message keeps deleted
+attachment placeholders without copying bytes. Forwarding a specific
+deleted photo returns 404, and a new reply targeting that photo returns 400.
+See the [Socket.IO reference](../backend/src/documentation/socket-io.md).
+
 ## Support tickets
 
 The app's JWT routes use `/api/v1/support/tickets`. List requests return

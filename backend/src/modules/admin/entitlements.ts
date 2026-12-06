@@ -59,7 +59,7 @@ export async function storageUsage(
     { usedBytes: bigint; fileCount: number }[]
   >`
     SELECT COALESCE(SUM("size"::bigint), 0)::bigint AS "usedBytes",
-           COUNT(*)::int AS "fileCount" FROM "UploadFile" WHERE "ownerId" = ${userId}
+           COUNT(*)::int AS "fileCount" FROM "UploadFile" WHERE "ownerId" = ${userId} AND "expiredAt" IS NULL
   `;
   return usage;
 }

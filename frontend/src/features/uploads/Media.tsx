@@ -13,6 +13,7 @@ import {
 } from "@/shared/ui/dialog";
 import { formatFileSize, TransferProgress } from "./TransferProgress";
 import type { MediaFile } from "./api";
+import { DeletedAttachment, isDeletedAttachment } from "./DeletedAttachment";
 
 export async function fetchFileBlob(
   id: string,
@@ -32,11 +33,11 @@ export async function fetchFileBlob(
 }
 
 // Revoke each consumer's URL on unmount/account change, while sharing authenticated Blob requests.
-export function useFileUrl(id?: string | null) {
+export function useFileUrl(id?: string | null, enabled = true) {
   const identity = useSessionStore((s) => s.tokens?.sessionId);
   const query = useQuery({
     queryKey: ["media", identity, id],
-    enabled: !!id && !!identity,
+    enabled: !!id && !!identity && enabled,
     queryFn: ({ signal }) => fetchFileBlob(id!, signal),
     staleTime: Infinity,
     gcTime: 60_000,
@@ -44,17 +45,18 @@ export function useFileUrl(id?: string | null) {
   });
   const [resource, setResource] = useState<{ blob: Blob; url: string }>();
   useEffect(() => {
-    if (!query.data) return;
+    if (!enabled || !query.data) return;
     const url = URL.createObjectURL(query.data);
     setResource({ blob: query.data, url });
     return () => URL.revokeObjectURL(url);
-  }, [query.data]);
+  }, [enabled, query.data]);
   return {
     ...query,
-    url: resource?.blob === query.data ? resource?.url : undefined,
+    url: enabled && resource?.blob === query.data ? resource?.url : undefined,
   };
 }
 export function Media({ file }: { file: MediaFile }) {
+  if (file.expiredAt) return <DeletedAttachment file={file} />;
   if (file.kind === "MUSIC") return <DeferredMusic key={file.id} file={file} />;
   if (file.kind === "DOCUMENT") return <DocumentAttachment file={file} />;
   return file.kind === "VIDEO" ? (
@@ -104,6 +106,8 @@ function DocumentAttachment({ file }: { file: MediaFile }) {
     },
   });
 
+  if (isDeletedAttachment(download.error)) return <DeletedAttachment file={file} />;
+
   return (
     <div className="w-[min(16rem,62vw)] max-w-full">
       <div className="flex items-center gap-3">
@@ -146,6 +150,7 @@ function DocumentAttachment({ file }: { file: MediaFile }) {
 
 function VideoAttachment({ file }: { file: MediaFile }) {
   const [open, setOpen] = useState(false);
+  const media = useFileUrl(file.id, open);
   const seconds = Math.floor(file.duration ?? 0);
   const duration =
     seconds > 0
@@ -155,6 +160,8 @@ function VideoAttachment({ file }: { file: MediaFile }) {
     file.width > 0 && file.height > 0
       ? Math.max(3 / 4, Math.min(16 / 9, file.width / file.height))
       : 16 / 9;
+
+  if (!open && isDeletedAttachment(media.error)) return <DeletedAttachment file={file} />;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -178,20 +185,19 @@ function VideoAttachment({ file }: { file: MediaFile }) {
         aria-describedby={undefined}
         className="flex h-dvh max-h-dvh w-full max-w-none flex-col gap-0 rounded-none border-0 bg-black/95 p-0 text-white sm:max-w-none"
       >
-        {open && <VideoPlayer file={file} />}
+        {open && <VideoPlayer file={file} media={media} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function VideoPlayer({ file }: { file: MediaFile }) {
-  const media = useFileUrl(file.id);
+function VideoPlayer({ file, media }: { file: MediaFile; media: ReturnType<typeof useFileUrl> }) {
   const [failedUrl, setFailedUrl] = useState<string>();
   return (
     <>
       <div className="flex shrink-0 items-center gap-2 px-3 pt-[max(.5rem,env(safe-area-inset-top))] pb-2">
         <DialogTitle className="flex-1 text-sm">Video</DialogTitle>
-        {media.url && (
+        {media.url && !media.isError && (
           <Button asChild variant="ghost" size="icon" className="size-11">
             <a
               href={media.url}
@@ -215,7 +221,9 @@ function VideoPlayer({ file }: { file: MediaFile }) {
         </DialogClose>
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden pb-[env(safe-area-inset-bottom)]">
-        {media.isError ? (
+        {isDeletedAttachment(media.error) ? (
+          <DeletedAttachment file={file} />
+        ) : media.isError ? (
           <div role="alert" className="space-y-3 p-4 text-center">
             <p>Unable to load video.</p>
             <Button variant="secondary" onClick={() => void media.refetch()}>
@@ -246,6 +254,7 @@ function VideoPlayer({ file }: { file: MediaFile }) {
 
 function InlineMedia({ file }: { file: MediaFile }) {
   const media = useFileUrl(file.id);
+  if (isDeletedAttachment(media.error)) return <DeletedAttachment file={file} />;
   if (media.isError)
     return (
       <div className="p-3 text-sm" role="alert">

@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Pause, Play, X } from "lucide-react";
 import { toast } from "sonner";
+import { DeletedAttachment, isDeletedAttachment } from "@/features/uploads/DeletedAttachment";
 import { fetchFileBlob, useFileUrl } from "@/features/uploads/Media";
 import type { MediaFile } from "@/features/uploads/api";
 import { Button } from "@/shared/ui/button";
@@ -176,11 +177,11 @@ export function VoicePlaybackProvider({ children }: { children: ReactNode }) {
         .then((blob) => {
           if (request.current === controller) start(track, blob);
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           if (request.current !== controller) return;
           request.current = null;
           setCurrent(pending);
-          toast.error("Unable to load music. Tap play to retry.");
+          toast.error(isDeletedAttachment(error) ? "This file was deleted." : "Unable to load music. Tap play to retry.");
         });
     },
     [release, start],
@@ -344,7 +345,8 @@ export function VoiceMessage({
   sender: string;
 }) {
   const voice = useContext(VoiceContext);
-  const media = useFileUrl(file.id);
+  const media = useFileUrl(file.expiredAt ? undefined : file.id);
+  if (file.expiredAt || isDeletedAttachment(media.error)) return <DeletedAttachment file={file} />;
   const key = `${messageId}:${file.id}`;
   const current = voice?.current?.track.key === key ? voice.current : null;
   const Icon = current?.playing ? Pause : Play;

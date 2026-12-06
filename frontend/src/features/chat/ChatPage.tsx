@@ -34,6 +34,7 @@ import {
 import { getSocket } from "./socket";
 import { holdSocketForOperation } from "./socket-activity";
 import { AtSign, Heart, MessageSquareReply, Reply, Pencil, Forward, Trash2, ArrowUpRight } from "lucide-react";
+import { DeletedAttachment, isDeletedAttachment } from "@/features/uploads/DeletedAttachment";
 import { Media, LocalPreview, useFileUrl } from "@/features/uploads/Media";
 import { MusicMessage } from "./components/MusicPlayback";
 import { VoiceMessage } from "./components/VoicePlayback";
@@ -102,7 +103,8 @@ type PhotoBatch = {
 };
 
 function GroupPhotoActivityImage({ file }: { file: MediaFile }) {
-  const photo = useFileUrl(file.id);
+  const photo = useFileUrl(file.expiredAt ? undefined : file.id);
+  if (file.expiredAt || isDeletedAttachment(photo.error)) return <DeletedAttachment file={file} />;
   if (photo.isError)
     return (
       <Button variant="ghost" size="sm" onClick={() => void photo.refetch()}>
@@ -134,8 +136,9 @@ export default function ChatPage() {
   return <ChatRoom key={id} chatId={id} />;
 }
 
-function ReplyPhotoThumbnail({ photoId }: { photoId: string }) {
-  const { url } = useFileUrl(photoId);
+function ReplyPhotoThumbnail({ photoId, expired }: { photoId: string; expired?: boolean }) {
+  const { url, error } = useFileUrl(expired ? undefined : photoId);
+  if (expired || isDeletedAttachment(error)) return <span className="text-xs text-muted-foreground">Photo deleted</span>;
   if (!url) return null;
   return <img src={url} alt="" className="size-9 shrink-0 rounded object-cover" />;
 }
@@ -1268,7 +1271,10 @@ function ChatRoom({ chatId }: { chatId: number }) {
                                     }}
                                   >
                                     {message.replyToPhotoId && (
-                                      <ReplyPhotoThumbnail photoId={message.replyToPhotoId} />
+                                      <ReplyPhotoThumbnail
+                                        photoId={message.replyToPhotoId}
+                                        expired={message.replyTo.attachments?.some((file) => file.id === message.replyToPhotoId && !!file.expiredAt)}
+                                      />
                                     )}
                                     <span className="block font-semibold text-brand">
                                       {displayName(message.replyTo.sender)}
@@ -1810,7 +1816,9 @@ function ChatRoom({ chatId }: { chatId: number }) {
       )}
       {gallery && (
         <PhotoGallery
-          photos={gallery.photos}
+          photos={gallery.photos.map((photo) =>
+            messages?.find(({ id }) => id === gallery.message.id)?.attachments?.find(({ id }) => id === photo.id) ?? photo,
+          )}
           initialIndex={gallery.index}
           canReply={!cannotCompose}
           trigger={gallery.trigger}

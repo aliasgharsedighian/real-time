@@ -154,7 +154,7 @@ function SharedItems({
       )}
       {messages.map((message) => {
         const files =
-          message.attachments?.filter((file) => file.kind === kind) ?? [];
+          message.attachments?.filter((file) => file.kind === kind && !file.expiredAt) ?? [];
         return (
           <article
             key={message.id}

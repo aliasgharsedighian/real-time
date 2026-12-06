@@ -11,14 +11,51 @@ import { afterEach, expect, it, vi } from "vitest";
 import { useSessionStore } from "@/features/auth/session-store";
 import { api } from "@/shared/lib/api";
 import { Media } from "./Media";
+import { MessagePhotos } from "./PhotoGallery";
 import { MessageAttachmentList } from "@/features/chat/components/MessageAttachmentList";
 import type { MediaFile } from "./api";
 
 vi.mock("@/shared/lib/api", () => ({ api: { get: vi.fn() } }));
 
 afterEach(() => {
+  vi.mocked(api.get).mockReset();
   useSessionStore.getState().clear();
   vi.unstubAllGlobals();
+});
+
+it("renders expired photos and documents without open or download controls", () => {
+  const attachment = {
+    id: "expired",
+    mimeType: "application/octet-stream",
+    size: 8,
+    width: 0,
+    height: 0,
+    expiredAt: "2026-12-06T00:00:00Z",
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MessagePhotos photos={[{ ...attachment, kind: "IMAGE" }]} open={vi.fn()} />
+      <Media file={{ ...attachment, kind: "DOCUMENT", title: "notes.txt" }} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText("Photo deleted")).toBeTruthy();
+  expect(screen.getByText("File deleted")).toBeTruthy();
+  expect(screen.getByText("notes.txt")).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(api.get).not.toHaveBeenCalled();
+});
+
+it("replaces a stale document download control when the API returns 410", async () => {
+  vi.mocked(api.get).mockRejectedValueOnce({ isAxiosError: true, response: { status: 410 } });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Media file={{ id: "removed", kind: "DOCUMENT", mimeType: "application/octet-stream", size: 8, width: 0, height: 0 }} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Download download" }));
+  expect(await screen.findByText("File deleted")).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
 });
 
 it("loads a sent video on demand and releases its player when the full-screen viewer closes", async () => {

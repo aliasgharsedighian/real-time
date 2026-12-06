@@ -85,7 +85,7 @@ to 65,536 characters.
 | `message:read` | `Receipt` | Joined chat room, one event per changed receipt |
 | `message:pins` | `{ chatId }` | Chat participants' devices. Refresh the pinned messages. |
 | `message:reactions` | `ReactionState` | Devices of participants who can see the message after a reaction changes on a regular message or a group photo change. A rejected reaction in a blocked direct conversation emits no update. |
-| `message:updated` | `Message` | Devices of participants who can see the message. Hidden reply targets are omitted per account. |
+| `message:updated` | `Message` | Sent after a message edit or automatic attachment deletion to devices of participants who can see the message. Hidden reply targets are omitted per account. Expired attachment metadata includes `expiredAt`. |
 | `message:deleted` | `{ chatId, messageIds: number[] }` | Requesting account’s devices for personal deletion, or all participants’ devices for permanent deletion. |
 | `notification:new` | `ChatNotification` | One socket reporting a visible dashboard for a recipient who can see the message and is unmuted or mentioned, when no active socket for that account has joined and reported the target chat as open. Hidden messages are also excluded from FCM. The server rechecks routing before each FCM batch. |
 | `call:updated` | `Call` | Caller and callee devices |

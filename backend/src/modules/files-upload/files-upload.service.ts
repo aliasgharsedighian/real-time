@@ -6,6 +6,7 @@ import { messageInclude } from '../polling/message-include';
 import {
   BadRequestException,
   ForbiddenException,
+  GoneException,
   Injectable,
   NotFoundException,
   OnModuleDestroy,
@@ -13,14 +14,14 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { lockActiveAccount, requireWritableChat } from '../../gateway/chat/chat-access';
+import { lockActiveAccount, lockChatAccounts, requireWritableChat } from '../../gateway/chat/chat-access';
 import { ChatGateway } from '../../gateway/chat/gateway';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { MediaProcessorService } from './media-processor.service';
-import { effectiveEntitlement, requireUploadSpace, storageUsage } from '../admin/entitlements';
+import { activeSubscription, effectiveEntitlement, requireUploadSpace, storageUsage } from '../admin/entitlements';
 import {
   fileSelect,
   uploadRoot,
@@ -33,6 +34,7 @@ import {
 export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
   private active = 0;
   private timer?: NodeJS.Timeout;
+  private cleaning = false;
   constructor(
     private readonly prisma: PrismaService,
     private readonly processor: MediaProcessorService,
@@ -233,7 +235,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
       const { storageBytes, plan } = await effectiveEntitlement(tx, userId);
       const rows = await tx.$queryRaw<{ kind: string; bytes: bigint; count: number }[]>`
         SELECT "kind", SUM("size"::bigint)::bigint AS bytes, COUNT(*)::int AS count
-        FROM "UploadFile" WHERE "ownerId" = ${userId} GROUP BY "kind"
+        FROM "UploadFile" WHERE "ownerId" = ${userId} AND "expiredAt" IS NULL GROUP BY "kind"
       `;
       const used = rows.reduce((total, row) => total + row.bytes, 0n);
       return {
@@ -381,7 +383,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
     const file = await this.prisma.uploadFile.findUnique({ where: { id } });
     if (!file) return;
     const result = await this.prisma.uploadFile.deleteMany({
-      where: { id, messageId: null, avatar: null, groupAvatar: null },
+      where: { id, messageId: null, avatar: null, groupAvatar: null, expiredAt: null },
     });
     if (result.count)
       await rm(join(uploadRoot(), file.storageKey), { force: true });
@@ -407,6 +409,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
         where: { messageId_userId: { messageId: file.messageId, userId } },
       })) throw new NotFoundException('File not found.');
     }
+    if (file.expiredAt) throw new GoneException('This file was deleted.');
     return {
       path: join(uploadRoot(), file.storageKey),
       mimeType: file.mimeType,
@@ -415,11 +418,83 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  private async expireUploads() {
+    const now = new Date();
+    const cutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const candidates = await this.prisma.uploadFile.findMany({
+      where: {
+        expiredAt: null,
+        createdAt: { lte: cutoff },
+        owner: { subscriptions: { none: activeSubscription(now) } },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, ownerId: true, chatId: true, storageKey: true },
+      take: 500,
+    });
+    for (const file of candidates) {
+      try {
+        const expired = await this.prisma.$transaction(async (tx) => {
+          // Share the lock order with subscription changes, uploads and forwards.
+          await lockChatAccounts(tx, [file.ownerId]);
+          if (file.chatId !== null)
+            await tx.$queryRaw`SELECT id FROM "Chat" WHERE id = ${file.chatId} FOR UPDATE`;
+          const changed = await tx.uploadFile.updateMany({
+            where: {
+              id: file.id,
+              expiredAt: null,
+              owner: { subscriptions: { none: activeSubscription(new Date()) } },
+            },
+            data: { expiredAt: new Date() },
+          });
+          if (!changed.count) return null;
+
+          await tx.profile.updateMany({ where: { avatarId: file.id }, data: { avatarId: null } });
+          await tx.chat.updateMany({ where: { avatarId: file.id }, data: { avatarId: null } });
+          return tx.uploadFile.findUniqueOrThrow({
+            where: { id: file.id },
+            select: { messageId: true },
+          });
+        });
+        if (!expired) continue;
+        await rm(join(uploadRoot(), file.storageKey), { force: true }).catch((error: unknown) =>
+          this.mediaFailure('media.unlink_failed', error),
+        );
+        if (expired.messageId !== null) {
+          const message = await this.prisma.message.findUnique({
+            where: { id: expired.messageId },
+            include: messageInclude,
+          });
+          if (message) {
+            const members = await this.prisma.chatParticipant.findMany({
+              where: { chatId: message.chatId },
+              select: { userId: true },
+            });
+            await this.gateway.messageEdited(message, members.map(({ userId }) => userId));
+          }
+        }
+      } catch (error) {
+        this.mediaFailure('media.retention_failed', error);
+      }
+    }
+  }
+
   async cleanup() {
+    if (this.cleaning) return;
+    this.cleaning = true;
+    try {
+      await this.expireUploads();
+      await this.cleanupUnused();
+    } finally {
+      this.cleaning = false;
+    }
+  }
+
+  private async cleanupUnused() {
     const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const unused = await this.prisma.uploadFile.findMany({
       where: {
         createdAt: { lt: cutoff },
+        expiredAt: null,
         messageId: null,
         avatar: null,
         groupAvatar: null,
@@ -432,11 +507,15 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
     for (const folder of ['tmp', 'media']) {
       for (const name of await readdir(join(uploadRoot(), folder))) {
         const path = join(uploadRoot(), folder, name);
-        if ((await stat(path)).mtimeMs >= cutoff.getTime()) continue;
+        const info = await stat(path).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') throw error;
+          return null;
+        });
+        if (!info || info.mtimeMs >= cutoff.getTime()) continue;
         if (
           folder === 'media' &&
-          (await this.prisma.uploadFile.findUnique({
-            where: { storageKey: `${folder}/${name}` },
+          (await this.prisma.uploadFile.findFirst({
+            where: { storageKey: `${folder}/${name}`, expiredAt: null },
             select: { id: true },
           }))
         )

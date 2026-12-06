@@ -12,6 +12,7 @@ export interface MediaFile {
   duration?: number | null;
   title?: string | null;
   artist?: string | null;
+  expiredAt?: string | null;
 }
 export interface UploadPolicy {
   documentExtensions?: string[];

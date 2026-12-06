@@ -3,10 +3,12 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { AuthTokenService } from '../src/modules/auth/token.service';
 import request = require('supertest');
 import type sharpType from 'sharp';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, access, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { FilesUploadService } from '../src/modules/files-upload/files-upload.service';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/libs/db/prisma/prisma.service';
 // Reuse the application's Socket.IO client to exercise the production protocol.
@@ -324,5 +326,56 @@ describe('media with real PostgreSQL, HTTP, JWT and Socket.IO', () => {
     );
     await http(1).get(`/api/v1/files/${first.id}/content`).expect(200);
     await http(2).get(`/api/v1/files/${second.id}/content`).expect(403);
+  });
+  it('expires old free uploads and keeps recent and subscribed files readable', async () => {
+    const plan = await prisma.subscriptionPlan.create({
+      data: { name: 'Retention test', months: 1, storageBytes: 1_000_000_000n },
+    });
+    try {
+      const now = Date.now();
+      await prisma.userSubscription.create({
+        data: {
+          userId: userIds[1],
+          planId: plan.id,
+          startsAt: new Date(now - 1000),
+          endsAt: new Date(now + 86_400_000),
+        },
+      });
+      const old = new Date(now - 31 * 86_400_000);
+      const addFile = async (ownerId: number, createdAt: Date) => {
+        const storageKey = `media/${randomUUID()}`;
+        await writeFile(join(directory, storageKey), 'example');
+        const message = await prisma.message.create({
+          data: { chatId: chatId!, senderId: ownerId, content: 'Retention example' },
+        });
+        return prisma.uploadFile.create({
+          data: {
+            storageKey, ownerId, chatId, messageId: message.id, createdAt,
+            kind: 'DOCUMENT', mimeType: 'application/octet-stream',
+            title: 'example.txt', size: 7, width: 0, height: 0,
+          },
+        });
+      };
+      const [expired, recent, paid] = await Promise.all([
+        addFile(userIds[0], old),
+        addFile(userIds[0], new Date(now - 29 * 86_400_000)),
+        addFile(userIds[1], old),
+      ]);
+      const before = (await http().get('/api/v1/files/usage').expect(200)).body;
+      await app.get(FilesUploadService).cleanup();
+
+      const deleted = await prisma.uploadFile.findUniqueOrThrow({ where: { id: expired.id } });
+      expect(deleted).toMatchObject({ expiredAt: expect.any(Date), messageId: expired.messageId });
+      await expect(access(join(directory, expired.storageKey))).rejects.toMatchObject({ code: 'ENOENT' });
+      await http(1).get(`/api/v1/files/${expired.id}/content`).expect(410);
+      await http(2).get(`/api/v1/files/${expired.id}/content`).expect(403);
+      await http(1).get(`/api/v1/files/${recent.id}/content`).expect(200);
+      await http(0).get(`/api/v1/files/${paid.id}/content`).expect(200);
+      const after = (await http().get('/api/v1/files/usage').expect(200)).body;
+      expect(BigInt(before.usedBytes) - BigInt(after.usedBytes)).toBe(7n);
+    } finally {
+      await prisma.userSubscription.deleteMany({ where: { planId: plan.id } });
+      await prisma.subscriptionPlan.delete({ where: { id: plan.id } });
+    }
   });
 });

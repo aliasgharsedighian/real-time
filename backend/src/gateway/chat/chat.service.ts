@@ -222,7 +222,7 @@ export class ChatService {
         (replyToId === undefined ||
           typeof replyToPhotoId !== 'string' ||
           !(await tx.uploadFile.findFirst({
-            where: { id: replyToPhotoId, messageId: replyToId, kind: 'IMAGE' },
+            where: { id: replyToPhotoId, messageId: replyToId, kind: 'IMAGE', expiredAt: null },
             select: { id: true },
           })))
       )
@@ -244,6 +244,7 @@ export class ChatService {
             chatId,
             messageId: null,
             groupAvatar: null,
+            expiredAt: null,
             createdAt: { gte: draftCutoff },
           },
           data: { messageId: message.id, position },

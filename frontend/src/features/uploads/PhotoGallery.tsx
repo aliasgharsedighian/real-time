@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { cn } from "@/shared/lib/utils";
 import { useFileUrl } from "./Media";
 import type { MediaFile } from "./api";
+import { DeletedAttachment, isDeletedAttachment } from "./DeletedAttachment";
 
 export function PhotoGrid({
   children,
@@ -67,7 +68,9 @@ function PhotoTile({
   index: number;
   open: (index: number, trigger: HTMLButtonElement) => void;
 }) {
-  const media = useFileUrl(file.id);
+  const media = useFileUrl(file.expiredAt ? undefined : file.id);
+  if (file.expiredAt || isDeletedAttachment(media.error))
+    return <DeletedAttachment file={file} className={cn("h-full min-h-16 w-full justify-center", single && "max-w-60")} />;
   const label = single ? "Open photo" : `Open photo ${index + 1}`;
   return (
     <button
@@ -160,14 +163,16 @@ function GallerySlide({
   index: number;
   active: boolean;
 }) {
-  const photo = useFileUrl(file.id);
+  const photo = useFileUrl(file.expiredAt ? undefined : file.id);
   return (
     <div
       inert={!active}
       aria-hidden={!active || undefined}
       className="flex h-full w-full shrink-0 items-center justify-center px-2"
     >
-      {photo.url ? (
+      {file.expiredAt || isDeletedAttachment(photo.error) ? (
+        <DeletedAttachment file={file} />
+      ) : photo.url ? (
         <img
           src={photo.url}
           alt={`Photo ${index + 1}`}
@@ -205,7 +210,7 @@ export function PhotoGallery({
   const [actionsOpen, setActionsOpen] = useState(false);
   const actionSelected = useRef(false);
   const file = photos[index];
-  const photo = useFileUrl(file.id);
+  const photo = useFileUrl(file.expiredAt ? undefined : file.id);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   function move(delta: number) {
     setIndex((current) =>
@@ -253,7 +258,7 @@ export function PhotoGallery({
                 if (actionSelected.current) event.preventDefault();
               }}
             >
-              {photoActions.filter(({ action }) => canReply || action !== "reply").map(({ action, label, icon: Icon }) => (
+              {photoActions.filter(({ action }) => action === "go-to-message" || (!file.expiredAt && !isDeletedAttachment(photo.error) && (canReply || action !== "reply"))).map(({ action, label, icon: Icon }) => (
                 <Button
                   key={action}
                   variant="ghost"
@@ -270,7 +275,7 @@ export function PhotoGallery({
               ))}
             </PopoverContent>
           </Popover>
-          {photo.url && (
+          {photo.url && !file.expiredAt && !photo.isError && (
             <Button asChild variant="ghost" size="icon" className="size-11">
               <a
                 href={photo.url}

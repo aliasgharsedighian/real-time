@@ -74,6 +74,7 @@ export const fileSelect = {
   duration: true,
   title: true,
   artist: true,
+  expiredAt: true,
 } as const;
 
 export const maxAlbumPhotos = 10;

@@ -44,7 +44,7 @@ export class MessageSearchService {
       ...(query.kind === 'LINK'
         ? links
         : query.kind
-          ? { attachments: { some: { kind: query.kind } } }
+          ? { attachments: { some: { kind: query.kind, expiredAt: null } } }
           : {}),
       ...(query.beforeId ? { id: { lt: query.beforeId } } : {}),
     };
@@ -52,7 +52,7 @@ export class MessageSearchService {
       Promise.all(
         ['IMAGE', 'VIDEO', 'AUDIO', 'MUSIC'].map((kind) =>
           this.prisma.uploadFile.count({
-            where: { chatId, message: { is: visibleMessages(userId) }, kind },
+            where: { chatId, message: { is: visibleMessages(userId) }, kind, expiredAt: null },
           }),
         ),
       ),
