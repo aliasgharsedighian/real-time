@@ -88,6 +88,7 @@ import {
   DaySeparator,
 } from "./components/ChatDateNavigation";
 import { useChatRoom } from "./hooks/use-chat-room";
+import { useChatFileInput } from "./hooks/use-chat-file-input";
 import { useChatList } from "./hooks/use-chat-list";
 
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
@@ -257,6 +258,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
     trigger: HTMLButtonElement;
   }>();
   const [sendError, setSendError] = useState("");
+  const roomElement = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const mentionPicker = useMentionPicker(
     history.data?.chat?.isGroup ? inboxChat?.participants ?? history.data.users : undefined,
@@ -296,6 +298,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
     [],
   );
   const [pending, setPending] = useState(false);
+  const attachmentDisabled = pending || voice.active || !!editing || !policy.data;
   const messages = history.opening ? undefined : history.data?.messages;
   const [unreadBoundary, setUnreadBoundary] = useState<{ id?: number }>();
   // Capture the divider once for this room visit, independently of live receipts.
@@ -548,7 +551,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
     }
   }
 
-  function addPhotos(files: File[]) {
+  const addPhotos = useCallback((files: File[]) => {
     if (!policy.data) return;
     try {
       if (photos.length + files.length > maxAlbumPhotos)
@@ -573,7 +576,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
     } catch (error) {
       (photoPreview ? setPhotoError : setSendError)(errorMessage(error));
     }
-  }
+  }, [input, photoPreview, photos.length, policy.data]);
 
   function removePhoto(photo: SelectedPhoto) {
     if (photo.uploaded) void discardFile(photo.uploaded.id).catch(() => {});
@@ -599,7 +602,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
     setPhotos([]);
   }
 
-  function chooseAttachment(files: File[], kind: "media" | "document" | "music") {
+  const chooseAttachment = useCallback((files: File[], kind: "media" | "document" | "music") => {
     const chosen = files[0];
     if (!chosen || !policy.data) return;
     if (
@@ -630,7 +633,36 @@ function ChatRoom({ chatId }: { chatId: number }) {
     } catch (error) {
       setSendError(errorMessage(error));
     }
-  }
+  }, [addPhotos, policy.data, uploaded]);
+
+  const attachTransferredFiles = useCallback((files: File[]) => {
+    const first = files[0];
+    const uploadPolicy = policy.data;
+    if (!first || !uploadPolicy) return;
+    if (files.every((file) => file.type.startsWith("image/"))) {
+      setAttachmentsOpen(false);
+      addPhotos(files);
+      return;
+    }
+    if (photoPreview) {
+      setPhotoError("Choose only photos for an album.");
+      return;
+    }
+    if (files.length > 1) {
+      setSendError("Attach one file at a time, or choose only photos for an album.");
+      return;
+    }
+    const mime = first.type.split(";")[0];
+    const kind = uploadPolicy.videoMimeTypes.includes(mime)
+      ? "media"
+      : uploadPolicy.audioMimeTypes.includes(mime)
+        ? "music"
+        : "document";
+    setAttachmentsOpen(false);
+    chooseAttachment(files, kind);
+  }, [addPhotos, chooseAttachment, photoPreview, policy.data]);
+
+  useChatFileInput(roomElement, textarea, !cannotCompose && !attachmentDisabled, attachTransferredFiles);
 
   async function uploadAttachment(
     file: File,
@@ -877,7 +909,6 @@ function ChatRoom({ chatId }: { chatId: number }) {
       </div>
     );
 
-  const attachmentDisabled = pending || voice.active || !!editing || !policy.data;
   const attachmentOptions = [
     {
       kind: "media",
@@ -916,7 +947,7 @@ function ChatRoom({ chatId }: { chatId: number }) {
   const latestPin = pins.data?.[0];
   const pinnedIds = new Set(pins.data?.map((message) => message.id));
   return (
-    <div className="relative flex min-h-0 flex-1 overflow-hidden">
+    <div ref={roomElement} className="relative flex min-h-0 flex-1 overflow-hidden">
       <section
         className={`min-h-0 min-w-0 flex-1 flex-col overflow-hidden chat-scene ${pinsOpen ? "hidden" : "flex"}`}
         aria-label="Chat room"

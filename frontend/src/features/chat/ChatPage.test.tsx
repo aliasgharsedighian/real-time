@@ -100,7 +100,7 @@ vi.mock("@/features/uploads/api", async (importOriginal) => ({
       audioMimeTypes: ["audio/webm"],
       documentExtensions: [".zip"],
       documentMaxBytes: 100 * 1024 * 1024,
-      imageMimeTypes: ["image/jpeg"],
+      imageMimeTypes: ["image/jpeg", "image/png"],
       videoMimeTypes: ["video/mp4"],
     },
   }),
@@ -765,6 +765,65 @@ describe("chat attachments", () => {
     await waitFor(() => expect(mocks.send).toHaveBeenCalledWith("", "attachment-id"));
     expect(mocks.upload.mock.calls[0].slice(0, 2)).toEqual(["files/chats/3/music", music]);
   });
+
+  it.each([
+    ["report.ZIP", "", "/document"],
+    ["clip.mp4", "video/mp4", ""],
+    ["song.webm", "audio/webm", "/music"],
+  ])("previews a dropped %s and uploads it only after Send", async (name, type, suffix) => {
+    setup();
+    const log = await screen.findByRole("log", { name: "Messages" });
+    const file = new File(["attachment"], name, { type });
+    const dataTransfer = { types: ["Files"], files: [file], dropEffect: "none" };
+
+    expect(fireEvent.dragOver(log, { dataTransfer })).toBe(false);
+    expect(dataTransfer.dropEffect).toBe("copy");
+    expect(fireEvent.drop(log, { dataTransfer })).toBe(false);
+    expect(screen.getByText(name)).toBeTruthy();
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledWith("", "attachment-id"));
+    expect(mocks.upload.mock.calls[0].slice(0, 2)).toEqual([`files/chats/3${suffix}`, file]);
+  });
+
+  it("previews dropped photos and appends a pasted PNG without intercepting text paste", async () => {
+    setup();
+    const log = await screen.findByRole("log", { name: "Messages" });
+    const composer = screen.getByRole("textbox", { name: "Message" });
+    fireEvent.change(composer, { target: { value: "Existing draft" } });
+    expect(fireEvent.paste(composer, { clipboardData: { files: [], items: [], types: ["text/plain"] } })).toBe(true);
+
+    const photos = ["first.jpg", "second.jpg"].map((name) =>
+      new File(["photo"], name, { type: "image/jpeg" }),
+    );
+    fireEvent.drop(log, { dataTransfer: { files: photos, types: ["Files"] } });
+    const preview = screen.getByRole("dialog", { name: "2 photos selected" });
+    const caption = within(preview).getByRole<HTMLTextAreaElement>("textbox", { name: "Caption" });
+    expect(caption.value).toBe("Existing draft");
+
+    const screenshot = new File(["captured screenshot"], "image.png", { type: "image/png" });
+    const item = { kind: "file", type: "image/png", getAsFile: () => screenshot };
+    expect(fireEvent.paste(caption, { clipboardData: { files: [], items: [item] } })).toBe(false);
+    expect(screen.getByRole("dialog", { name: "3 photos selected" })).toBeTruthy();
+    expect(within(preview).getByText("Preview: image.png")).toBeTruthy();
+    expect(caption.value).toBe("Existing draft");
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("opens the screenshot preview when pasting on the chat page outside the composer", async () => {
+    setup();
+    await screen.findByRole("log", { name: "Messages" });
+    const screenshot = new File(["captured screenshot"], "image.png", { type: "image/png" });
+    expect(fireEvent.paste(document.body, { clipboardData: { files: [screenshot] } })).toBe(false);
+    const preview = screen.getByRole("dialog", { name: "1 photo selected" });
+    expect(within(preview).getByText("Preview: image.png")).toBeTruthy();
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
   it("previews, adds and removes photos before sending an ordered album with one caption", async () => {
     mocks.upload
       .mockResolvedValueOnce({ id: "first", kind: "IMAGE" })

@@ -64,6 +64,7 @@ export function PhotoPreview({
       }}
     >
       <DialogContent
+        data-chat-photo-preview
         container={container}
         showCloseButton={false}
         className={cn(
