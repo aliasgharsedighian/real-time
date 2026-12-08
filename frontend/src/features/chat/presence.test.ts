@@ -10,7 +10,7 @@ describe("last seen", () => {
     lastSeen: null,
   });
   it("formats recent, minutes, hours, yesterday and older days", () => {
-    expect(formatPresence(status(59_999), now)).toBe("last seen recently");
+    expect(formatPresence(status(59_999), now)).toBe("last seen just now");
     expect(formatPresence(status(60_000), now)).toBe("last seen 1 min ago");
     expect(formatPresence(status(23 * 60_000), now)).toBe(
       "last seen 23 min ago",
@@ -35,6 +35,7 @@ describe("last seen", () => {
       );
     }
     expect(formatPresence(undefined)).toBe("");
+    expect(formatPresence({ ...status(0), online: null, lastSeenAt: null })).toBe("");
     expect(formatPresence({ ...status(0), lastSeenAt: null })).toBe(
       "last seen recently",
     );

@@ -12,6 +12,7 @@ export class UpdateProfileService {
   ) {}
   async execute(command: UpdateUserRequestDto, user: User) {
     const updatedUser = await this.userRepo.updateProfile(command, user.id);
+    if (command.showLastSeen !== undefined) this.presence.refreshViewer(user.id);
     await this.presence.publish(user.id);
 
     return {

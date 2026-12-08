@@ -9,6 +9,7 @@ import { getHistory, getPinnedMessages } from "@/features/chat/api";
 import { getSocket } from "@/features/chat/socket";
 import { clearNotificationSession } from "@/features/notifications/browser-push";
 import { createTicket, listTickets, replyToTicket, ticketDetail } from "@/features/support/api";
+import { api } from "@/shared/lib/api";
 
 vi.mock("@/features/uploads/api", () => ({
   useUploadPolicy: () => ({
@@ -156,6 +157,34 @@ describe("application routes", () => {
       password: "password123",
     });
     expect(getCurrentUser).toHaveBeenCalled();
+  });
+
+  it("previews last-seen privacy and saves the selection with Update", async () => {
+    useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
+    const put = vi.spyOn(api, "put").mockResolvedValue({
+      data: { data: { firstname: "", lastname: "", showLastSeen: false } },
+    });
+    try {
+      const router = createMemoryRouter(routes, { initialEntries: ["/dashboard/profile"] });
+      render(<Providers><RouterProvider router={router} /></Providers>);
+      const toggle = await screen.findByRole("switch", { name: "Show my last seen" });
+      expect(screen.getByText(/when both of you enable this setting/)).toBeTruthy();
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
+      expect(screen.getByText(/Your online status and last seen are hidden both ways/)).toBeTruthy();
+      expect(screen.getByText(/Save with Update/)).toBeTruthy();
+      expect(put).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("button", { name: "Update" }));
+      await waitFor(() => expect(put).toHaveBeenCalledWith(
+        "auth/update-profile",
+        { firstname: "", lastname: "", showLastSeen: false },
+      ));
+      await waitFor(() => expect(screen.queryByText(/Save with Update/)).toBeNull());
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
+    } finally {
+      put.mockRestore();
+    }
   });
 
   it("opens settings separately and signs out from the profile", async () => {

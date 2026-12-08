@@ -8,21 +8,16 @@ describe('presence privacy projection', () => {
     lastSeenAt: new Date(now - age),
     profile: { showLastSeen },
   });
-  it('strips exact timestamps from every private bucket and online status', () => {
-    for (const [age, bucket] of [
-      [0, 'recently'],
-      [3 * day, 'week'],
-      [7 * day, 'month'],
-      [50 * day, 'month'],
-    ] as const) {
-      expect(presenceView(user(age), false, now)).toEqual({
+  it('returns the same private projection whether connected or disconnected', () => {
+    for (const online of [true, false]) {
+      expect(presenceView(user(day), online)).toEqual({
         userId: 2,
-        online: false,
+        online: null,
         lastSeenAt: null,
-        lastSeen: bucket,
+        lastSeen: null,
       });
     }
-    expect(presenceView(user(day, true), true, now)).toEqual({
+    expect(presenceView(user(day, true), true)).toEqual({
       userId: 2,
       online: true,
       lastSeenAt: null,
@@ -30,20 +25,25 @@ describe('presence privacy projection', () => {
     });
   });
   it('returns an exact time only when allowed and handles accounts without history', () => {
-    expect(presenceView(user(day, true), false, now).lastSeenAt).toBe(
+    expect(presenceView(user(day, true), false).lastSeenAt).toBe(
       new Date(now - day).toISOString(),
     );
+    expect(presenceView(user(day, true), false, false)).toEqual({
+      userId: 2,
+      online: null,
+      lastSeenAt: null,
+      lastSeen: null,
+    });
     expect(
       presenceView(
-        { id: 2, profile: { showLastSeen: false }, lastSeenAt: null },
+        { id: 2, profile: null, lastSeenAt: null },
         false,
-        now,
       ),
     ).toEqual({
       userId: 2,
       online: false,
       lastSeenAt: null,
-      lastSeen: 'month',
+      lastSeen: null,
     });
   });
 });

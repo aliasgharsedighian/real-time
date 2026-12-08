@@ -21,7 +21,7 @@ export class UpdateProfileHttpController {
   @UseGuards(JwtGuard)
   @Put(routesV1.user.updateProfile)
   @DocumentEndpoint(
-    'Update the signed-in profile',
+    'Update the signed-in profile. Setting showLastSeen to false hides online status and last seen in both directions.',
     200,
     envelope(ref('Profile'), 200, 'status'),
     [400],

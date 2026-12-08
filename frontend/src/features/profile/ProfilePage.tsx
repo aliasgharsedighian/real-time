@@ -31,6 +31,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -151,22 +152,28 @@ export default function ProfilePage() {
               <FormField
                 control={form.control}
                 name="showLastSeen"
-                render={({ field }) => (
+                render={({ field, fieldState }) => (
                   <FormItem className="rounded-2xl border border-border p-4">
                     <div className="flex items-center justify-between gap-3">
                       <FormLabel>Show my last seen</FormLabel>
                       <FormControl>
                         <Switch
                           checked={field.value}
+                          disabled={pending}
                           onCheckedChange={field.onChange}
                         />
                       </FormControl>
                     </div>
-                    <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                      When off, others see only recently, within a week or
-                      within a month. Online and typing are still visible. Save
-                      with Update.
-                    </p>
+                    <FormDescription className="text-xs leading-5">
+                      <span className="block" aria-live="polite">
+                        <strong className="font-medium text-foreground">
+                          {field.value
+                            ? "You can see each other’s online status and last seen when both of you enable this setting."
+                            : "Your online status and last seen are hidden both ways. Typing is still visible."}
+                        </strong>
+                        {fieldState.isDirty && " · Save with Update"}
+                      </span>
+                    </FormDescription>
                   </FormItem>
                 )}
               />

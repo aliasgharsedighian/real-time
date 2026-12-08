@@ -37,6 +37,16 @@ describe("chat header status", () => {
   it("replaces last seen with typing, restores online, then applies privacy changes live", () => {
     render(<ChatStatus chatId={3} peerId={2} />);
     expect(fake.emit).toHaveBeenCalledWith("chat:presence", { chatId: 3 });
+    event("chat:presence", {
+      chatId: 3,
+      users: [{ userId: 2, online: false, lastSeenAt: new Date().toISOString(), lastSeen: null }],
+    });
+    expect(screen.getByText("last seen just now")).toBeTruthy();
+    event("chat:presence", {
+      chatId: 3,
+      users: [{ userId: 2, online: false, lastSeenAt: null, lastSeen: "recently" }],
+    });
+    expect(screen.getByText("last seen recently")).toBeTruthy();
     presence(false);
     expect(screen.getByText("last seen within a week")).toBeTruthy();
     presence(true);
@@ -63,6 +73,28 @@ describe("chat header status", () => {
     fake.emit.mockClear();
     event("connect");
     expect(fake.emit).toHaveBeenCalledWith("chat:presence", { chatId: 3 });
+  });
+  it("keeps typing visible when a profile hides presence and when a hidden snapshot is refreshed", () => {
+    render(<ChatStatus chatId={3} peerId={2} />);
+    presence(true);
+    event("typing:start", { chatId: 3, userId: 2, username: "Alice" });
+    fake.emit.mockClear();
+    event("chat:presence:refresh");
+    expect(fake.emit).toHaveBeenCalledWith("chat:presence", { chatId: 3 });
+    const hidden = {
+      chatId: 3,
+      users: [{ userId: 2, online: null, lastSeenAt: null, lastSeen: null }],
+    };
+    event("chat:presence", hidden);
+    expect(screen.getByText("is typing")).toBeTruthy();
+    event("typing:stop", { chatId: 3, userId: 2 });
+    expect(screen.queryByText(/online|last seen|is typing/)).toBeNull();
+    event("typing:start", { chatId: 3, userId: 2, username: "Alice" });
+    event("chat:presence", hidden);
+    expect(screen.getByText("is typing")).toBeTruthy();
+    event("typing:stop", { chatId: 3, userId: 2 });
+    presence(true);
+    expect(screen.getByText("online")).toBeTruthy();
   });
   it("uses the same line for group typing and member information", () => {
     render(<ChatStatus chatId={3} groupLabel="3 members · Group info" />);

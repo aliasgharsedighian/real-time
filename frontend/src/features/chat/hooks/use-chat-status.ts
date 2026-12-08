@@ -31,7 +31,7 @@ export function useChatStatus(chatId: number, ownId: number | undefined) {
         ...Object.fromEntries(event.users.map((user) => [user.userId, user])),
       }));
       for (const user of event.users)
-        if (!user.online) stop({ chatId, userId: user.userId });
+        if (user.online === false) stop({ chatId, userId: user.userId });
     };
     const joined = (event: { chatId: number }) => {
       if (event.chatId === chatId) refresh();
@@ -48,10 +48,11 @@ export function useChatStatus(chatId: number, ownId: number | undefined) {
     socket.on("disconnect", reset);
     socket.on("chat:joined", joined);
     socket.on("chat:presence", presence);
+    socket.on("chat:presence:refresh", refresh);
     socket.on("typing:start", start);
     socket.on("typing:stop", stop);
     refresh();
-    // Refresh coarse private buckets on the server; exact relative times tick locally.
+    // Refresh presence periodically; relative times tick locally.
     const poll = setInterval(refresh, 30_000);
     const clock = setInterval(() => setNow(Date.now()), 15_000);
     const visible = () => {
@@ -68,6 +69,7 @@ export function useChatStatus(chatId: number, ownId: number | undefined) {
       socket.off("disconnect", reset);
       socket.off("chat:joined", joined);
       socket.off("chat:presence", presence);
+      socket.off("chat:presence:refresh", refresh);
       socket.off("typing:start", start);
       socket.off("typing:stop", stop);
       document.removeEventListener("visibilitychange", visible);

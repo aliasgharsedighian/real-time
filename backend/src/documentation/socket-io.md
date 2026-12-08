@@ -77,7 +77,8 @@ to 65,536 characters.
 | `chat:inbox-updated` | `{ chatId }` | The reader’s devices after message receipts change, after they dismiss a pending mention, or the message author’s devices when their unread reaction summary may have changed. Refresh `chat:list`. |
 | `chat:hidden` | `{ chatId }` | Requesting account’s devices after personal conversation deletion. Clear the local conversation and refresh the chat list. Membership remains active. |
 | `chat:removed` | `{ chatId }` | Removed users' devices. The server also evicts their sockets from the chat room. |
-| `chat:presence` | `PresenceSnapshot` | Full snapshots go to the requester. Single-user updates go to joined sockets, excluding blocked pairs. Creating or removing a block refreshes each account's view of the other across their shared chats on all connected devices. |
+| `chat:presence` | `PresenceSnapshot` | Full snapshots go to the requester. Connection changes reach joined sockets only when both the subject and recipient share presence, excluding blocked pairs. Profile updates send a fresh projection to eligible peers, including a private projection to clear previously visible status. Creating or removing a block refreshes each account's view of the other across their shared chats on all connected devices. |
+| `chat:presence:refresh` | No payload | Updating the `showLastSeen` preference prompts every connected device of that account to request new `chat:presence` snapshots for the conversations it is viewing. |
 | `typing:list` | `TypingEntry[]` | Requesting socket |
 | `typing:start` | `TypingEntry` | Chat participants and joined sockets, or the joining socket during replay. Direct typing requires the absence of blocks in both directions. |
 | `typing:stop` | `TypingEntry` | Chat participants and joined sockets. Creating a block clears active direct typists across all devices and emits one stop per active user and conversation. |
@@ -147,9 +148,9 @@ type PresenceSnapshot = {
   chatId: number;
   users: {
     userId: number;
-    online: boolean;
+    online: boolean | null;
     lastSeenAt: string | null;
-    lastSeen: 'recently' | 'week' | 'month' | 'long_ago' | null;
+    lastSeen: 'long_ago' | null;
   }[];
 };
 type Call = {
@@ -179,9 +180,12 @@ type ChatNotification = {
 };
 ```
 
-Dates are serialized as ISO 8601 strings. Presence uses a coarse `lastSeen`
-value when the user's exact timestamp is private. Blocked peers receive
-`online: false`, `lastSeenAt: null` and `lastSeen: 'long_ago'` in both directions.
+Dates are serialized as ISO 8601 strings. When `showLastSeen` is false for
+either the subject or the viewer, the corresponding snapshot entry has
+`online: null`, `lastSeenAt: null` and `lastSeen: null`. Typing events continue
+independently. A block takes precedence:
+both peers receive `online: false`, `lastSeenAt: null` and
+`lastSeen: 'long_ago'`.
 
 ### Saved Messages
 

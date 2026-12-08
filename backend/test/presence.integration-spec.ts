@@ -174,10 +174,21 @@ describe('last seen and typing over authenticated sockets', () => {
         .updatedAt,
     ).toEqual(accountUpdatedAt[1]);
   });
-  it('persists the profile switch, validates booleans, and never leaks private timestamps', async () => {
+  it('hides connection changes and last seen while preserving typing', async () => {
     const observer = sockets[0];
+    const presence = app.get(PresenceService);
+    const privateView = { userId: ids[1], online: null, lastSeenAt: null, lastSeen: null };
+    const changes: any[] = [];
+    observer.on('chat:presence', (data: any) => {
+      if (data.chatId === chatId && data.users.length === 1 && data.users[0].userId === ids[1])
+        changes.push(data.users[0]);
+    });
+    const seen = async () => (await ack(observer, 'chat:presence', { chatId })).users
+      .find((entry: { userId: number }) => entry.userId === ids[1]);
     await profile(1, { showLastSeen: 'false' }).expect(400);
     await profile(1, { showLastSeen: false }).expect(200);
+    await until(() => changes.at(-1)?.online === null);
+    expect(changes.at(-1)).toEqual(privateView);
     const self = await request(base)
       .get('/api/v1/auth/user-info')
       .auth(tokens[1], { type: 'bearer' })
@@ -188,36 +199,55 @@ describe('last seen and typing over authenticated sockets', () => {
       .auth(tokens[0], { type: 'bearer' })
       .expect(200);
     expect(publicUser.body.data.lastSeenAt).toBeUndefined();
-    for (const [days, bucket] of [
-      [0, 'recently'],
-      [4, 'week'],
-      [14, 'month'],
-      [60, 'month'],
-    ] as const) {
-      await prisma.user.update({
-        where: { id: ids[1] },
-        data: { lastSeenAt: new Date(Date.now() - days * 86_400_000) },
-      });
-      const view = (
-        await ack(observer, 'chat:presence', { chatId })
-      ).users.find((user: any) => user.userId === ids[1]);
-      expect(view).toEqual({
-        userId: ids[1],
-        online: false,
-        lastSeenAt: null,
-        lastSeen: bucket,
-      });
-    }
-    const changes: any[] = [];
-    observer.on('chat:presence', (data: any) => changes.push(...data.users));
+    expect(await seen()).toEqual(privateView);
+    changes.length = 0;
+    const member = await connect(1);
+    await until(() => presence.online(ids[1]));
+    await presence.onModuleDestroy();
+    expect(await seen()).toEqual(privateView);
+    expect(changes).toEqual([]);
+
+    await ack(member, 'chat:join', { chatId });
+    const seenByMember = async () => (await ack(member, 'chat:presence', { chatId })).users
+      .find((entry: { userId: number }) => entry.userId === ids[0]);
+    const maskedObserver = { ...privateView, userId: ids[0] };
+    expect(await seenByMember()).toEqual(maskedObserver);
+
+    const observerUpdates = jest.fn();
+    member.on('chat:presence', (data: any) => {
+      if (data.chatId === chatId && data.users.length === 1 && data.users[0].userId === ids[0])
+        observerUpdates(data);
+    });
+    await profile(0, { showLastSeen: true }).expect(200);
+    expect(await seenByMember()).toEqual(maskedObserver);
+    expect(observerUpdates).not.toHaveBeenCalled();
+
+    const refresh = () => new Promise((resolve) => member.once('chat:presence:refresh', resolve));
+    const enabled = refresh();
     await profile(1, { showLastSeen: true }).expect(200);
-    await until(() =>
-      changes.some((user) => user.userId === ids[1] && user.lastSeenAt),
-    );
+    await enabled;
+    expect(await seenByMember()).toMatchObject({ online: true });
+    await until(() => changes.at(-1)?.online === true);
+
+    const disabled = refresh();
     await profile(1, { showLastSeen: false }).expect(200);
-    await until(() => changes.at(-1)?.lastSeen === 'month');
-    expect(changes.at(-1).lastSeenAt).toBeNull();
-    expect(app.get(PresenceService).online(ids[1])).toBe(false);
+    await disabled;
+    expect(await seenByMember()).toEqual(maskedObserver);
+    await until(() => changes.at(-1)?.online === null);
+    changes.length = 0;
+
+    const typing = new Promise((resolve) => observer.once('typing:start', resolve));
+    await ack(member, 'typing:start', { chatId });
+    await expect(typing).resolves.toMatchObject({ chatId, userId: ids[1] });
+    member.disconnect();
+    await until(() => !presence.online(ids[1]));
+    await presence.onModuleDestroy();
+    expect(await seen()).toEqual(privateView);
+    expect(changes).toEqual([]);
+
+    await profile(1, { showLastSeen: true }).expect(200);
+    await until(() => !!changes.at(-1)?.lastSeenAt);
+    expect(changes.at(-1)).toMatchObject({ online: false, lastSeenAt: expect.any(String) });
   });
 
   it('masks both sides in shared chats and live updates until the last block is removed', async () => {
