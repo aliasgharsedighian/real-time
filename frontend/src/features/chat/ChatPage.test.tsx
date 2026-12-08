@@ -468,6 +468,67 @@ describe("chat attachments", () => {
     ).toBeNull();
     expect(screen.getByText("Message 100")).toBeTruthy();
   });
+  it("shows one clickable sender photo per consecutive group and omits the current user's photo", async () => {
+    const alice = { id: 2, email: "alice@test.invalid", profile: { firstname: "Alice", avatarId: "alice-photo" } };
+    const bob = { id: 3, email: "bob@test.invalid", profile: { firstname: "Bob", avatarId: "bob-photo" } };
+    const users = [alice, bob].map((user) => ({ userId: user.id, user }));
+    const message = (id: number, senderId: number, content: string, createdAt = "2026-11-04T10:00:00Z") =>
+      ({ id, chatId: 3, senderId, content, createdAt });
+    mocks.history.mockResolvedValue({
+      chat: { id: 3, isGroup: true, name: "Project group", participants: users },
+      users,
+      unreadIds: [11],
+      messages: [
+        message(1, 2, "Alice starts"),
+        message(2, 2, "Alice continues"),
+        message(3, 3, "Bob replies"),
+        message(4, 2, "Alice returns"),
+        { ...message(5, 2, "Alice changed the group"), kind: "MEMBER_ADDED" },
+        message(6, 2, "Alice after activity"),
+        message(7, 2, "Alice the next day", "2026-11-05T10:00:00Z"),
+        message(8, 1, "My message"),
+        message(9, 1, "My follow-up"),
+        message(10, 2, "Alice before unread"),
+        message(11, 2, "Alice unread"),
+      ],
+    });
+    mocks.chats.mockResolvedValue([]);
+    mocks.profile.mockResolvedValue(alice);
+    setup();
+    await screen.findByText("Alice starts");
+    const row = (content: string) => within(screen.getByText(content).closest("[data-message-id]")! as HTMLElement);
+    const aliceProfile = "View profile of Alice";
+    expect(row("Alice starts").getByText("Alice")).toBeTruthy();
+    expect(row("Alice starts").queryByRole("button", { name: aliceProfile })).toBeNull();
+    expect(row("Alice continues").queryByText("Alice")).toBeNull();
+    for (const content of ["Alice continues", "Alice returns", "Alice after activity", "Alice the next day", "Alice before unread", "Alice unread"]) {
+      expect(row(content).getByRole("button", { name: aliceProfile }).querySelector("img")?.getAttribute("src")).toBe("blob:alice-photo");
+    }
+    expect(row("Bob replies").getByRole("button", { name: "View profile of Bob" })).toBeTruthy();
+    for (const content of ["My message", "My follow-up"]) {
+      expect(row(content).queryByRole("button", { name: /View profile of/ })).toBeNull();
+      expect(row(content).queryByText("ST")).toBeNull();
+    }
+    fireEvent.click(row("Alice continues").getByRole("button", { name: aliceProfile }));
+    expect(await screen.findByRole("dialog", { name: "User info" })).toBeTruthy();
+    await waitFor(() => expect(mocks.profile).toHaveBeenCalledWith(2, expect.any(AbortSignal)));
+  });
+
+  it.each([null, 1])("keeps sender profile buttons out of the message rows with savedOwnerId=%s", async (savedOwnerId) => {
+    const sender = { id: 2, email: "alice@test.invalid", profile: { firstname: "Alice", avatarId: "alice-photo" } };
+    const users = [{ userId: sender.id, user: sender }];
+    mocks.history.mockResolvedValue({
+      chat: { id: 3, isGroup: false, savedOwnerId, participants: users },
+      users,
+      unreadIds: [],
+      messages: [{ id: 1, chatId: 3, senderId: 2, content: "Regular message", createdAt: "2026-11-04T10:00:00Z" }],
+    });
+    setup();
+    await screen.findByText("Regular message");
+    expect(screen.queryByRole("button", { name: "View profile of Alice" })).toBeNull();
+    expect(screen.queryByText("Alice")).toBeNull();
+  });
+
   it("renders membership changes as group activity instead of sender bubbles", async () => {
     mocks.history.mockResolvedValue({
       users: [],

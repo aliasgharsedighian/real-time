@@ -1,5 +1,47 @@
 import { useSession } from "@/features/auth/session-context";
-import { ChatRoom, type ChatViewProps } from "../ChatRoom";
+import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
+import { localDateKey } from "@/shared/lib/date";
+import { displayName } from "@/shared/lib/types";
+import { ChatRoom, type ChatViewProps, type MessageLayoutContext } from "../ChatRoom";
+import { UserInfoDialog } from "../components/UserInfoDialog";
+import type { Message } from "../types";
+
+function groupMessageLayout({
+  message, previous, next, firstUnread, day, own, sender,
+}: MessageLayoutContext) {
+  function canGroupWith(neighbor?: Message) {
+    return neighbor?.senderId === message.senderId &&
+      (!neighbor.kind || neighbor.kind === "TEXT") &&
+      localDateKey(neighbor.createdAt) === day;
+  }
+
+  const continues = next?.id !== firstUnread && canGroupWith(next);
+  if (own) return { continues, avatar: null };
+
+  const name = displayName(sender);
+  const startsGroup = message.id === firstUnread || !canGroupWith(previous);
+  return {
+    continues,
+    senderName: startsGroup ? name : undefined,
+    avatar: continues ? (
+      <span aria-hidden="true" className="size-8 shrink-0" />
+    ) : (
+      <UserInfoDialog
+        userId={message.senderId}
+        presenceChatId={message.chatId}
+        label={`View profile of ${name}`}
+        className="inline-flex size-8 shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <IdentityAvatar
+          name={name}
+          avatarId={sender?.profile?.avatarId}
+          deleted={!!sender?.deletedAt}
+          className="size-8 text-xs"
+        />
+      </UserInfoDialog>
+    ),
+  };
+}
 
 export function GroupChat(props: ChatViewProps) {
   const { user } = useSession();
@@ -21,7 +63,7 @@ export function GroupChat(props: ChatViewProps) {
       chatId={chatId}
       history={history}
       attention={inboxChat?.attention}
-      showSenderNames
+      messageLayout={groupMessageLayout}
       mentionParticipants={inboxChat?.participants ?? history.data?.users}
       searchTitle={title || "This group"}
       deletionOptions={{

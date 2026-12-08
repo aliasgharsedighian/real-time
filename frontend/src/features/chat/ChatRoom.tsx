@@ -104,6 +104,16 @@ export interface ChatViewProps {
   inboxChat?: Chat;
 }
 
+export interface MessageLayoutContext {
+  message: Message;
+  previous?: Message;
+  next?: Message;
+  firstUnread?: number;
+  day: string;
+  own: boolean;
+  sender?: User | null;
+}
+
 interface ChatRoomProps extends Omit<ChatViewProps, "inboxChat"> {
   attention?: Chat["attention"];
   searchTitle: string;
@@ -116,7 +126,11 @@ interface ChatRoomProps extends Omit<ChatViewProps, "inboxChat"> {
   readOnly?: boolean;
   composerNotice?: string;
   mentionParticipants?: History["users"];
-  showSenderNames?: boolean;
+  messageLayout?: (context: MessageLayoutContext) => {
+    avatar: ReactNode;
+    senderName?: string;
+    continues?: boolean;
+  };
   showMessageReaders?: boolean;
   shareTyping?: boolean;
   onOpenOriginalMessage?: (
@@ -152,7 +166,7 @@ export function ChatRoom({
   readOnly = false,
   composerNotice,
   mentionParticipants,
-  showSenderNames = false,
+  messageLayout,
   showMessageReaders = true,
   shareTyping = true,
   onOpenOriginalMessage,
@@ -1057,6 +1071,15 @@ export function ChatRoom({
                     history.data?.users.find(
                       (participant) => participant.userId === message.senderId,
                     )?.user);
+                const layout = messageLayout?.({
+                  message,
+                  previous: messages[index - 1],
+                  next: messages[index + 1],
+                  firstUnread,
+                  day,
+                  own,
+                  sender,
+                });
                 const photos =
                   message.attachments?.filter(
                     (file) => file.kind === "IMAGE",
@@ -1092,23 +1115,25 @@ export function ChatRoom({
                       }
                     >
                       <div
-                        className={`mb-4 flex ${selected.length ? "pl-8" : ""} ${own ? "justify-end" : "justify-start"}`}
+                        className={`${layout?.continues ? "mb-0.5" : "mb-4"} flex ${selected.length ? "pl-8" : ""} ${own ? "justify-end" : "justify-start"}`}
                       >
                         <div
                           className={`flex max-w-[88%] items-end gap-2 sm:max-w-[75%] ${own ? "flex-row-reverse" : ""}`}
                         >
-                          <IdentityAvatar
-                            avatarId={sender?.profile?.avatarId}
-                            name={displayName(sender)}
-                            deleted={!!sender?.deletedAt}
-                            className="hidden size-7 text-[10px] sm:inline-flex"
-                          />
+                          {layout ? layout.avatar : (
+                            <IdentityAvatar
+                              avatarId={sender?.profile?.avatarId}
+                              name={displayName(sender)}
+                              deleted={!!sender?.deletedAt}
+                              className="hidden size-7 text-[10px] sm:inline-flex"
+                            />
+                          )}
                           <div
                             className={`flex min-w-0 flex-col gap-1 ${own ? "items-end" : "items-start"}`}
                           >
-                            {showSenderNames && !own && (
+                            {layout?.senderName && (
                               <span className="text-xs font-semibold text-brand">
-                                {displayName(sender)}
+                                {layout.senderName}
                               </span>
                             )}
                             <MessageInteraction
