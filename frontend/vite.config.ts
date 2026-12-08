@@ -82,7 +82,16 @@ self.addEventListener("fetch", (event) => {
   // API, sockets, authentication, and private responses are never cached.
   if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/") || url.pathname.startsWith("/socket.io/") || url.pathname.startsWith("/chat/")) return;
   if (request.mode === "navigate") {
-    event.respondWith(fetch(request).catch(() => caches.open(CACHE).then((cache) => cache.match("/offline.html"))));
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request, { signal: AbortSignal.timeout(6000) });
+        if (response.status < 500) return response;
+      } catch {
+        // The document could not be reached.
+      }
+      const cache = await caches.open(CACHE);
+      return (await cache.match("/offline.html")) || Response.error();
+    })());
     return;
   }
   if (url.search || !STATIC_URLS.has(url.pathname)) return;

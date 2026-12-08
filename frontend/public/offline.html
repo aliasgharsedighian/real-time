@@ -2,25 +2,31 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#050A12" />
     <title>BatGram — Offline</title>
     <style>
-      :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #050A12; color: #F1F7FF; }
-      body { margin: 0; min-height: 100dvh; display: grid; place-items: center; }
-      main { max-width: 28rem; padding: 2rem; text-align: center; }
-      img { width: 80px; height: 80px; border-radius: 20px; }
-      h1 { font-size: 1.75rem; }
-      p { color: #93ADC2; line-height: 1.7; }
-      a { display: inline-block; margin-top: 1rem; padding: .8rem 1.5rem; border-radius: .75rem; background: #00D4FF; color: #050A12; font-weight: 700; text-decoration: none; }
-      a:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+      :root { color-scheme: dark; font-family: "Segoe UI", Tahoma, system-ui, sans-serif; background: #050a12; color: #f1f7ff; }
+      :root[data-theme="light"] { color-scheme: light; background: #fff; color: #0b1622; }
+      body { box-sizing: border-box; margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; padding: max(1.25rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(1.25rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left)); }
+      main { box-sizing: border-box; width: min(100%, 24rem); margin: auto; padding: 2.25rem clamp(1.5rem, 7vw, 2.25rem); text-align: center; border: 1px solid #20354a; border-radius: 1.5rem; background: #0d1927; box-shadow: 0 16px 32px #0002; }
+      img { display: block; width: 4rem; height: 4rem; margin: 0 auto 1.75rem; border-radius: 1rem; }
+      h1 { margin: 0; font-size: 1.5rem; font-weight: 600; letter-spacing: -.025em; }
+      p { margin: .75rem 0 1.75rem; color: #9eb4c9; font-size: .875rem; line-height: 1.5rem; }
+      a { display: grid; min-height: 2.75rem; place-items: center; border-radius: .75rem; background: #00d4ff; color: #050a12; font-size: .875rem; font-weight: 600; text-decoration: none; }
+      a:focus-visible { outline: 2px solid #00d4ff; outline-offset: 3px; }
+      [data-theme="light"] main { border-color: #d9e6f2; background: #f1f5f9; }
+      [data-theme="light"] p { color: #52677d; }
+      [data-theme="light"] a { background: #0060cb; color: #fff; }
+      [data-theme="light"] a:focus-visible { outline-color: #0060cb; }
     </style>
+    <script defer src="/offline-recovery.js"></script>
   </head>
   <body>
     <main>
       <img src="/icons/icon-192.png" alt="BatGram" />
       <h1>BatGram is offline</h1>
-      <p>Reconnect to open your chats and send messages. Your account and messages need an internet connection.</p>
+      <p>Check your internet connection, then try again. BatGram may also be temporarily unavailable.</p>
       <a href="">Try again</a>
     </main>
   </body>

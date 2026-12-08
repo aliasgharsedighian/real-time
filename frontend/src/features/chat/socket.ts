@@ -1,6 +1,7 @@
 import { api, refreshSession } from "@/shared/lib/api";
 import { io, type Socket } from "socket.io-client";
 import { env } from "@/shared/lib/env";
+import { useSocketUnavailable } from "@/shared/lib/socket-availability";
 import { useSessionStore } from "@/features/auth/session-store";
 
 let socket: Socket | null = null;
@@ -50,8 +51,10 @@ export function getSocket() {
     };
     current.on("session:revoked", clearRevokedSession);
     current.on("account:deleted", clearRevokedSession);
+    current.on("connect", () => useSocketUnavailable.setState(false));
     current.on("connect_error", (error) => {
       if (error.message === "Unauthorized") void recover();
+      else if (connectionWanted && socket === current) useSocketUnavailable.setState(true);
     });
     current.on("disconnect", (reason) => {
       if (reason === "io server disconnect") void recover();
@@ -64,7 +67,10 @@ export function setSocketActive(current: Socket, active: boolean) {
   if (socket !== current) return;
   connectionWanted = active && !!useSessionStore.getState().tokens;
   if (connectionWanted) current.connect();
-  else current.disconnect();
+  else {
+    current.disconnect();
+    useSocketUnavailable.setState(false);
+  }
 }
 
 export function disconnectSocket() {
@@ -72,4 +78,5 @@ export function disconnectSocket() {
   socket?.disconnect();
   socket?.removeAllListeners();
   socket = null;
+  useSocketUnavailable.setState(false);
 }

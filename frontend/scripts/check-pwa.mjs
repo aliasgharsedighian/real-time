@@ -28,6 +28,8 @@ function worker(network = async () => new Response("network")) {
     },
   };
   runInNewContext(workerSource, {
+    AbortSignal,
+    Response,
     URL,
     caches: cacheStorage,
     fetch: network,
@@ -88,11 +90,21 @@ test("worker precaches build assets, serves offline page, and leaves private req
   assert.ok([...cache.keys()].some((key) => /ChatPage.*\.js$/.test(key)));
   assert.match(await (await app.request("/dashboard/websocket/42", { mode: "navigate" })).text(), /BatGram is offline/);
   assert.ok((await app.request("/icons/icon-192.png")).ok);
+  assert.ok((await app.request("/offline-recovery.js")).ok);
   for (const path of ["/api/v1/user/user-info", "/api/v1/auth/refresh", "/socket.io/?transport=polling", "https://api.example.com/api/v1/chats", "/unknown.json"]) {
     assert.equal(app.request(path), undefined, path);
   }
   assert.equal(app.request("/api/v1/chats", { method: "POST" }), undefined);
   assert.equal(app.request("/icons/icon-192.png?private=1"), undefined);
+});
+
+test("worker falls back for web server errors but keeps non-5xx HTTP responses", async () => {
+  const app = worker(async (request) => new Response("network", {
+    status: new URL(request.url).pathname === "/missing" ? 404 : 503,
+  }));
+  await app.lifecycle("install");
+  assert.match(await (await app.request("/dashboard", { mode: "navigate" })).text(), /BatGram is offline/);
+  assert.equal((await app.request("/missing", { mode: "navigate" })).status, 404);
 });
 
 test("online navigation stays on network and activation only deletes old BatGram caches", async () => {
