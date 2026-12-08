@@ -6,18 +6,18 @@
 
 ## راه‌اندازی محلی
 
-۱. از پوشهٔ `backend/` بعد از بررسی مقصد `POSTGRES_DATABASE_URL`، `npx prisma migrate deploy` و سپس `npx prisma generate` را اجرا کنید. migration مدل‌های پنل و نقش‌های اولیه را ایجاد می‌کند. حساب Super Admin با دستور جدا ساخته می‌شود.
-
-۲. در Bash با حساب مجاز به اتصال به PostgreSQL، ایمیل واقعی مدیر را جایگزین کنید. رمز ۱۲ تا ۱۲۸ کاراکتری از ورودی تعاملی خوانده می‌شود و در آرگومان فرمان قرار نمی‌گیرد.
+۱. در `backend/.env`، آدرس دیتابیس توسعه را در `POSTGRES_DATABASE_URL`، مقدار `development` را در `NODE_ENV` و یک رمز ۱۲ تا ۱۲۸ کاراکتری را در `DEV_SEED_PASSWORD` بگذارید. از پوشهٔ `backend/` فرمان‌های زیر را اجرا کنید.
 
 ```bash
-read -rsp 'Super Admin password: ' admin_password
-printf '\n'
-printf '%s\n' "$admin_password" | node --env-file=.env scripts/bootstrap-super-admin.cjs admin@example.com
-unset admin_password
+npm ci
+npx prisma migrate deploy
+npx prisma generate
+npm run db:seed:dev -- super-admin
 ```
 
-۳. بک‌اند را با تنظیمات معمول پروژه اجرا کنید. از داخل `panel-admin-frontend/`، `npm ci` و `npm run dev` را اجرا و [localhost:3011](http://localhost:3011) را باز کنید. راهنمای انتشار و بازیابی در [استقرار فرانت](deploy-frontend.md#استقرار-پنل-ادمین) و [استقرار بک‌اند](deploy-backend.md#انتشار-فاز-اول-پنل-ادمین) آمده است.
+۲. بک‌اند را با تنظیمات معمول پروژه اجرا کنید. از داخل `panel-admin-frontend/`، `npm ci` و `npm run dev` را اجرا و [localhost:3011](http://localhost:3011) را باز کنید. در دیتابیس تازه با `superadmin@example.test` و رمز `DEV_SEED_PASSWORD` وارد شوید. اگر Super Admin از قبل وجود داشته باشد، با حساب فعلی وارد شوید.
+
+مراحل ساخت حساب و بازیابی رمز در production در [راهنمای استقرار بک‌اند](deploy-backend.md#انتشار-فاز-اول-پنل-ادمین) آمده‌اند.
 
 ## دسترسی کارکنان
 

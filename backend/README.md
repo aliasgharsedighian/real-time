@@ -31,6 +31,37 @@
 $ npm install
 ```
 
+## Seed a development database
+
+In `backend/.env`, set `POSTGRES_DATABASE_URL` to your development PostgreSQL
+database, `NODE_ENV=development`, and `DEV_SEED_PASSWORD` to a password of
+12–128 characters for the demo accounts. From `backend/` run:
+
+```bash
+npm ci
+npx prisma migrate deploy
+npx prisma generate
+npm run db:seed:dev
+```
+
+On a fresh database, sign in to the admin panel as `superadmin@example.test`.
+Sign in to the app as `demo.alice@example.test` or `demo.bob@example.test` to
+see their conversation and sample messages. All three new accounts use the
+password you configured. After recreating the development database, apply the
+migrations and run the seed again. Rerunning the seed preserves existing
+passwords and any Super Admin already in the database.
+
+The command without arguments runs every seeder. To run one independently:
+
+```bash
+npm run db:seed:dev -- super-admin
+npm run db:seed:dev -- demo-chat
+```
+
+Add new seeders as separate modules under `prisma/seeds/` and register them in
+`prisma/seeds/index.cjs`.
+
+
 ## Compile and run the project
 
 ```bash
