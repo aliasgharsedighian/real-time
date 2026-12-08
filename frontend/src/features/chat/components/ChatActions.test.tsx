@@ -62,7 +62,7 @@ describe("conversation actions", () => {
     render(
       <QueryClientProvider client={cache}>
         <MemoryRouter>
-          <ChatHeaderActions chat={chat} onViewProfile={onViewProfile} />
+          <ChatHeaderActions chat={chat} infoLabel="View profile" onViewProfile={onViewProfile} />
         </MemoryRouter>
       </QueryClientProvider>,
     );

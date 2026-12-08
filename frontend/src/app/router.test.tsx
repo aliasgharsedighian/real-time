@@ -277,6 +277,37 @@ describe("application routes", () => {
     expect(router.state.location.pathname).toBe("/dashboard");
   });
 
+  it.each([
+    { isGroup: false, savedOwnerId: null, title: "peer@example.test", info: "View profile", call: true },
+    { isGroup: true, savedOwnerId: null, title: "Project group", info: "View group info", call: false },
+    { isGroup: false, savedOwnerId: 1, title: "Saved Messages", info: "View saved messages", call: false },
+  ])("shows the correct chat controls for $title", async ({ isGroup, savedOwnerId, title, info, call }) => {
+    useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
+    const participants = [{
+      id: 2,
+      chatId: 3,
+      userId: 2,
+      user: { id: 2, email: "peer@example.test", profile: null },
+    }];
+    vi.mocked(getHistory).mockResolvedValue({
+      chat: { id: 3, isGroup, savedOwnerId, name: "Project group", createdAt: "2026-12-04T00:00:00Z", participants },
+      messages: [],
+      unreadIds: [],
+      users: participants,
+      nextPage: null,
+    });
+    vi.mocked(getPinnedMessages).mockResolvedValue([]);
+    const router = createMemoryRouter(routes, { initialEntries: ["/dashboard/websocket/3"] });
+    render(<Providers><RouterProvider router={router} /></Providers>);
+
+    expect(await screen.findByRole("heading", { name: title })).toBeTruthy();
+    expect(await screen.findByRole("log", { name: "Messages" })).toBeTruthy();
+    expect(!!screen.queryByRole("button", { name: "Start a call" })).toBe(call);
+    fireEvent.click(screen.getByRole("button", { name: "Chat actions" }));
+    expect(await screen.findByRole("button", { name: info })).toBeTruthy();
+    expect(!!screen.queryByRole("button", { name: "Delete chat" })).toBe(savedOwnerId === null);
+  });
+
   it("uses Escape to dismiss chat controls first, then close the conversation and keep its draft", async () => {
     useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
     vi.mocked(getHistory).mockResolvedValue({

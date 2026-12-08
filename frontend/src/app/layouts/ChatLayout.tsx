@@ -1,44 +1,22 @@
 import { applyReactionUpdate } from "@/features/chat/message-cache";
 import { useChatViewport } from "@/shared/hooks/use-chat-viewport";
-import { UserInfoDialog } from "@/features/chat/components/UserInfoDialog";
 import NotificationProvider from "@/features/notifications/NotificationProvider";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { Outlet, useMatch } from "react-router-dom";
 import { DashboardLink, dashboardHome, useDashboardHistory, useDashboardNavigate } from "@/app/dashboard-navigation";
-import { ArrowLeft, Search } from "lucide-react";
-import {
-  MessageSearchProvider,
-  useMessageSearch,
-} from "@/features/chat/message-search-context";
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { GroupInfoDialog } from "@/features/chat/components/GroupInfoDialog";
+import { ArrowLeft } from "lucide-react";
+import { MessageSearchProvider } from "@/features/chat/message-search-context";
+import { useQueryClient } from "@tanstack/react-query";
+import { ConversationHeader } from "@/features/chat/components/ConversationHeader";
 import { ChatList } from "@/features/chat/components/ChatList";
 import { ChatMenu } from "@/features/chat/components/ChatMenu";
 import { getSocket } from "@/features/chat/socket";
 import { chatKeys } from "@/features/chat/api";
 import type { History, ReactionUpdate } from "@/features/chat/types";
 import { useSessionStore } from "@/features/auth/session-store";
-import { displayName } from "@/shared/lib/types";
-import { ChatHeaderActions } from "@/features/chat/components/ChatActions";
-import {
-  ChatHeaderSkeleton,
-  ChatRoomSkeleton,
-} from "@/features/chat/components/ChatLoading";
-import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
+import { ChatRoomSkeleton } from "@/features/chat/components/ChatLoading";
 import { Button } from "@/shared/ui/button";
 import CallProvider from "@/features/calls/CallProvider";
-import { CallButton } from "@/features/calls/CallButton";
-import { ChatStatus } from "@/features/chat/components/ChatStatus";
-import { SavedMessagesAvatar } from "@/features/chat/components/SavedMessagesAvatar";
-import { SharedContentSection } from "@/features/chat/components/SharedContentSection";
-import { savedMessagesTitle } from "@/features/chat/chat-identity";
-import { isResourceUnavailable } from "@/shared/lib/api";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogTrigger,
-} from "@/shared/ui/dialog";
 
 import { useSession } from "@/features/auth/session-context";
 import {
@@ -92,11 +70,6 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
   const accountTitle = devices ? "Devices" : profile ? "My profile" : storage ? "Storage & Usage Management" : subscriptions ? "Subscriptions" : settings ? "Settings" : tickets ? "Tickets" : undefined;
   const activeCall = useMatch("/dashboard/calls/active");
   const identity = useSessionStore((state) => state.tokens?.sessionId);
-  const history = useQuery<History>({
-    queryKey: chatKeys.history(identity, chatId),
-    queryFn: skipToken,
-    enabled: false,
-  });
   const cache = useQueryClient();
   const navigate = useDashboardNavigate();
   const chatOpen = !!match;
@@ -117,23 +90,6 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
     window.addEventListener("keydown", closeChat);
     return () => window.removeEventListener("keydown", closeChat);
   }, [chatOpen, navigate]);
-  const room = isResourceUnavailable(history.error) ? undefined : history.data;
-  const group = room?.chat?.isGroup ? room.chat : undefined;
-  const saved = !!room?.chat?.savedOwnerId;
-  const [infoChatId, setInfoChatId] = useState<number>();
-  const infoOpen = infoChatId === chatId;
-  useEffect(() => setInfoChatId(undefined), [chatId]);
-  function setInfoOpen(open: boolean) {
-    setInfoChatId(open ? chatId : undefined);
-  }
-  const participants = room?.users ?? [];
-  const peer = participants[0]?.user;
-  const deleted = !saved && !group && !!peer?.deletedAt;
-  const title = saved
-    ? savedMessagesTitle
-    : group
-      ? group.name || "Group"
-      : displayName(peer);
   useEffect(() => {
     if (!realtime) return;
     const socket = getSocket();
@@ -267,95 +223,10 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
                 </DashboardLink>
               </Button>
               {match ? (
-                history.isPending && Number.isSafeInteger(chatId) && chatId > 0 ? (
-                  <ChatHeaderSkeleton />
-                ) : saved ? (
-                  <Dialog open={infoOpen} onOpenChange={setInfoOpen}>
-                    <DialogTrigger className="flex min-w-0 items-center gap-3 rounded-xl py-2 text-left hover:bg-muted/60">
-                      <SavedMessagesAvatar className="size-10" />
-                      <h1 className="truncate text-sm font-semibold">{title}</h1>
-                    </DialogTrigger>
-                    <DialogContent
-                      aria-describedby={undefined}
-                      className="max-h-[85dvh] overflow-y-auto"
-                    >
-                      <DialogTitle>{savedMessagesTitle}</DialogTitle>
-                      <SharedContentSection
-                        chatId={chatId}
-                        onClose={() => setInfoOpen(false)}
-                      />
-                    </DialogContent>
-                  </Dialog>
-                ) : group ? (
-                  <GroupInfoDialog
-                    chat={group}
-                    open={infoOpen}
-                    onOpenChange={setInfoOpen}
-                    trigger={
-                      <>
-                        <IdentityAvatar
-                          avatarId={group.avatarId}
-                          name={title}
-                          className="size-10"
-                        />
-                        <div className="min-w-0">
-                          <h1 className="truncate text-sm font-semibold">
-                            {title}
-                          </h1>
-                          <ChatStatus
-                            key={group.id}
-                            chatId={group.id}
-                            groupLabel={`${group.participants.length} members · Group info`}
-                          />
-                        </div>
-                      </>
-                    }
-                  />
-                ) : (
-                  <UserInfoDialog
-                    userId={participants[0]?.userId ?? 0}
-                    presenceChatId={chatId}
-                    open={infoOpen}
-                    onOpenChange={setInfoOpen}
-                    label="User info"
-                    className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-2 text-left hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <IdentityAvatar
-                      avatarId={peer?.profile?.avatarId}
-                      name={title}
-                      deleted={deleted}
-                      className="size-10"
-                    />
-                    <div className="min-w-0">
-                      <h1 className="truncate text-sm font-semibold">{title}</h1>
-                      {deleted ? (
-                        <p className="text-xs text-muted-foreground">Last seen a long time ago</p>
-                      ) : (
-                        <ChatStatus
-                          key={match.params.chatId}
-                          chatId={chatId}
-                          peerId={participants[0]?.userId}
-                        />
-                      )}
-                    </div>
-                  </UserInfoDialog>
-                )
+                <ConversationHeader key={chatId} chatId={chatId} />
               ) : accountTitle ? (
                 <h1 className="font-semibold">{accountTitle}</h1>
               ) : null}
-              <div className="ml-auto flex shrink-0 items-center gap-1">
-                {match && room?.chat && !group && !saved && !deleted && (
-                  <CallButton chatId={chatId} />
-                )}
-                {match && room && <SearchMessagesButton />}
-                {match && room?.chat && (
-                  <ChatHeaderActions
-                    key={room.chat.id}
-                    chat={room.chat}
-                    onViewProfile={() => setInfoOpen(true)}
-                  />
-                )}
-              </div>
             </header>
           )}
           <VoicePlaybackBar />
@@ -375,22 +246,5 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
         </main>
       </MessageSearchProvider>
     </div>
-  );
-}
-
-function SearchMessagesButton() {
-  const search = useMessageSearch();
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="size-11"
-      aria-label="Search this conversation"
-      aria-expanded={search.open}
-      aria-controls="message-search-panel"
-      onClick={() => search.setOpen(!search.open)}
-    >
-      <Search />
-    </Button>
   );
 }

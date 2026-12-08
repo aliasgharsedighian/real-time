@@ -228,9 +228,13 @@ export function DeleteConversation({
 
 export function ChatHeaderActions({
   chat,
+  infoLabel,
+  allowDelete = true,
   onViewProfile,
 }: {
   chat: ChatDetails;
+  infoLabel: string;
+  allowDelete?: boolean;
   onViewProfile: () => void;
 }) {
   const { user } = useSession();
@@ -273,7 +277,7 @@ export function ChatHeaderActions({
             openingDialog.current = false;
           }}
         >
-          {!chat.savedOwnerId && (
+          {allowDelete && (
             <Button
               variant="ghost"
               className="h-11 w-full justify-start text-destructive hover:text-destructive"
@@ -301,11 +305,7 @@ export function ChatHeaderActions({
             onClick={() => showDialog(onViewProfile)}
           >
             <UserRound />
-            {chat.savedOwnerId
-              ? "View saved messages"
-              : chat.isGroup
-                ? "View group info"
-                : "View profile"}
+            {infoLabel}
           </Button>
         </PopoverContent>
       </Popover>

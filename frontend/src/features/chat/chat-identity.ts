@@ -3,6 +3,12 @@ import type { Chat } from "./types";
 
 export const savedMessagesTitle = "Saved Messages";
 
+export function conversationKind(chat?: Pick<Chat, "savedOwnerId" | "isGroup">) {
+  if (chat?.savedOwnerId) return "saved";
+  if (chat?.isGroup) return "group";
+  return "direct";
+}
+
 export function deletedPeer(chat: Pick<Chat, "isGroup" | "savedOwnerId" | "participants">) {
   return !chat.isGroup && !chat.savedOwnerId && !!chat.participants[0]?.user.deletedAt;
 }
