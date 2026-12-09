@@ -219,6 +219,7 @@ export const schemas = {
       description: 'Other members. Empty for regular channel subscribers.',
     },
     muted: boolean,
+    pinnedAt: { ...nullable(timestamp), description: 'When the current account pinned this chat' },
     myRole: memberRole,
     _count: object({ messages: integer }),
     attention: {

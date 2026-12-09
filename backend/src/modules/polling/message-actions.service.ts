@@ -37,7 +37,7 @@ export class MessageActionsService {
     await tx.$queryRaw`SELECT id FROM "Chat" WHERE id = ${chatId} FOR UPDATE`;
     const chat = await tx.chat.findUnique({
       where: { id: chatId },
-      include: { participants: true },
+      include: { participants: { omit: { hidden: false } } },
     });
     const member = chat?.participants.find((p) => p.userId === userId);
     if (!member || !chat)
@@ -269,6 +269,7 @@ export class MessageActionsService {
           where: { id: member.id },
           data: { hidden: true },
         });
+        await tx.chatPin.deleteMany({ where: { participantId: member.id } });
       });
       this.gateway.chatHidden(chatId, userId);
       return { data: null, message: 'Conversation deleted for you' };
@@ -310,6 +311,24 @@ export class MessageActionsService {
     });
     this.gateway.notifyChatChanged(chatId, [userId]);
     return { data: { muted }, message: 'Notifications updated' };
+  }
+  async setChatPin(chatId: number, userId: number, pinned: boolean) {
+    const changed = await this.prisma.$transaction(async (tx) => {
+      const { member } = await this.member(tx, chatId, userId);
+      if (member.hidden) throw new NotFoundException('Conversation unavailable.');
+
+      if (pinned) {
+        const result = await tx.chatPin.createMany({
+          data: { participantId: member.id },
+          skipDuplicates: true,
+        });
+        return result.count > 0;
+      }
+      const result = await tx.chatPin.deleteMany({ where: { participantId: member.id } });
+      return result.count > 0;
+    });
+    if (changed) this.gateway.inboxChanged(chatId, userId);
+    return { data: null, message: pinned ? 'Chat pinned' : 'Chat unpinned' };
   }
   async edit(
     chatId: number,

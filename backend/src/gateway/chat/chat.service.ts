@@ -155,6 +155,11 @@ export class ChatService {
         attention.set(chatId, summary);
       }
     }
+    const pins = await this.prisma.chatPin.findMany({
+      where: { participant: { userId, hidden: false } },
+      select: { participantId: true, pinnedAt: true },
+    });
+    const pinByMembership = new Map(pins.map(({ participantId, pinnedAt }) => [participantId, pinnedAt]));
     return chats.map((chat) => {
       const membership = chat.participants.find((p) => p.userId === userId);
       const roster = chatRosterForViewer(chat, userId);
@@ -163,6 +168,7 @@ export class ChatService {
         ...chat,
         ...roster,
         muted: membership?.muted ?? false,
+        pinnedAt: membership ? pinByMembership.get(membership.id) ?? null : null,
         myRole: membership?.role,
         participants: roster.participants.filter((p) => p.userId !== userId),
       };

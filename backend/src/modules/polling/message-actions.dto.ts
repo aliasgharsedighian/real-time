@@ -72,6 +72,12 @@ export class MuteChatDto {
   muted: boolean;
 }
 
+export class PinChatDto {
+  @ApiProperty({ description: 'Whether this conversation is pinned in your chat list' })
+  @IsBoolean()
+  pinned: boolean;
+}
+
 export class SyncMessagesDto {
   @IsArray()
   @ArrayMinSize(1)

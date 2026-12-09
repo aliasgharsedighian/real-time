@@ -23,6 +23,7 @@ import {
   ForwardMessagesDto,
   EditMessageDto,
   MuteChatDto,
+  PinChatDto,
 } from './message-actions.dto';
 import {
   Body,
@@ -271,6 +272,22 @@ export class PollingController {
   ) {
     return this.actions.mute(params.id, user.id, body.muted);
   }
+  @Patch('realtime/chats/:id/pin')
+  @ApiParam({ name: 'id', schema: { ...integer, minimum: 1, maximum: 2147483647 } })
+  @DocumentEndpoint(
+    'Pin or unpin a visible conversation in your own chat list',
+    200,
+    envelope(nullData),
+    [400, 404],
+    { noStore: true },
+  )
+  pinChat(
+    @Param() params: GetChatByIdParamsDto,
+    @GetUser() user: User,
+    @Body() body: PinChatDto,
+  ) {
+    return this.actions.setChatPin(params.id, user.id, body.pinned);
+  }
   @Patch('realtime/chats/:id/messages')
   @DocumentEndpoint(
     'Edit your message in a writable conversation and update its group mentions',
@@ -386,7 +403,7 @@ export class PollingController {
 
   @Get(routesV1.polling.message)
   @DocumentEndpoint(
-    'List visible conversations and personal unread activity. Channel subscribers get a subscriber count without the member roster',
+    'List visible conversations with personal chat pins and unread activity. Channel subscribers get a subscriber count without the member roster',
     200,
     envelope(array(ref('ChatListEntry')), 200),
     [],

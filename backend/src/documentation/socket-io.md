@@ -68,13 +68,13 @@ to 65,536 characters.
 | Event | Payload | Audience |
 | --- | --- | --- |
 | `error` | `{ message: string }` | Requesting socket |
-| `chat:list` | `ChatListEntry[]` | Requesting socket. Personally deleted conversations and messages are excluded from the list, previews and counts. |
+| `chat:list` | `ChatListEntry[]` | Requesting socket. Each entry has the caller’s nullable `pinnedAt` timestamp. Personally deleted conversations and messages are excluded from the list, previews and counts. |
 | `chat:joined` | `{ room: 'chat:<id>', chatId }` | Requesting socket |
 | `chat:updated` | `{ chatId, messageId? }` | Affected users' devices, including remaining members after account deletion. After a new text/media message is saved, `messageId` identifies it and the event excludes members who had blocked the sender. Without `messageId`, refresh the chat summary and revalidate room data. Includes channel creation, metadata changes, membership changes and role changes. |
 | `session:expiring` | None | Sent to the current socket up to 60 seconds before its access JWT expires. Refresh over HTTP, then send `session:renew` on this connection. |
 | `session:revoked` | None | Sent to sockets whose sessions were revoked after the transaction commits. Logout and per-device revocation affect one session. Administrative suspension or a change to the account email/phone revokes all sessions and disconnects all its devices. The client clears its local session. |
 | `account:deleted` | None | All connected devices of the deleted account after deletion commits. Clear the session. The server then disconnects these sockets. |
-| `chat:inbox-updated` | `{ chatId }` | The reader’s devices after message receipts change, after they dismiss a pending mention, or the message author’s devices when their unread reaction summary may have changed. Refresh `chat:list`. |
+| `chat:inbox-updated` | `{ chatId }` | The affected account’s devices after a change to read receipts, mentions, unread reactions, or personal chat pins. Refresh `chat:list`. |
 | `chat:hidden` | `{ chatId }` | Requesting account’s devices after personal conversation deletion. Clear the local conversation and refresh the chat list. Membership remains active. |
 | `chat:removed` | `{ chatId }` | Removed users' devices. The server also evicts their sockets from the chat room. |
 | `chat:presence` | `PresenceSnapshot` | Full snapshots go to the requester. Connection changes reach joined sockets only when both the subject and recipient share presence, excluding blocked pairs. Profile updates send a fresh projection to eligible peers, including a private projection to clear previously visible status. Creating or removing a block refreshes each account's view of the other across their shared chats on all connected devices. |

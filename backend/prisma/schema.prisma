@@ -152,9 +152,16 @@ model ChatParticipant {
   joinedAt DateTime @default(now())
   muted Boolean @default(false)
   hidden Boolean @default(false)
+  pin ChatPin?
 
   @@index([chatId])
   @@unique([userId, chatId]) // Prevent duplicate participation
+}
+
+model ChatPin {
+  participantId Int @id
+  participant ChatParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  pinnedAt DateTime @default(now())
 }
 
 enum MessageKind {

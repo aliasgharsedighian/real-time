@@ -9,12 +9,13 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatHeaderActions, ConversationActions } from "./ChatActions";
-import { chatKeys, deleteChat, getHistory, muteChat } from "../api";
+import { chatKeys, deleteChat, getHistory, muteChat, setChatPin } from "../api";
 vi.mock("../api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api")>()),
   muteChat: vi.fn(),
   deleteChat: vi.fn(),
   getHistory: vi.fn(),
+  setChatPin: vi.fn(),
 }));
 function mount(isGroup = false, myRole: "MEMBER" | "OWNER" = "MEMBER") {
   const cache = new QueryClient();
@@ -243,11 +244,24 @@ describe("conversation actions", () => {
       touch(link, "pointerup", 100);
       expect(fireEvent.click(link)).toBe(false);
       expect(screen.getByRole("dialog")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Pin chat" })).toBeTruthy();
       expect(screen.getByRole("button", { name: "Mute" })).toBeTruthy();
       expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }
+  });
+  it("pins a conversation from its row menu and refreshes the inbox", async () => {
+    vi.mocked(setChatPin).mockResolvedValue(undefined);
+    const cache = mount();
+    const invalidate = vi.spyOn(cache, "invalidateQueries");
+    fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pin chat" }));
+
+    await waitFor(() => expect(setChatPin).toHaveBeenCalledWith(1, true));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({
+      queryKey: chatKeys.list(undefined),
+    }));
   });
   it("reveals mute and delete after a left swipe and suppresses navigation", async () => {
     vi.mocked(muteChat).mockResolvedValue(undefined);

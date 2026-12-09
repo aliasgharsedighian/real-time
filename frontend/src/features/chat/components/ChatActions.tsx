@@ -8,12 +8,14 @@ import {
   Eye,
   MoreHorizontal,
   MoreVertical,
+  Pin,
+  PinOff,
   Trash2,
   UserRound,
 } from "lucide-react";
 import { useMatch } from "react-router-dom";
 import { useDashboardNavigate } from "@/app/dashboard-navigation";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { DeleteOptions } from "./DeleteOptions";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
@@ -22,7 +24,7 @@ import { Button } from "@/shared/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { errorMessage } from "@/shared/lib/api";
 import { useSessionStore } from "@/features/auth/session-store";
-import { chatKeys, deleteChat, muteChat } from "../api";
+import { chatKeys, deleteChat, muteChat, setChatPin } from "../api";
 import { useChatList } from "../hooks/use-chat-list";
 import { useSession } from "@/features/auth/session-context";
 import type { Chat, ChatDetails, History } from "../types";
@@ -32,6 +34,7 @@ export interface MenuAction {
   icon: ReactNode;
   run: () => void;
   destructive?: boolean;
+  disabled?: boolean;
 }
 export function ActionMenu({
   position,
@@ -52,7 +55,7 @@ export function ActionMenu({
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const element = menu.current;
-    element?.querySelector("button")?.focus({ preventScroll: true });
+    element?.querySelector<HTMLButtonElement>("button:enabled")?.focus({ preventScroll: true });
     return () => {
       // Reply/Edit may already have moved focus to the composer synchronously.
       // Restore the trigger only when dismissal leaves focus in the menu/body.
@@ -104,7 +107,7 @@ export function ActionMenu({
           }
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
-            const items = [...(menu.current?.querySelectorAll("button") ?? [])];
+            const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>("button:enabled") ?? [])];
             const i = items.indexOf(
               document.activeElement as HTMLButtonElement,
             );
@@ -122,8 +125,9 @@ export function ActionMenu({
               <button
                 key={action.label}
                 role="menuitem"
+                disabled={action.disabled}
                 type="button"
-                className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm hover:bg-muted focus:bg-muted focus:outline-none ${action.destructive ? "text-destructive" : ""}`}
+                className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm hover:bg-muted focus:bg-muted focus:outline-none disabled:opacity-50 ${action.destructive ? "text-destructive" : ""}`}
                 onClick={() => {
                   onClose();
                   action.run();
@@ -346,12 +350,21 @@ export function ConversationActions({
   const [confirm, setConfirm] = useState(false);
   const { busy, toggleMute } = useConversationMute(chat);
   const canDelete = !chat.savedOwnerId;
+  const cache = useQueryClient();
+  const identity = useSessionStore((state) => state.tokens?.sessionId);
+  const pin = useMutation({
+    mutationFn: () => setChatPin(chat.id, !chat.pinnedAt),
+    onSuccess: () => cache.invalidateQueries({ queryKey: chatKeys.list(identity) }),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  const pinLabel = chat.pinnedAt ? "Unpin chat" : "Pin chat";
+  const PinIcon = chat.pinnedAt ? PinOff : Pin;
   const swipe = useHorizontalSwipe({
     restingOffset: swiped ? -(canDelete ? 144 : 76) : 0,
     minOffset: -(canDelete ? 144 : 76),
     maxOffset: 0,
     threshold: 45,
-    enabled: !position && !confirm && !preview,
+    enabled: canDelete && !position && !confirm && !preview,
     onCommit: (direction) => setSwiped(direction === "left"),
   });
   async function toggleRowMute() {
@@ -376,25 +389,27 @@ export function ConversationActions({
           aria-hidden={!swiped}
           className={`absolute inset-y-0 right-0 flex items-stretch gap-1 p-1 ${swiped ? "" : "pointer-events-none"}`}
         >
-          <Button
-            tabIndex={swiped ? 0 : -1}
-            className="h-full w-16 flex-col gap-1 bg-amber-500 text-white hover:bg-amber-600"
-            disabled={busy}
-            onClick={() => void toggleRowMute()}
-          >
-            {chat.muted ? <Bell /> : <BellOff />}
-            <span className="text-xs">{chat.muted ? "Unmute" : "Mute"}</span>
-          </Button>
           {canDelete && (
-            <Button
-              tabIndex={swiped ? 0 : -1}
-              variant="destructive"
-              className="h-full w-16 flex-col gap-1"
-              onClick={() => setConfirm(true)}
-            >
-              <Trash2 />
-              <span className="text-xs">Delete</span>
-            </Button>
+            <>
+              <Button
+                tabIndex={swiped ? 0 : -1}
+                className="h-full w-16 flex-col gap-1 bg-amber-500 text-white hover:bg-amber-600"
+                disabled={busy}
+                onClick={() => void toggleRowMute()}
+              >
+                {chat.muted ? <Bell /> : <BellOff />}
+                <span className="text-xs">{chat.muted ? "Unmute" : "Mute"}</span>
+              </Button>
+              <Button
+                tabIndex={swiped ? 0 : -1}
+                variant="destructive"
+                className="h-full w-16 flex-col gap-1"
+                onClick={() => setConfirm(true)}
+              >
+                <Trash2 />
+                <span className="text-xs">Delete</span>
+              </Button>
+            </>
           )}
         </div>
         <div
@@ -478,14 +493,18 @@ export function ConversationActions({
                 run: () => setPreview("menu"),
               },
               {
-                label: chat.muted
-                  ? "Unmute notifications"
-                  : "Mute notifications",
-                icon: <BellOff className="size-4" />,
-                run: () => void toggleRowMute(),
+                label: pinLabel,
+                icon: <PinIcon className="size-4" />,
+                disabled: pin.isPending,
+                run: () => pin.mutate(),
               },
               ...(canDelete
                 ? [
+                    {
+                      label: chat.muted ? "Unmute notifications" : "Mute notifications",
+                      icon: <BellOff className="size-4" />,
+                      run: () => void toggleRowMute(),
+                    },
                     {
                       label: chat.channelVisibility ? "Delete channel" : chat.isGroup ? "Delete group" : "Delete chat",
                       icon: <Trash2 className="size-4" />,
@@ -511,24 +530,38 @@ export function ConversationActions({
                 <Button
                   variant="ghost"
                   className="w-full justify-start"
-                  disabled={busy}
-                  onClick={() => void toggleRowMute()}
+                  disabled={pin.isPending}
+                  onClick={() => {
+                    setPreview(undefined);
+                    pin.mutate();
+                  }}
                 >
-                  {chat.muted ? <Bell /> : <BellOff />}
-                  {chat.muted ? "Unmute" : "Mute"}
+                  <PinIcon />
+                  {pinLabel}
                 </Button>
                 {canDelete && (
-                  <Button
-                    variant="ghost"
-                    className="w-full justify-start text-destructive"
-                    onClick={() => {
-                      setPreview(undefined);
-                      setConfirm(true);
-                    }}
-                  >
-                    <Trash2 />
-                    Delete
-                  </Button>
+                  <>
+                    <Button
+                      variant="ghost"
+                      className="w-full justify-start"
+                      disabled={busy}
+                      onClick={() => void toggleRowMute()}
+                    >
+                      {chat.muted ? <Bell /> : <BellOff />}
+                      {chat.muted ? "Unmute" : "Mute"}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="w-full justify-start text-destructive"
+                      onClick={() => {
+                        setPreview(undefined);
+                        setConfirm(true);
+                      }}
+                    >
+                      <Trash2 />
+                      Delete
+                    </Button>
+                  </>
                 )}
               </>
             ) : undefined

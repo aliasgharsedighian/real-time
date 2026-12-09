@@ -6,6 +6,7 @@ import type sharpType from 'sharp';
 import { FilesUploadService } from '../src/modules/files-upload/files-upload.service';
 import { CallsService } from '../src/gateway/chat/calls.service';
 import { AppModule } from '../src/app.module';
+import { setupApiDocumentation } from '../src/documentation/setup';
 import { PrismaService } from '../src/libs/db/prisma/prisma.service';
 import { mkdtemp, rm, access, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -37,6 +38,7 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
         forbidNonWhitelisted: true,
       }),
     );
+    setupApiDocumentation(app);
     await app.listen(0, '127.0.0.1');
     base = await app.getUrl();
     prisma = app.get(PrismaService);
@@ -95,9 +97,9 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
           .auth(tokens[index], { type: 'bearer' }),
     };
   }
-  async function socket(index: number) {
+  async function socket(index: number, token = tokens[index]) {
     const client = io(`${base}/chat`, {
-      auth: { token: tokens[index] },
+      auth: { token },
       transports: ['websocket'],
       reconnection: false,
     });
@@ -297,6 +299,68 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
       await prisma.chatParticipant.count({ where: { chatId: chat.id } }),
     ).toBe(0);
   });
+  it('documents chat pins in OpenAPI', async () => {
+    const { body } = await request(base).get('/v1/documentations/openapi.json').expect(200);
+    const route = body.paths['/api/v1/realtime/chats/{id}/pin'].patch;
+    expect(route.security).toEqual([{ bearer: [] }]);
+    expect(route.responses).toMatchObject({ 200: {}, 400: {}, 401: {}, 404: {} });
+    expect(body.components.schemas.PinChatDto).toMatchObject({
+      required: ['pinned'],
+      properties: { pinned: { type: 'boolean' } },
+    });
+    expect(body.components.schemas.ChatListEntry.properties.pinnedAt)
+      .toMatchObject({ type: 'string', format: 'date-time', nullable: true });
+  });
+
+  it.each(['direct chat', 'channel'])('keeps %s pins private and synchronizes them across devices', async (kind) => {
+    const chat = kind === 'channel'
+      ? (await http().post('channels').send({ name: 'Pin test', visibility: 'PRIVATE' }).expect(201)).body.data
+      : await create({ participant: [ids[1]], firstMessage: 'Pin test' });
+    if (kind === 'channel') {
+      chatIds.push(chat.id);
+      await http().post(`groups/${chat.id}/members`).send({ participant: [ids[1]] }).expect(201);
+    }
+
+    const { accessToken } = await app.get(AuthTokenService).signToken(ids[1]);
+    const device = await socket(1, accessToken);
+    const pinPath = `chats/${chat.id}/pin`;
+    const pinFor = (list: { id: number; pinnedAt: string | null }[]) =>
+      list.find(({ id }) => id === chat.id)?.pinnedAt;
+    await http(2).patch(pinPath).send({ pinned: true }).expect(404);
+    await http(1).patch(pinPath).send({ pinned: 'true' }).expect(400);
+
+    const pinned = once(device, 'chat:inbox-updated');
+    await http(1).patch(pinPath).send({ pinned: true }).expect(200);
+    expect(await pinned).toEqual({ chatId: chat.id });
+    const pinnedAt = pinFor(await device.emitWithAck('chat:list'));
+    expect(pinnedAt).toEqual(expect.any(String));
+
+    const newSession = await app.get(AuthTokenService).signToken(ids[1]);
+    const newDevice = await socket(1, newSession.accessToken);
+    expect(pinFor(await newDevice.emitWithAck('chat:list'))).toBe(pinnedAt);
+    newDevice.disconnect();
+
+    await http(1).patch(pinPath).send({ pinned: true }).expect(200);
+    expect(pinFor((await http(1).get('polling').expect(200)).body.data)).toBe(pinnedAt);
+    expect(pinFor((await http(0).get('polling').expect(200)).body.data)).toBeNull();
+
+    const unpinned = once(device, 'chat:inbox-updated');
+    await http(1).patch(pinPath).send({ pinned: false }).expect(200);
+    expect(await unpinned).toEqual({ chatId: chat.id });
+    expect(pinFor(await device.emitWithAck('chat:list'))).toBeNull();
+
+    await http(1).patch(pinPath).send({ pinned: true }).expect(200);
+    await http(1).delete(`chats/${chat.id}`).send({ scope: 'me' }).expect(200);
+    await http(1).patch(pinPath).send({ pinned: true }).expect(404);
+    const member = await prisma.chatParticipant.findUniqueOrThrow({
+      where: { userId_chatId: { userId: ids[1], chatId: chat.id } },
+      include: { pin: true },
+    });
+    expect(member.pin).toBeNull();
+    await http(0).delete(`chats/${chat.id}`).send({ scope: 'everyone' }).expect(200);
+    device.disconnect();
+  });
+
   it('keeps mute private to a member and suppresses in-app notifications while preserving inbox updates', async () => {
     const chat = await create({ participant: [ids[1]] });
     const a = await socket(0);

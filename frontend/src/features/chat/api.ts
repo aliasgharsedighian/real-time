@@ -50,6 +50,7 @@ export async function getChats(userId: number): Promise<Chat[]> {
     .emitWithAck("chat:list", { userId });
   if (!Array.isArray(chats)) throw new Error("Could not load your chats.");
   return [...chats].sort((a, b) =>
+    (b.pinnedAt ?? "").localeCompare(a.pinnedAt ?? "") ||
     (b.messages?.[0]?.createdAt ?? b.createdAt).localeCompare(
       a.messages?.[0]?.createdAt ?? a.createdAt,
     ),
@@ -198,6 +199,10 @@ export async function deleteChat(id: number, scope: DeletionScope) {
 export async function muteChat(id: number, muted: boolean) {
   await api.patch(`realtime/chats/${id}/mute`, { muted });
 }
+export async function setChatPin(id: number, pinned: boolean) {
+  await api.patch(`realtime/chats/${id}/pin`, { pinned });
+}
+
 export async function editMessage(
   id: number,
   messageId: number,

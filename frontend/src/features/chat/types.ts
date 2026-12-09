@@ -98,6 +98,7 @@ export interface Chat {
   isGroup: boolean;
   savedOwnerId?: number | null;
   muted?: boolean;
+  pinnedAt?: string | null;
   myRole?: ChatMemberRole;
   channelVisibility?: ChannelVisibility | null;
   subscriberCount?: number;

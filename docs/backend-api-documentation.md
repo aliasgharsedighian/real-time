@@ -107,6 +107,23 @@ returns HTTP 200 with `{ message, data: null }`. A message outside a visible
 group or a caller outside the group returns 404. On a change, the caller's
 devices receive `chat:inbox-updated`.
 
+## Personal chat pins
+
+Send authenticated `PATCH /api/v1/realtime/chats/:id/pin` with
+`{ "pinned": true }` to pin a visible conversation, or `{ "pinned": false }`
+to unpin it. Members, including channel subscribers, can change their own pins.
+The endpoint returns HTTP 200 with `{ message, data: null }`. Repeating a
+request is safe and preserves the original timestamp of an existing pin.
+Invalid input returns 400, an invalid session returns 401, and an unavailable
+conversation or one hidden by the caller returns 404.
+
+`GET /api/v1/realtime/polling` and Socket.IO `chat:list` expose the current
+account’s `pinnedAt` as an ISO 8601 timestamp or null. The app displays pinned
+conversations at the top, most recently pinned first. A changed pin triggers
+`chat:inbox-updated` on that account’s connected devices. Hiding a conversation
+for yourself clears your pin. Deleting the conversation or leaving it removes
+the pins associated with the deleted memberships.
+
 ## User blocks
 
 The authenticated `GET /api/v1/realtime/blocked-users` lists the caller's

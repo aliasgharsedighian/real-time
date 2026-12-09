@@ -9,6 +9,7 @@ import {
   Heart,
   Megaphone,
   MessageSquareReply,
+  Pin,
   Users,
   MessageCircle,
   SquarePen,
@@ -233,7 +234,7 @@ export function ChatList() {
                     </time>
                   )}
                   <p
-                    className={`col-start-2 row-start-2 self-start truncate text-start text-[0.8125rem] leading-6 ${chat.savedOwnerId ? "col-end-4" : "col-end-3"} ${typingText ? "text-brand" : "text-muted-foreground"}`}
+                    className={`col-start-2 row-start-2 self-start truncate text-start text-[0.8125rem] leading-6 col-end-3 ${typingText ? "text-brand" : "text-muted-foreground"}`}
                     title={typingText || undefined}
                     aria-live="polite"
                     dir="auto"
@@ -251,7 +252,7 @@ export function ChatList() {
                           : deleted ? "Read-only conversation" : "Start the conversation")}
                   </p>
                 </DashboardLink>
-                <div className={`pointer-events-none z-10 col-start-3 row-start-2 flex min-w-0 items-center justify-end gap-1 self-start ${chat.savedOwnerId ? "" : "min-h-6 pr-6"}`}>
+                <div className="pointer-events-none z-10 col-start-3 row-start-2 flex min-h-6 min-w-0 items-center justify-end gap-1 self-start pr-6">
                   {([
                     [chat.attention?.reactions, Heart, "unread reactions"],
                     [chat.attention?.replies, MessageSquareReply, "unread replies"],
@@ -270,6 +271,9 @@ export function ChatList() {
                       </DashboardLink>
                     ),
                   )}
+                  {chat.pinnedAt && (
+                    <Pin role="img" aria-label="Pinned chat" className="size-3.5 shrink-0 text-muted-foreground" />
+                  )}
                   {!!chat._count?.messages && (
                     <span
                       aria-label={`${chat._count.messages} unread messages`}
@@ -281,9 +285,7 @@ export function ChatList() {
                 </div>
               </div>
             );
-            return chat.savedOwnerId ? (
-              <div key={chat.id}>{row}</div>
-            ) : (
+            return (
               <ConversationActions key={chat.id} chat={chat}>
                 {row}
               </ConversationActions>
