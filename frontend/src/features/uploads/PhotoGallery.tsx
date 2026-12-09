@@ -131,7 +131,7 @@ export function MessagePhotos({
     <PhotoGrid
       count={photos.length}
       portrait={photos[0].height > photos[0].width}
-      className="w-[min(24rem,70vw)]"
+      className="w-full"
     >
       {photos.map((file, index) => (
         <PhotoTile

@@ -1170,7 +1170,7 @@ export function ChatRoom({
                               ownReaction={ownReaction}
                             >
                               <div
-                                className={`message-bubble flex flex-col gap-2 rounded-2xl text-sm leading-6 shadow-sm ${photos.length ? "px-1 py-1 [&>*:not([data-photo-grid])]:mx-2" : "px-4 py-3"} ${alignRight ? "message-own" : "message-incoming"}`}
+                                className={`message-bubble flex flex-col gap-2 rounded-2xl text-sm leading-6 shadow-sm ${photos.length ? "px-1 py-1 [&>*:not([data-photo-grid])]:mx-2" : "px-4 py-3"} ${photos.length > 1 ? "w-[min(24.5rem,calc(70vw+0.5rem))] max-w-full" : ""} ${alignRight ? "message-own" : "message-incoming"}`}
                               >
                                 {message.forwarded && (
                                   <span className="flex items-center gap-1 text-xs text-brand">

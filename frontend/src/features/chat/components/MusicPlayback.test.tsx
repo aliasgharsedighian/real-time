@@ -5,7 +5,6 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -101,9 +100,20 @@ it("plays adjacent music from the source chat across pages and keeps playing whe
   const { rerender } = render(dashboard(true));
   fireEvent.click(screen.getByRole("button", { name: "Play Second song" }));
   await screen.findByRole("button", { name: "Pause music" });
-  expect(getSharedContent).not.toHaveBeenCalled();
   rerender(dashboard(false));
   expect(players[0].paused).toBe(false);
+  function finishTrack(player: FakeAudio) {
+    act(() => {
+      player.ended = true;
+      player.paused = true;
+      player.onended?.();
+    });
+  }
+  finishTrack(players[0]);
+  await screen.findByText("Third song");
+  await screen.findByRole("button", { name: "Pause music" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  finishTrack(players[1]);
   fireEvent.click(screen.getByRole("button", { name: "Open music playlist" }));
   const sheet = within(screen.getByRole("dialog", { name: "Music playlist" }));
   await sheet.findByRole("button", { name: "Play First song" });
@@ -113,33 +123,22 @@ it("plays adjacent music from the source chat across pages and keeps playing whe
     2,
     expect.any(AbortSignal),
   );
+  expect(sheet.getByRole("button", { name: "Play Third song" }).getAttribute("aria-current")).toBe("true");
+  expect((sheet.getByRole("button", { name: "Next track" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(players).toHaveLength(2);
 
   fireEvent.click(sheet.getByRole("button", { name: "Previous track" }));
-  await sheet.findByRole("button", { name: "Pause First song" });
-  act(() => {
-    players[1].ended = true;
-    players[1].paused = true;
-    players[1].onended?.();
-  });
-  expect(players).toHaveLength(2);
-  fireEvent.click(sheet.getByRole("button", { name: "Next track" }));
   await sheet.findByRole("button", { name: "Pause Second song" });
   fireEvent.click(sheet.getByRole("button", { name: "Next track" }));
   await sheet.findByRole("button", { name: "Pause Third song" });
 
-  fireEvent.click(
-    sheet.getByRole("button", { name: "Repeat off. Change repeat mode" }),
-  );
-  fireEvent.click(
-    sheet.getByRole("button", { name: "Repeat all. Change repeat mode" }),
-  );
-  act(() => {
-    players[3].ended = true;
-    players[3].paused = true;
-    players[3].onended?.();
-  });
-  await waitFor(() => expect(players[3].paused).toBe(false));
-  expect(players).toHaveLength(4);
+  const repeat = sheet.getByRole("button", { name: "Repeat playlist" });
+  expect(repeat.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(repeat);
+  expect(repeat.getAttribute("aria-pressed")).toBe("true");
+  finishTrack(players[3]);
+  await sheet.findByRole("button", { name: "Pause First song" });
+  const playing = players[4];
   fireEvent.click(sheet.getByRole("button", { name: "Shuffle" }));
   expect(
     sheet.getByRole("button", { name: "Shuffle" }).getAttribute("aria-pressed"),
@@ -169,12 +168,12 @@ it("plays adjacent music from the source chat across pages and keeps playing whe
   fireEvent.pointerMove(handle, { clientY: 230 });
   fireEvent.pointerUp(handle, { clientY: 230 });
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(players[3].paused).toBe(false);
+  expect(playing.paused).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Open music playlist" }));
   expect(screen.getByRole("dialog").style.translate).toBe("0 0px");
   fireEvent.click(screen.getByRole("button", { name: "Close music playlist" }));
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(players[3].paused).toBe(false);
+  expect(playing.paused).toBe(false);
 
   fireEvent.click(screen.getByRole("button", { name: "Open music playlist" }));
   const overlay = document.querySelector('[data-slot="dialog-overlay"]')!;
@@ -183,12 +182,12 @@ it("plays adjacent music from the source chat across pages and keeps playing whe
   fireEvent.pointerDown(overlay, { button: 0 });
   fireEvent.click(overlay);
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(players[3].paused).toBe(false);
+  expect(playing.paused).toBe(false);
 
   fireEvent.click(
     screen.getByRole("button", { name: "Stop music and close player" }),
   );
-  expect(players[3].paused).toBe(true);
+  expect(playing.paused).toBe(true);
 });
 
 it("fetches music for in-site playback only after Play and shows progress on Play", async () => {

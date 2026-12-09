@@ -7,7 +7,6 @@ import {
   Pause,
   Play,
   Repeat,
-  Repeat1,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -217,7 +216,7 @@ function MusicPlayer({
     setDragOffset(0);
   }
 
-  const [repeat, setRepeat] = useState<"off" | "all" | "one">("off");
+  const [repeatAll, setRepeatAll] = useState(false);
   const [shuffle, setShuffle] = useState<{ seed: number; first: string }>();
   const { current, toggle, stop, startMusic, seek, acknowledgeEnd } = playback;
   useEffect(() => {
@@ -236,7 +235,6 @@ function MusicPlayer({
   const playlist = useQuery({
     queryKey: ["shared-content", identity, chatId, "playlist"],
     queryFn: ({ signal }) => getPlaylist(chatId, signal),
-    enabled: open || repeat === "all",
     refetchOnWindowFocus: realtime,
     refetchOnReconnect: realtime,
     staleTime: 30_000,
@@ -253,20 +251,20 @@ function MusicPlayer({
   const previous =
     index > 0
       ? queue[index - 1]
-      : repeat === "all" && index === 0
+      : repeatAll && index === 0
         ? queue.at(-1)
         : undefined;
   const next =
     index < 0
       ? undefined
-      : (queue[index + 1] ?? (repeat === "all" ? queue[0] : undefined));
+      : (queue[index + 1] ?? (repeatAll ? queue[0] : undefined));
   const ended = current?.ended;
 
   useEffect(() => {
-    if (!ended || (repeat === "all" && playlist.isPending)) return;
+    if (!ended || playlist.isPending) return;
     acknowledgeEnd();
-    if (repeat === "one" || next?.id === file.id) toggle();
-    else if (repeat === "all" && next) startMusic(chatId, next);
+    if (next?.id === file.id) toggle();
+    else if (next) startMusic(chatId, next);
   }, [
     acknowledgeEnd,
     chatId,
@@ -274,7 +272,6 @@ function MusicPlayer({
     file.id,
     next,
     playlist.isPending,
-    repeat,
     startMusic,
     toggle,
   ]);
@@ -284,7 +281,6 @@ function MusicPlayer({
     : current?.playing
       ? Pause
       : Play;
-  const RepeatIcon = repeat === "one" ? Repeat1 : Repeat;
   const playLabel = current?.playing ? "Pause music" : "Play music";
   const elapsed = current?.elapsed ?? 0;
   const duration = current?.duration ?? 0;
@@ -549,15 +545,12 @@ function MusicPlayer({
             <Button
               variant="ghost"
               size="icon"
-              aria-label={`Repeat ${repeat}. Change repeat mode`}
-              className={repeat === "off" ? "" : "text-brand"}
-              onClick={() =>
-                setRepeat(
-                  repeat === "off" ? "all" : repeat === "all" ? "one" : "off",
-                )
-              }
+              aria-label="Repeat playlist"
+              aria-pressed={repeatAll}
+              className={repeatAll ? "text-brand" : ""}
+              onClick={() => setRepeatAll(!repeatAll)}
             >
-              <RepeatIcon />
+              <Repeat />
             </Button>
           </div>
         </div>
