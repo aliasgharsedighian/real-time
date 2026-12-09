@@ -286,29 +286,63 @@ export class ChatService {
       throw new ForbiddenException('Conversation unavailable.');
   }
 
-  async recordChannelViews(userId: number, chatId: number, messageIds: number[]) {
-    return this.prisma.$transaction(async (tx) => {
-      await this.lockReadMembership(tx, userId, chatId);
-      const visible = await tx.message.findMany({
+  async syncChannelViews(userId: number, chatId: number, messageIds: number[], seenMessageIds: number[]) {
+    const seen = new Set(seenMessageIds);
+    const ids = [...new Set([...messageIds, ...seen])];
+
+    const loadCounts = async (db: Prisma.TransactionClient) => {
+      const chat = await db.chat.findUnique({
         where: {
-          id: { in: messageIds },
-          chatId,
-          kind: 'TEXT',
-          ...visibleMessages(userId),
-          OR: [{ channelViewCount: { not: null } }, { channelPostId: { not: null } }],
+          id: chatId,
+          participants: { some: { userId, user: { deletedAt: null, disabledAt: null } } },
         },
-        select: { id: true, channelPostId: true },
+        select: {
+          messages: {
+            where: {
+              id: { in: ids },
+              kind: 'TEXT',
+              ...visibleMessages(userId),
+              OR: [{ channelViewCount: { not: null } }, { channelPostId: { not: null } }],
+            },
+            select: {
+              id: true,
+              channelPostId: true,
+              channelViewCount: true,
+              channelPost: messageInclude.channelPost,
+            },
+          },
+        },
       });
-      if (!visible.length) return { views: [], changed: [] };
-      const postIds = [...new Set(visible.map((row) => row.channelPostId ?? row.id))];
-      // Take origin locks in a consistent order, including for different copies of the same post.
+      if (!chat) throw new ForbiddenException('Conversation unavailable.');
+      const totals = new Map<number, number>();
+      const seenPosts = new Set<number>();
+      for (const message of chat.messages) {
+        const postId = message.channelPostId ?? message.id;
+        const count = message.channelPost?.channelViewCount ?? message.channelViewCount;
+        if (count === null) continue;
+        totals.set(postId, count);
+        if (seen.has(message.id)) seenPosts.add(postId);
+      }
+      return { totals, seenPosts };
+    };
+    const toResponse = (totals: Map<number, number>) =>
+      [...totals].map(([postId, viewCount]) => ({ postId, viewCount }));
+
+    if (!seen.size) return toResponse((await loadCounts(this.prisma)).totals);
+    return this.prisma.$transaction(async (tx) => {
+      // Share the chat lock with other viewers and serialize with membership changes.
+      await tx.$queryRaw`SELECT id FROM "Chat" WHERE id = ${chatId} FOR SHARE`;
+      const { totals, seenPosts } = await loadCounts(tx);
+      if (!seenPosts.size) return toResponse(totals);
+      // Take origin locks in a consistent order, including across different forwarded copies.
       const posts = await tx.$queryRaw<{ postId: number; viewCount: number }[]>`
         SELECT id AS "postId", "channelViewCount" AS "viewCount"
         FROM "Message"
-        WHERE id IN (${Prisma.join(postIds)}) AND "channelViewCount" IS NOT NULL
+        WHERE id IN (${Prisma.join([...seenPosts])}) AND "channelViewCount" IS NOT NULL
         ORDER BY id FOR NO KEY UPDATE
       `;
-      if (!posts.length) return { views: [], changed: [] };
+      for (const postId of seenPosts) totals.delete(postId);
+      if (!posts.length) return toResponse(totals);
       const changed = await tx.$queryRaw<{ postId: number; viewCount: number }[]>`
         WITH new_views AS (
           INSERT INTO "ChannelPostView" ("postId", "userId")
@@ -322,8 +356,8 @@ export class ChatService {
         WHERE post.id = new_views."postId"
         RETURNING post.id AS "postId", post."channelViewCount" AS "viewCount"
       `;
-      const counts = new Map(changed.map((entry) => [entry.postId, entry]));
-      return { views: posts.map((post) => counts.get(post.postId) ?? post), changed };
+      for (const { postId, viewCount } of [...posts, ...changed]) totals.set(postId, viewCount);
+      return toResponse(totals);
     });
   }
 

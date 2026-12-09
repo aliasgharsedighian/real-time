@@ -255,26 +255,23 @@ describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
     const copyId: number = sent.body.data[0].id;
     expect(sent.body.data[0]).toMatchObject({ channelPostId: postId, channelPost: { channelViewCount: 0 } });
 
-    const author = await socket(0);
     const subscriber = await socket(2);
-    const recipient = await socket(3);
-    await subscriber.emitWithAck('chat:join', { chatId });
-    await recipient.emitWithAck('chat:join', { chatId: targetChatId });
     await subscriber.emitWithAck('message:read-through', { chatId, throughMessageId: postId });
-    expect((await prisma.message.findUniqueOrThrow({ where: { id: postId } })).channelViewCount).toBe(0);
-    const originalUpdate = once(subscriber, 'message:views');
-    const copyUpdate = once(recipient, 'message:views');
+    const sync = (user: number, room: number, messageIds: number[], seenMessageIds: number[] = []) =>
+      http(user).post(`chats/${room}/channel-views`).send({ messageIds, seenMessageIds });
+    const initial = await sync(2, chatId, [postId]).expect(200);
+    expect(initial.body.data).toEqual([{ postId, viewCount: 0 }]);
+    expect(await prisma.channelPostView.count({ where: { postId } })).toBe(0);
     const sameViewer = await Promise.all([
-      subscriber.emitWithAck('message:view', { chatId, messageIds: [postId, postId] }),
-      subscriber.emitWithAck('message:view', { chatId: targetChatId, messageIds: [copyId] }),
+      sync(2, chatId, [postId], [postId, postId]).expect(200),
+      sync(2, targetChatId, [], [copyId]).expect(200),
     ]);
-    expect(sameViewer).toEqual([[{ postId, viewCount: 1 }], [{ postId, viewCount: 1 }]]);
-    expect(await originalUpdate).toEqual({ postId, viewCount: 1 });
-    expect(await copyUpdate).toEqual({ postId, viewCount: 1 });
-    expect(await recipient.emitWithAck('message:view', { chatId, messageIds: [postId] })).toMatchObject({ message: 'Not a participant' });
-    expect(await recipient.emitWithAck('message:view', { chatId: targetChatId, messageIds: [postId] })).toEqual([]);
-    expect(await recipient.emitWithAck('message:view', { chatId: targetChatId, messageIds: [copyId] })).toEqual([{ postId, viewCount: 2 }]);
-    expect(await author.emitWithAck('message:view', { chatId, messageIds: [postId] })).toEqual([{ postId, viewCount: 3 }]);
+    expect(sameViewer.map((response) => response.body.data)).toEqual([[{ postId, viewCount: 1 }], [{ postId, viewCount: 1 }]]);
+    await sync(3, chatId, [postId]).expect(403);
+    expect((await sync(3, targetChatId, [postId], [postId]).expect(200)).body.data).toEqual([]);
+    expect((await sync(3, targetChatId, [], [copyId]).expect(200)).body.data).toEqual([{ postId, viewCount: 2 }]);
+    expect((await sync(0, chatId, [postId]).expect(200)).body.data).toEqual([{ postId, viewCount: 2 }]);
+    expect((await sync(0, chatId, [], [postId]).expect(200)).body.data).toEqual([{ postId, viewCount: 3 }]);
     expect(await prisma.channelPostView.count({ where: { postId } })).toBe(3);
 
     const onward = await http(3).post('polling/create-chat').send({ participant: [ids[4]] }).expect(201);
@@ -282,10 +279,8 @@ describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
     const repeated = await http(3).post(`chats/${targetChatId}/forward`)
       .send({ messageIds: [copyId], targetChatId: onward.body.data.id }).expect(201);
     expect(repeated.body.data[0]).toMatchObject({ channelPostId: postId, channelPost: { channelViewCount: 3 } });
-    const thirdRecipient = await socket(4);
-    expect(await thirdRecipient.emitWithAck('message:view', {
-      chatId: onward.body.data.id, messageIds: [repeated.body.data[0].id],
-    })).toEqual([{ postId, viewCount: 4 }]);
+    expect((await sync(4, onward.body.data.id, [], [repeated.body.data[0].id]).expect(200)).body.data)
+      .toEqual([{ postId, viewCount: 4 }]);
     const history = await http(3).get(`polling/${targetChatId}`).expect(200);
     expect(history.body.data.chats[0].channelPost.channelViewCount).toBe(4);
   });

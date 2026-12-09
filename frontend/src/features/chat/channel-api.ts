@@ -14,6 +14,28 @@ interface ChannelInvite {
   subscribers: number;
 }
 
+export interface ChannelView {
+  postId: number;
+  viewCount: number;
+}
+
+export async function syncChannelViews(
+  chatId: number,
+  messageIds: number[],
+  seenMessageIds: number[],
+  identity: string,
+) {
+  const { data } = await api.post<ApiResponse<ChannelView[]>>(
+    `realtime/chats/${chatId}/channel-views`,
+    { messageIds, seenMessageIds },
+    {
+      _sessionIdentity: identity,
+      ...(seenMessageIds.length && { adapter: "fetch", fetchOptions: { keepalive: true } }),
+    },
+  );
+  return unwrap(data);
+}
+
 export async function saveChannel(settings: ChannelSettings, id?: number) {
   const response = id === undefined
     ? await api.post<ApiResponse<ChatDetails>>("realtime/channels", settings)

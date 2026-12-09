@@ -13,6 +13,7 @@ import { SharedContentDto } from './shared-content.dto';
 import { MessageActionsService } from './message-actions.service';
 import { UserBlocksService } from './user-blocks.service';
 import {
+  ChannelViewSyncDto,
   SyncMessagesDto,
   SetReactionDto,
   ReadReactionsDto,
@@ -118,6 +119,19 @@ export class PollingController {
   @DocumentEndpoint('Remove a user block. Direct interactions resume and presence follows profile preferences once neither account blocks the other', 200, envelope(nullData), [400])
   unblockUser(@Param() params: GetChatByIdParamsDto, @GetUser() user: User) {
     return this.blocks.set(user.id, params.id, false);
+  }
+
+  @Post('realtime/chats/:id/channel-views')
+  @HttpCode(200)
+  @DocumentEndpoint(
+    'Refresh channel post view counts and optionally record new observations. Requires membership in the conversation containing the supplied messages',
+    200,
+    envelope(array(object({ postId: integer, viewCount: integer }))),
+    [400, 403],
+    { noStore: true },
+  )
+  syncChannelViews(@Param() params: GetChatByIdParamsDto, @GetUser() user: User, @Body() body: ChannelViewSyncDto) {
+    return this.messageService.syncChannelViews(params.id, user.id, body);
   }
 
   @Get('realtime/chats/:id/pins')

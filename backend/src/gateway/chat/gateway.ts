@@ -550,43 +550,6 @@ export class ChatGateway implements OnGatewayInit {
       return this.failure(client, error, 'message:send');
     }
   }
-  @SubscribeMessage('message:view')
-  async onView(
-    @ConnectedSocket() client: Socket,
-    @MessageBody() payload: { chatId: number; messageIds: number[] },
-  ) {
-    try {
-      const userId = await this.participant(client, payload?.chatId);
-      if (!Array.isArray(payload.messageIds) || payload.messageIds.length > 100 ||
-        payload.messageIds.some((id) => !Number.isSafeInteger(id) || id < 1 || id > 2147483647))
-        throw new Error('Invalid message IDs');
-      const { views, changed } = await this.chatService.recordChannelViews(userId, payload.chatId, payload.messageIds);
-      if (changed.length) {
-        const byPost = new Map(changed.map((entry) => [entry.postId, entry]));
-        const copies = await this.prisma.message.findMany({
-          where: { OR: [
-            { id: { in: [...byPost.keys()] } },
-            { channelPostId: { in: [...byPost.keys()] } },
-          ] },
-          select: { id: true, chatId: true, channelPostId: true, hiddenFor: { select: { userId: true } } },
-        });
-        const unrestricted = new Set<string>();
-        for (const copy of copies) {
-          const postId = copy.channelPostId ?? copy.id;
-          const key = `${copy.chatId}:${postId}`;
-          if (unrestricted.has(key)) continue;
-          if (!copy.hiddenFor.length) unrestricted.add(key);
-          this.server.to(`chat:${copy.chatId}`)
-            .except(copy.hiddenFor.map(({ userId }) => `user:${userId}`))
-            .emit('message:views', byPost.get(postId));
-        }
-      }
-      return views;
-    } catch (error) {
-      return this.failure(client, error, 'message:view');
-    }
-  }
-
   @SubscribeMessage('message:read')
   async onRead(
     @ConnectedSocket() client: Socket,

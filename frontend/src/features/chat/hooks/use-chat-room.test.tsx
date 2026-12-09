@@ -14,10 +14,12 @@ const fake = vi.hoisted(() => ({
   emit: vi.fn(),
   play: vi.fn(),
   emitWithAck: vi.fn(),
+  syncViews: vi.fn(),
   intersect: (entries: unknown[]) => {
     void entries;
   },
 }));
+vi.mock("../channel-api", () => ({ syncChannelViews: fake.syncViews }));
 vi.mock("@/shared/lib/app-sounds", () => ({ playAppSound: fake.play }));
 vi.mock("../socket", () => ({
   getSocket: () => ({
@@ -282,42 +284,47 @@ describe("chat room events", () => {
       messageIds: [8],
     });
   });
-  it("reports views only for visible channel copies and keeps newer shared totals", async () => {
+  it("polls for visible channel copies every 20 seconds and flushes queued views when leaving", async () => {
     vi.useFakeTimers();
     try {
       const root = document.createElement("div");
       const copy = document.createElement("div");
       copy.dataset.messageId = "8";
-      root.append(copy);
+      const another = document.createElement("div");
+      another.dataset.messageId = "9";
+      root.append(copy, another);
       const post: Message = {
         id: 8, chatId: 7, senderId: 1, content: "Forwarded", createdAt: "2026-12-09T08:00:00Z",
         channelPostId: 5, channelPost: { channelViewCount: 2 },
       };
-      fake.emitWithAck.mockReset().mockResolvedValue([{ postId: 5, viewCount: 3 }]);
+      fake.syncViews.mockReset().mockResolvedValueOnce([{ postId: 5, viewCount: 3 }])
+        .mockResolvedValueOnce([{ postId: 5, viewCount: 4 }])
+        .mockResolvedValue([]);
       const container = { current: root };
-      const messages = [post];
+      const messages = [post, { ...post, id: 9, channelPostId: 6 }];
       const { result, unmount } = renderHook(() => useChannelViews(7, container, messages));
       expect(result.current(post)).toBe(2);
       Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
       act(() => fake.intersect([{ target: copy, isIntersecting: true }]));
-      await act(() => vi.advanceTimersByTimeAsync(200));
-      expect(fake.emitWithAck).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(fake.syncViews).not.toHaveBeenCalled();
 
       Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
       act(() => document.dispatchEvent(new Event("visibilitychange")));
-      await act(() => vi.advanceTimersByTimeAsync(200));
-      expect(fake.emitWithAck).toHaveBeenCalledExactlyOnceWith("message:view", { chatId: 7, messageIds: [8] });
+      await act(() => vi.advanceTimersByTimeAsync(19_999));
+      expect(fake.syncViews).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(fake.syncViews).toHaveBeenCalledExactlyOnceWith(7, [8], [8], "refresh");
       expect(result.current(post)).toBe(3);
 
-      act(() => {
-        fake.handlers.get("message:views")!({ postId: 5, viewCount: 4 } as never);
-        fake.handlers.get("message:views")!({ postId: 5, viewCount: 3 } as never);
-        fake.intersect([{ target: copy, isIntersecting: true }]);
-      });
-      await act(() => vi.advanceTimersByTimeAsync(200));
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
       expect(result.current(post)).toBe(4);
-      expect(fake.emitWithAck).toHaveBeenCalledTimes(1);
+      expect(fake.syncViews).toHaveBeenNthCalledWith(2, 7, [8], [], "refresh");
+      act(() => fake.intersect([{ target: another, isIntersecting: true }]));
       unmount();
+      expect(fake.syncViews).toHaveBeenNthCalledWith(3, 7, [], [9], "refresh");
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(fake.syncViews).toHaveBeenCalledTimes(3);
     } finally {
       vi.useRealTimers();
     }

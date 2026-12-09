@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { getSocket } from "../socket";
+import { useSessionStore } from "@/features/auth/session-store";
+import { syncChannelViews, type ChannelView } from "../channel-api";
 import type { Message } from "../types";
 import { observeVisibleMessages } from "./observe-visible-messages";
 
-type ChannelView = { postId: number; viewCount: number };
+const pollInterval = 20_000;
+const batchSize = 100;
 
 function channelPostId(message: Message) {
   return message.channelPostId ?? (message.channelViewCount != null ? message.id : undefined);
@@ -14,6 +16,7 @@ export function useChannelViews(
   container: RefObject<HTMLElement | null>,
   messages?: Message[],
 ) {
+  const identity = useSessionStore((state) => state.tokens?.sessionId);
   const [updates, setUpdates] = useState<Map<number, number>>(() => new Map());
   const postsByMessage = useMemo(() => {
     const result = new Map<number, number>();
@@ -34,13 +37,12 @@ export function useChannelViews(
 
   useEffect(() => {
     const root = container.current;
-    if (!enabled || !root) return;
-    const socket = getSocket();
+    if (!enabled || !root || !identity) return;
     const reported = new Set<number>();
     const pending = new Map<number, number>();
+    const inFlight = new Set<number>();
     let active = true;
-    let sending = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let polling = false;
 
     function updateCounts(entries: ChannelView[]) {
       setUpdates((previous) => {
@@ -50,71 +52,75 @@ export function useChannelViews(
         return entries.some(({ postId }) => next.get(postId) !== previous.get(postId)) ? next : previous;
       });
     }
-    function onUpdate(entry: ChannelView) {
-      if ([...currentPosts.current.values()].includes(entry.postId)) updateCounts([entry]);
-    }
-    function schedule(delay = 120) {
-      if (!active || sending || timer !== undefined || !pending.size) return;
-      timer = setTimeout(() => {
-        timer = undefined;
-        void flush();
-      }, delay);
-    }
+    const isVisible = () => document.visibilityState === "visible" &&
+      !root.closest('[aria-hidden="true"], [inert]');
+
     function collect() {
-      if (!root || document.visibilityState !== "visible" ||
-        root.closest('[aria-hidden="true"], [inert]')) return;
+      if (!isVisible()) return;
       for (const messageId of visibility.ids) {
         const postId = currentPosts.current.get(messageId);
-        if (postId !== undefined && !reported.has(postId)) pending.set(postId, messageId);
+        if (postId !== undefined && !reported.has(postId) && !inFlight.has(postId))
+          pending.set(postId, messageId);
       }
-      schedule();
     }
-    async function flush() {
-      if (!socket.connected || !pending.size) return;
-      const batch = [...pending].slice(0, 100);
-      sending = true;
-      let delay = 120;
+    async function send(batch: [number, number][], messageIds: number[]) {
+      for (const [postId] of batch) {
+        pending.delete(postId);
+        inFlight.add(postId);
+      }
       try {
-        const result: ChannelView[] = await socket.timeout(8000).emitWithAck("message:view", {
-          chatId,
-          messageIds: batch.map(([, messageId]) => messageId),
-        });
+        const result = await syncChannelViews(chatId, messageIds, batch.map(([, messageId]) => messageId), identity!);
         if (!active) return;
-        for (const [postId, messageId] of batch)
-          if (pending.get(postId) === messageId) pending.delete(postId);
-        if (Array.isArray(result)) {
-          for (const { postId } of result) {
-            reported.add(postId);
-            pending.delete(postId);
-          }
-          updateCounts(result);
+        const accounted = new Set(result.map(({ postId }) => postId));
+        for (const [postId] of batch) {
+          if (accounted.has(postId)) reported.add(postId);
         }
+        updateCounts(result);
       } catch {
-        delay = 1500;
+        if (active) for (const [postId, messageId] of batch) pending.set(postId, messageId);
       } finally {
-        sending = false;
-        schedule(delay);
+        for (const [postId] of batch) inFlight.delete(postId);
+      }
+    }
+    async function poll() {
+      if (!isVisible() || polling) return;
+      const messageIds = [...visibility.ids].filter((id) => currentPosts.current.has(id)).slice(0, batchSize);
+      const batch = [...pending].slice(0, batchSize);
+      if (!messageIds.length && !batch.length) return;
+      polling = true;
+      try {
+        await send(batch, messageIds);
+      } finally {
+        polling = false;
       }
     }
 
     const visibility = observeVisibleMessages(root, collect);
-    const onConnect = () => schedule();
+    const flush = () => {
+      const queued = [...pending];
+      for (let offset = 0; offset < queued.length; offset += batchSize)
+        void send(queued.slice(offset, offset + batchSize), []);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") collect();
+      else flush();
+    };
+    const timer = setInterval(() => void poll(), pollInterval);
     checkVisible.current = collect;
-    socket.on("message:views", onUpdate);
-    socket.on("connect", onConnect);
-    document.addEventListener("visibilitychange", collect);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     document.addEventListener("focusin", collect);
+    window.addEventListener("pagehide", flush);
     return () => {
       active = false;
-      if (timer !== undefined) clearTimeout(timer);
+      clearInterval(timer);
+      flush();
       visibility.stop();
       checkVisible.current = undefined;
-      socket.off("message:views", onUpdate);
-      socket.off("connect", onConnect);
-      document.removeEventListener("visibilitychange", collect);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       document.removeEventListener("focusin", collect);
+      window.removeEventListener("pagehide", flush);
     };
-  }, [chatId, container, enabled]);
+  }, [chatId, container, enabled, identity]);
 
   return (message: Message) => {
     const postId = channelPostId(message);

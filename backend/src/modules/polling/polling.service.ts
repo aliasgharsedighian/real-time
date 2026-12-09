@@ -11,6 +11,7 @@ import {
   SendMessageRequestDto,
 } from './polling.request.dto';
 import { PrsimaPollingRepository } from './polling.repository';
+import type { ChannelViewSyncDto } from './message-actions.dto';
 
 @Injectable()
 export class GetMessagesService {
@@ -31,6 +32,11 @@ export class GetMessagesService {
       message: 'Chats loaded',
       data: await this.chats.getAllUserChats(userId),
     };
+  }
+
+  async syncChannelViews(chatId: number, userId: number, dto: ChannelViewSyncDto) {
+    const data = await this.chats.syncChannelViews(userId, chatId, dto.messageIds, dto.seenMessageIds);
+    return { data, message: 'Channel views synchronized' };
   }
 
   async getChatContentsById(

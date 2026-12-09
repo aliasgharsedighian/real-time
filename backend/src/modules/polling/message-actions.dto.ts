@@ -41,6 +41,23 @@ export class ForwardMessagesDto extends MessageIdsDto {
   })
   photoId?: string;
 }
+export class ChannelViewSyncDto {
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(2147483647, { each: true })
+  @ApiProperty({ type: [Number], maxItems: 100, description: 'Visible message IDs whose counts should be refreshed.' })
+  messageIds: number[];
+
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(2147483647, { each: true })
+  @ApiProperty({ type: [Number], maxItems: 100, description: 'Message IDs newly seen by this account.' })
+  seenMessageIds: number[];
+}
 export class EditMessageDto {
   @IsInt()
   @Min(1)
