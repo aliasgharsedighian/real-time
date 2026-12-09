@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { fetchFileBlob } from "@/features/uploads/Media";
 import type { MediaFile } from "@/features/uploads/api";
 import { getSharedContent } from "../api";
@@ -247,6 +248,60 @@ it("reuses received audio when the browser requires a second Play tap", async ()
   expect(await screen.findByRole("button", { name: "Pause Evening" })).toBeTruthy();
   expect(screen.queryByText("Ready to play. Tap Play.")).toBeNull();
   expect(fetchFileBlob).toHaveBeenCalledTimes(1);
+});
+
+it("retries a music renderer failure once from the same downloaded file and position", async () => {
+  const file = track("renderer-retry", "Evening");
+  const blob = new Blob(["music"], { type: "audio/mp4" });
+  vi.mocked(fetchFileBlob).mockClear();
+  vi.mocked(fetchFileBlob).mockResolvedValueOnce(blob);
+  const createObjectURL = vi.fn(() => "blob:music");
+  vi.stubGlobal("URL", Object.assign(class extends URL {}, {
+    createObjectURL,
+    revokeObjectURL: vi.fn(),
+  }));
+  vi.stubGlobal("MediaError", { MEDIA_ERR_DECODE: 3 });
+  const players: FakeAudio[] = [];
+  class FakeAudio {
+    paused = true;
+    currentTime = 0;
+    duration = 30;
+    error = null as { code: number } | null;
+    onerror?: () => void;
+    constructor() {
+      players.push(this);
+    }
+    async play() { this.paused = false; }
+    pause() { this.paused = true; }
+    removeAttribute() {}
+    load() {}
+  }
+  vi.stubGlobal("Audio", FakeAudio);
+  const showError = vi.spyOn(toast, "error");
+  try {
+    render(<VoicePlaybackProvider><MusicMessage file={file} chatId={7} /></VoicePlaybackProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Play Evening" }));
+    await screen.findByRole("button", { name: "Pause Evening" });
+
+    const [original] = players;
+    original.currentTime = 12;
+    original.error = { code: 3 };
+    act(() => original.onerror?.());
+    expect(players).toHaveLength(2);
+    expect(players[1].currentTime).toBe(12);
+    expect(screen.getByRole("button", { name: "Pause Evening" })).toBeTruthy();
+    expect(fetchFileBlob).toHaveBeenCalledTimes(1);
+    expect(createObjectURL.mock.calls).toEqual([[blob], [blob]]);
+    expect(showError).not.toHaveBeenCalled();
+
+    players[1].error = { code: 3 };
+    act(() => players[1].onerror?.());
+    expect(players).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Play Evening" })).toBeTruthy();
+    expect(showError).toHaveBeenCalledWith("Unable to play music.");
+  } finally {
+    showError.mockRestore();
+  }
 });
 
 it("shows transfer progress and saves the authenticated music download", async () => {

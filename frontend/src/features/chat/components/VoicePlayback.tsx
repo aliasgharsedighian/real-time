@@ -109,42 +109,56 @@ export function VoicePlaybackProvider({ children }: { children: ReactNode }) {
 
   const start = useCallback(
     (track: VoiceTrack, blob: Blob) => {
-      release();
-      // The dashboard owns this URL even after the message bubble unmounts.
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      player.current = { audio, url };
-      audio.playbackRate = track.music ? 1 : speed;
-      function sync() {
-        if (player.current?.audio !== audio) return;
-        setCurrent((previous) => ({
-          track,
-          playing: !audio.paused,
-          elapsed: audio.currentTime,
-          duration: Number.isFinite(audio.duration)
-            ? audio.duration
-            : track.duration,
-          ended: previous?.track === track && previous.ended && audio.ended,
-          needsPlayGesture:
-            audio.paused && previous?.track === track && previous.needsPlayGesture,
-        }));
+      function createPlayer(position: number, canRetry: boolean) {
+        release();
+        // The dashboard owns this URL even after the message bubble unmounts.
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        player.current = { audio, url };
+        audio.playbackRate = track.music ? 1 : speed;
+        if (position > 0) audio.currentTime = position;
+
+        function sync() {
+          if (player.current?.audio !== audio) return;
+          setCurrent((previous) => ({
+            track,
+            playing: !audio.paused,
+            elapsed: audio.currentTime,
+            duration: Number.isFinite(audio.duration)
+              ? audio.duration
+              : track.duration,
+            ended: previous?.track === track && previous.ended && audio.ended,
+            needsPlayGesture:
+              audio.paused && previous?.track === track && previous.needsPlayGesture,
+          }));
+        }
+
+        audio.onplay = sync;
+        audio.onpause = sync;
+        audio.ontimeupdate = sync;
+        audio.ondurationchange = sync;
+        audio.onseeked = sync;
+        audio.onended = () => {
+          if (player.current?.audio !== audio) return;
+          if (track.music)
+            setCurrent(
+              (value) => value && { ...value, playing: false, ended: true },
+            );
+          else stop();
+        };
+        audio.onerror = () => {
+          if (player.current?.audio !== audio) return;
+          if (track.music && canRetry && audio.error?.code === MediaError.MEDIA_ERR_DECODE) {
+            // A fresh audio element can recover from a transient renderer failure.
+            createPlayer(audio.currentTime, false);
+          } else {
+            fail(audio, track);
+          }
+        };
+        play(audio, track);
+        sync();
       }
-      audio.onplay = sync;
-      audio.onpause = sync;
-      audio.ontimeupdate = sync;
-      audio.ondurationchange = sync;
-      audio.onseeked = sync;
-      audio.onended = () => {
-        if (player.current?.audio !== audio) return;
-        if (track.music)
-          setCurrent(
-            (value) => value && { ...value, playing: false, ended: true },
-          );
-        else stop();
-      };
-      audio.onerror = () => fail(audio, track);
-      play(audio, track);
-      sync();
+      createPlayer(0, true);
     },
     [fail, play, release, speed, stop],
   );
