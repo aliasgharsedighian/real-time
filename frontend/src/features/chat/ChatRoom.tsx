@@ -178,7 +178,8 @@ export function ChatRoom({
   const location = useLocation();
   const room = useChatRoom(chatId, !!history.data, peerId);
   const cannotCompose = readOnly || !!composerNotice;
-  const cannotReact = cannotCompose || room.peerBlocked;
+  const channel = !!history.data?.chat?.channelVisibility;
+  const cannotReact = (cannotCompose && !channel) || room.peerBlocked;
   const [input, setInput] = useState(
     () => sessionStorage.getItem(`beam-draft:${user?.id}:${chatId}`) ?? "",
   );
@@ -250,9 +251,9 @@ export function ChatRoom({
   const hasDraft = input.length > 0;
   const { startTyping, stopTyping } = room;
   useEffect(() => {
-    if (hasDraft && shareTyping && !cannotReact) startTyping();
+    if (hasDraft && shareTyping && !cannotCompose && !room.peerBlocked) startTyping();
     else stopTyping();
-  }, [hasDraft, cannotReact, shareTyping, startTyping, stopTyping]);
+  }, [hasDraft, cannotCompose, room.peerBlocked, shareTyping, startTyping, stopTyping]);
   const policy = useUploadPolicy();
   const [file, setFile] = useState<File>();
   const recordedFile = useRef<File>(undefined);
@@ -1056,7 +1057,8 @@ export function ChatRoom({
                   message,
                   day,
                   prefetch: index === Math.min(9, messages.length - 1) ? prefetch : undefined,
-                  onReact: pickReaction,
+                  onReact: cannotReact ? undefined : pickReaction,
+                  channel,
                   ownReaction,
                 });
                 if (activity)
@@ -1067,7 +1069,7 @@ export function ChatRoom({
                     </Fragment>
                   );
                 const own = message.senderId === user?.id;
-                const alignRight = own && !history.data?.chat?.channelVisibility;
+                const alignRight = own && !channel;
                 const sender = own
                   ? user
                   : (message.sender ??

@@ -4,6 +4,7 @@ import { messageAttachments } from '../files-upload/upload.policy';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/libs/db/prisma/prisma.service';
 import { PaginatedQueryRequestDto } from './polling.request.dto';
+import { chatRosterForViewer } from '../../gateway/chat/chat-access';
 
 @Injectable()
 export class PrsimaPollingRepository {
@@ -87,12 +88,13 @@ export class PrsimaPollingRepository {
       : [];
     const unreadIds = new Set(unreadOnPage.map(({ id }) => id));
     const messages = await redactHiddenReferences(this.prisma, chat.reverse(), userId);
+    const roster = users && chatRosterForViewer(users, userId);
 
     return {
       unreadCount,
       firstUnreadId: firstUnread?.id ?? null,
-      users: users?.participants.filter((p) => p.userId !== userId),
-      chat: users,
+      users: roster?.participants.filter((p) => p.userId !== userId),
+      chat: users && { ...users, ...roster },
       chats: messages,
       unreadMessages: messages.filter(({ id }) => unreadIds.has(id)),
     };

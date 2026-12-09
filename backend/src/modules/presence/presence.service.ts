@@ -5,6 +5,7 @@ import {
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { Server } from 'socket.io';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
+import { canViewChatRoster } from '../../gateway/chat/chat-access';
 
 function hiddenPresence(userId: number) {
   return { userId, online: false, lastSeenAt: null, lastSeen: 'long_ago' as const };
@@ -112,6 +113,8 @@ export class PresenceService implements OnModuleDestroy {
     const members = await this.prisma.chatParticipant.findMany({
       where: { chatId, user: { deletedAt: null } },
       select: {
+        role: true,
+        chat: { select: { channelVisibility: true } },
         user: {
           select: {
             id: true,
@@ -122,6 +125,8 @@ export class PresenceService implements OnModuleDestroy {
       },
     });
     const viewer = members.find(({ user }) => user.id === viewerId);
+    if (!viewer || !canViewChatRoster(viewer.chat?.channelVisibility, viewer.role))
+      return { chatId, users: [] };
     const viewerSharesPresence = !!viewer && viewer.user.profile?.showLastSeen !== false;
     return {
       chatId,
@@ -170,9 +175,15 @@ export class PresenceService implements OnModuleDestroy {
             chatId: true,
             chat: {
               select: {
+                channelVisibility: true,
                 participants: {
-                  where: { user: { profile: { is: { showLastSeen: false } } } },
-                  select: { userId: true },
+                  where: {
+                    OR: [
+                      { user: { profile: { is: { showLastSeen: false } } } },
+                      { role: 'MEMBER', chat: { channelVisibility: { not: null } } },
+                    ],
+                  },
+                  select: { userId: true, role: true },
                 },
               },
             },
@@ -186,7 +197,10 @@ export class PresenceService implements OnModuleDestroy {
     if (connectionChanged && view.online === null) return;
     if (viewerId !== undefined) {
       for (const { chatId, chat } of user.chats) {
-        const viewerSharesPresence = !chat.participants.some(({ userId }) => userId === viewerId);
+        const excludedViewer = chat.participants.find(({ userId }) => userId === viewerId);
+        if (excludedViewer && !canViewChatRoster(chat.channelVisibility, excludedViewer.role))
+          continue;
+        const viewerSharesPresence = !excludedViewer;
         const peerView = blocked.has(viewerId)
           ? hiddenPresence(userId)
           : presenceView(user, this.online(userId), viewerSharesPresence);

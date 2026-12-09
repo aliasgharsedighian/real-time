@@ -1,6 +1,6 @@
 import { Prisma, type MessageReadStatus } from '@prisma/client';
 import { visibleMessages, visibleMessageSql } from '../../modules/polling/message-visibility';
-import { lockActiveAccount, messageVisibilityForSend, requireWritableChat } from './chat-access';
+import { chatRosterForViewer, lockActiveAccount, messageVisibilityForSend, requireWritableChat } from './chat-access';
 import { chatMemberUserSelect, chatUserSelect, messageInclude } from '../../modules/polling/message-include';
 import { resolveGroupMentions } from '../../modules/polling/message-mentions';
 import {
@@ -155,13 +155,18 @@ export class ChatService {
         attention.set(chatId, summary);
       }
     }
-    return chats.map((chat) => ({
-      attention: attention.get(chat.id) ?? {},
-      ...chat,
-      muted: chat.participants.find((p) => p.userId === userId)?.muted ?? false,
-      myRole: chat.participants.find((p) => p.userId === userId)?.role,
-      participants: chat.participants.filter((p) => p.userId !== userId),
-    }));
+    return chats.map((chat) => {
+      const membership = chat.participants.find((p) => p.userId === userId);
+      const roster = chatRosterForViewer(chat, userId);
+      return {
+        attention: attention.get(chat.id) ?? {},
+        ...chat,
+        ...roster,
+        muted: membership?.muted ?? false,
+        myRole: membership?.role,
+        participants: roster.participants.filter((p) => p.userId !== userId),
+      };
+    });
   }
 
   async ensureParticipant(

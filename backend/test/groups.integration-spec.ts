@@ -158,11 +158,41 @@ describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
     await http(2).get(historyPath).expect(403);
     await http().post(rosterPath).send({ participant: [ids[1]] }).expect(201);
     expect(await subscriber.emitWithAck('chat:join', { chatId })).toEqual({ chatId });
+    const history = await http(1).get(historyPath).expect(200);
+    expect(history.body.data).toMatchObject({
+      chat: { subscriberCount: 2, participants: [{ userId: ids[1], role: 'MEMBER' }] },
+      users: [],
+    });
+    const inbox = await subscriber.emitWithAck('chat:list');
+    expect(inbox.find((chat: { id: number }) => chat.id === chatId)).toMatchObject({
+      subscriberCount: 2, myRole: 'MEMBER', participants: [],
+    });
+    expect(await subscriber.emitWithAck('chat:presence', { chatId })).toEqual({ chatId, users: [] });
+
+    const photo = await sharp({
+      create: { width: 16, height: 16, channels: 3, background: '#456edd' },
+    }).png().toBuffer();
+    const photoActivity = once(subscriber, 'message:new');
+    await request(base).post(`/api/v1/files/groups/${chatId}/avatar`)
+      .auth(tokens[0], { type: 'bearer' }).attach('file', photo, 'channel.png').expect(201);
+    expect(await photoActivity).toMatchObject({
+      kind: 'GROUP_PHOTO_CHANGED',
+      content: 'Member 0 changed the channel photo.',
+    });
 
     const payload = { chatId, content: 'First channel post' };
     const received = once(subscriber, 'message:new');
     await http().post('polling').send(payload).expect(201);
-    expect(await received).toMatchObject(payload);
+    const post = await received;
+    expect(post).toMatchObject(payload);
+    const reactionPath = `chats/${chatId}/messages/${post.id}/reaction`;
+    const reacted = once(subscriber, 'message:reactions');
+    await http(1).put(reactionPath).send({ emoji: '👍' }).expect(200);
+    expect(await reacted).toMatchObject({
+      chatId, messageId: post.id, reactions: [{ userId: ids[1], emoji: '👍' }],
+    });
+    await http(1).put(reactionPath).send({ emoji: null }).expect(200);
+    await http(2).put(reactionPath).send({ emoji: '👍' }).expect(404);
     expect(await subscriber.emitWithAck('message:send', payload)).toMatchObject({
       message: 'Only channel owners and admins can publish.',
     });
@@ -174,6 +204,10 @@ describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
     const promoted = once(subscriber, 'chat:updated');
     await http().put(adminPath).expect(200);
     expect(await promoted).toEqual({ chatId });
+    const adminHistory = await http(1).get(historyPath).expect(200);
+    expect(adminHistory.body.data.chat.participants).toHaveLength(2);
+    const presence = await subscriber.emitWithAck('chat:presence', { chatId });
+    expect(presence.users.map(({ userId }: { userId: number }) => userId)).toEqual(expect.arrayContaining(ids.slice(0, 2)));
     const draft = await request(base).post(`/api/v1/files/chats/${chatId}/document`)
       .auth(tokens[1], { type: 'bearer' }).attach('file', Buffer.from('release notes'), 'notes.txt').expect(201);
     const published = await subscriber.emitWithAck('message:send', { ...payload, attachmentId: draft.body.id });

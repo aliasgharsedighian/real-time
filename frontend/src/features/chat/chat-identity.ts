@@ -1,5 +1,5 @@
 import { displayName } from "@/shared/lib/types";
-import type { Chat } from "./types";
+import type { Chat, Message } from "./types";
 
 export const savedMessagesTitle = "Saved Messages";
 
@@ -9,6 +9,12 @@ export function canPublish(chat: Pick<Chat, "channelVisibility">, role: Chat["my
 
 export function subscriberCount(count: number) {
   return `${count} subscriber${count === 1 ? "" : "s"}`;
+}
+
+export function activityContent(message: Pick<Message, "kind" | "content">, channel: boolean) {
+  if (channel && (message.kind === "GROUP_PHOTO_CHANGED" || message.kind === "GROUP_PHOTO_REMOVED"))
+    return message.content.replace(/ the group photo\.$/, " the channel photo.");
+  return message.content;
 }
 
 export function conversationKind(chat?: Pick<Chat, "savedOwnerId" | "isGroup">) {

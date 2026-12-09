@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, type ChatMemberRole } from '@prisma/client';
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 
 export async function lockChatAccounts(tx: Prisma.TransactionClient, ids: number[]) {
@@ -17,6 +17,16 @@ export async function lockActiveAccount(tx: Prisma.TransactionClient, id: number
 }
 
 export async function requireWritableChat(
+  db: Pick<Prisma.TransactionClient, 'chatParticipant'>,
+  chatId: number,
+  userId: number,
+) {
+  const { chat, role } = await requireActiveConversation(db, chatId, userId);
+  requireChannelPublisher(chat, role);
+  return chat;
+}
+
+export async function requireActiveConversation(
   db: Pick<Prisma.TransactionClient, 'chatParticipant'>,
   chatId: number,
   userId: number,
@@ -41,17 +51,33 @@ export async function requireWritableChat(
   });
   if (!membership)
     throw new ForbiddenException('Conversation unavailable.');
-  requireChannelPublisher(membership.chat, membership.role);
   if (!membership.chat.isGroup && membership.chat.participants.length)
     throw new ForbiddenException('This conversation is read-only because the account was deleted.');
-  return membership.chat;
+  return membership;
+}
+
+export function canViewChatRoster(channelVisibility: string | null | undefined, role?: ChatMemberRole) {
+  return !channelVisibility || role === 'OWNER' || role === 'ADMIN';
+}
+
+export function chatRosterForViewer<T extends { userId: number; role: ChatMemberRole }>(
+  chat: { channelVisibility: string | null; participants: T[] },
+  userId: number,
+) {
+  const viewer = chat.participants.find((member) => member.userId === userId);
+  return {
+    participants: canViewChatRoster(chat.channelVisibility, viewer?.role)
+      ? chat.participants
+      : viewer ? [viewer] : [],
+    ...(chat.channelVisibility && { subscriberCount: chat.participants.length }),
+  };
 }
 
 export function requireChannelPublisher(
   chat: { channelVisibility: string | null },
-  role: string,
+  role: ChatMemberRole,
 ) {
-  if (chat.channelVisibility && role !== 'OWNER' && role !== 'ADMIN')
+  if (!canViewChatRoster(chat.channelVisibility, role))
     throw new ForbiddenException('Only channel owners and admins can publish.');
 }
 

@@ -22,7 +22,7 @@ import UserButton from "@/features/auth/components/UserButton";
 import { ChatListSkeleton } from "./ChatLoading";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { deletedAccountName } from "@/shared/lib/types";
-import { chatTitle, deletedPeer } from "../chat-identity";
+import { activityContent, chatTitle, deletedPeer } from "../chat-identity";
 import { SavedMessagesAvatar } from "./SavedMessagesAvatar";
 import { formatDateBasedOnToday } from "@/shared/lib/date";
 import { errorMessage } from "@/shared/lib/api";
@@ -242,7 +242,10 @@ export function ChatList() {
                       (lastMessage &&
                       (lastMessage.content || lastMessage.attachments?.length)
                         ? (chat.isGroup && lastMessage.sender?.deletedAt
-                            ? `${deletedAccountName}: ` : "") + messageSummary(lastMessage)
+                            ? `${deletedAccountName}: ` : "") + messageSummary({
+                              ...lastMessage,
+                              content: activityContent(lastMessage, !!chat.channelVisibility),
+                            })
                         : chat.savedOwnerId
                           ? "Save messages and media here"
                           : deleted ? "Read-only conversation" : "Start the conversation")}

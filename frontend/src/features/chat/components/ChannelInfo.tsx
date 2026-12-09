@@ -27,7 +27,7 @@ type ChannelView = "info" | "subscribers" | "admins" | "add" | "manage";
 type MemberAction = { label: string; description: string; run: () => Promise<unknown>; destructive?: boolean };
 
 export function ChannelInfo({ chat, onClose }: { chat: ChatDetails; onClose: () => void }) {
-  const [view, setView] = useState<ChannelView>("info");
+  const [requestedView, setView] = useState<ChannelView>("info");
   const [addFrom, setAddFrom] = useState<ChannelView>("info");
   const [selected, setSelected] = useState<User[]>([]);
   const [confirmation, setConfirmation] = useState<MemberAction>();
@@ -40,6 +40,8 @@ export function ChannelInfo({ chat, onClose }: { chat: ChatDetails; onClose: () 
   const role = chat.participants.find(({ userId }) => userId === user?.id)?.role;
   const owner = role === "OWNER";
   const manager = canPublish(chat, role);
+  const view = manager ? requestedView : "info";
+  const count = subscriberCount(chat.subscriberCount ?? chat.participants.length);
   const admins = chat.participants.filter(({ role }) => role === "OWNER" || role === "ADMIN");
   const invite = chat.inviteCode && chat.channelVisibility === "PUBLIC"
     ? new URL(`/dashboard/channels/join/${chat.inviteCode}`, window.location.origin).href
@@ -102,7 +104,7 @@ export function ChannelInfo({ chat, onClose }: { chat: ChatDetails; onClose: () 
             disabled={pending} onClick={() => show(view === "add" ? addFrom : "info")}><ArrowLeft /></Button>}
           <DialogTitle>{titles[view]}</DialogTitle>
         </div>
-        <DialogDescription className="sr-only">{chat.name} · {subscriberCount(chat.participants.length)}</DialogDescription>
+        <DialogDescription className="sr-only">{chat.name} · {count}</DialogDescription>
       </DialogHeader>
       {view === "info" && (
         <>
@@ -110,7 +112,7 @@ export function ChannelInfo({ chat, onClose }: { chat: ChatDetails; onClose: () 
             <GroupPhotoEditor chat={chat} canEdit={owner} />
             <h2 className="break-words text-xl font-semibold" dir="auto">{chat.name}</h2>
             <p className="text-sm text-muted-foreground">
-              {subscriberCount(chat.participants.length)} · {chat.channelVisibility === "PUBLIC" ? "Public channel" : "Private channel"}
+              {count} · {chat.channelVisibility === "PUBLIC" ? "Public channel" : "Private channel"}
             </p>
             <div className="flex justify-center gap-2 pt-2">
               <Button variant="secondary" disabled={pending || muted === undefined}
@@ -137,28 +139,31 @@ export function ChannelInfo({ chat, onClose }: { chat: ChatDetails; onClose: () 
             </div>
           )}
           <SharedContentSection chatId={chat.id} onClose={onClose} />
-          <div className="space-y-1 border-y py-2">
+          {manager && <div className="space-y-1 border-y py-2">
             <div className="flex items-center gap-1">
               <Button variant="ghost" className="min-h-11 flex-1 justify-start" onClick={() => show("subscribers")}>
-                <Users />{subscriberCount(chat.participants.length)}
+                <Users />{count}
               </Button>
-              {manager && <Button variant="ghost" size="icon" className="size-11" aria-label="Add subscribers" onClick={openAdd}><UserPlus /></Button>}
+              <Button variant="ghost" size="icon" className="size-11" aria-label="Add subscribers" onClick={openAdd}><UserPlus /></Button>
             </div>
             <Button variant="ghost" className="min-h-11 w-full justify-start" onClick={() => show("admins")}>
               <Shield />{admins.length} {admins.length === 1 ? "administrator" : "administrators"}
             </Button>
-          </div>
+          </div>}
           {!owner && user && (
-            <Button variant="ghost" className="justify-start text-destructive" onClick={() => setConfirmation({
-              label: "Leave channel",
-              description: `Leave ${chat.name}?`,
-              destructive: true,
-              run: async () => {
-                await removeGroupMember(chat.id, user.id);
-                onClose();
-                navigate("/dashboard");
-              },
-            })}><LogOut />Leave channel</Button>
+            <Button variant="ghost" className="justify-start text-destructive" onClick={() => {
+              show("info");
+              setConfirmation({
+                label: "Leave channel",
+                description: `Leave ${chat.name}?`,
+                destructive: true,
+                run: async () => {
+                  await removeGroupMember(chat.id, user.id);
+                  onClose();
+                  navigate("/dashboard");
+                },
+              });
+            }}><LogOut />Leave channel</Button>
           )}
         </>
       )}
@@ -190,7 +195,7 @@ export function ChannelInfo({ chat, onClose }: { chat: ChatDetails; onClose: () 
           </ul>
         </>
       )}
-      {confirmation && (
+      {confirmation && requestedView === view && (
         <div className="space-y-3 rounded-xl border bg-muted/60 p-4">
           <p className="text-sm">{confirmation.description}</p>
           <div className="flex flex-wrap gap-2">

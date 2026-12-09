@@ -13,7 +13,7 @@ import {
   OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Chat } from '@prisma/client';
 import { lockActiveAccount, lockChatAccounts, requireWritableChat } from '../../gateway/chat/chat-access';
 import { ChatGateway } from '../../gateway/chat/gateway';
 import { randomUUID } from 'node:crypto';
@@ -186,7 +186,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
             });
             const event = await this.recordGroupPhotoActivity(
               tx,
-              chat.id,
+              chat,
               ownerId,
               record.id,
             );
@@ -285,7 +285,9 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
     });
     if (!chat?.isGroup || chat.participants[0]?.role !== 'OWNER')
       throw new ForbiddenException(
-        'Only the group owner can change the group photo.',
+        chat?.channelVisibility
+          ? 'Only the channel owner can change the channel photo.'
+          : 'Only the group owner can change the group photo.',
       );
     return chat;
   }
@@ -303,7 +305,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
 
   private async recordGroupPhotoActivity(
     tx: Prisma.TransactionClient,
-    chatId: number,
+    chat: Pick<Chat, 'id' | 'channelVisibility'>,
     userId: number,
     photoId?: string,
   ) {
@@ -320,14 +322,15 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
         .join(' ') ||
       user.email ||
       `User #${userId}`;
+    const photoLabel = chat.channelVisibility ? 'channel photo' : 'group photo';
     return tx.message.create({
       data: {
-        chatId,
+        chatId: chat.id,
         senderId: userId,
         kind: photoId ? 'GROUP_PHOTO_CHANGED' : 'GROUP_PHOTO_REMOVED',
         content: photoId
-          ? `${name} changed the group photo.`
-          : `${name} removed the group photo.`,
+          ? `${name} changed the ${photoLabel}.`
+          : `${name} removed the ${photoLabel}.`,
         attachments: photoId ? { connect: { id: photoId } } : undefined,
       },
       include: messageInclude,
@@ -344,7 +347,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
           data: { avatarId: null },
         });
         const event = old.avatarId
-          ? await this.recordGroupPhotoActivity(tx, chatId, userId)
+          ? await this.recordGroupPhotoActivity(tx, chat, userId)
           : null;
         return { chat, oldId: old.avatarId, event };
       },

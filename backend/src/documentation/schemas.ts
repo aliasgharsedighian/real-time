@@ -203,11 +203,19 @@ export const schemas = {
   Chat: object(chat),
   ChatWithMembers: object({
     ...chat,
-    participants: array(component('ChatMember')),
-  }),
+    subscriberCount: integer,
+    participants: {
+      ...array(component('ChatMember')),
+      description: 'Channel subscribers see only their own membership in history.',
+    },
+  }, ['subscriberCount']),
   ChatListEntry: object({
     ...chat,
-    participants: array(component('ChatMember')),
+    subscriberCount: integer,
+    participants: {
+      ...array(component('ChatMember')),
+      description: 'Other members. Empty for regular channel subscribers.',
+    },
     muted: boolean,
     myRole: memberRole,
     _count: object({ messages: integer }),
@@ -230,7 +238,7 @@ export const schemas = {
     messages: array(
       object({ ...message, attachments: array(component('Attachment')), sender: component('ChatUser') }),
     ),
-  }),
+  }, ['subscriberCount']),
   Attachment: object({
     id: uuid,
     kind: {

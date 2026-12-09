@@ -171,6 +171,26 @@ describe("chat attachments", () => {
     expect(!!screen.queryByText("Only channel owners and admins can post.")).toBe(role === "MEMBER");
   });
 
+  it("lets a subscriber react to a channel post and shows legacy photo activity as channel activity", async () => {
+    mocks.chats.mockResolvedValue([]);
+    mocks.history.mockResolvedValue({
+      chat: { id: 3, isGroup: true, name: "Updates", channelVisibility: "PRIVATE", participants: [{ userId: 1, role: "MEMBER" }] },
+      messages: [
+        { id: 19, chatId: 3, senderId: 2, kind: "GROUP_PHOTO_CHANGED", content: "Alice changed the group photo.", createdAt: "2026-12-09T08:00:00Z" },
+        { id: 20, chatId: 3, senderId: 2, content: "Published update", createdAt: "2026-12-09T08:01:00Z" },
+      ],
+      users: [],
+      unreadIds: [],
+      nextPage: null,
+    });
+    mocks.reaction.mockResolvedValue({ chatId: 3, messageId: 20, reactionVersion: 1, reactions: [{ userId: 1, emoji: "👍" }] });
+    setup();
+    expect(await screen.findByText("Alice changed the channel photo.")).toBeTruthy();
+    fireEvent.contextMenu(screen.getByText("Published update"));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Like" }));
+    await waitFor(() => expect(mocks.reaction).toHaveBeenCalledWith(3, 20, "👍"));
+  });
+
   it("shows sidebar search sections in order and opens the exact message in its chat", async () => {
     const term = "karish nemishe kard";
     const chat = { chatId: 3, title: "Alice", avatarId: null, isSaved: false, isDeleted: false };

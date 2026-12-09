@@ -13,7 +13,7 @@ import { cp, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { extname, join } from 'node:path';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
-import { lockActiveAccount, lockChatAccounts, messageVisibilityForSend, requireChannelPublisher, requireUnblockedDirectChat, requireWritableChat } from '../../gateway/chat/chat-access';
+import { lockActiveAccount, lockChatAccounts, messageVisibilityForSend, requireActiveConversation, requireChannelPublisher, requireUnblockedDirectChat, requireWritableChat } from '../../gateway/chat/chat-access';
 import { ChatGateway } from '../../gateway/chat/gateway';
 import { uploadRoot } from '../files-upload/upload.policy';
 import { DeletionScope } from './message-actions.dto';
@@ -112,7 +112,7 @@ export class MessageActionsService {
     const { users, ownerId, data } = await this.prisma.$transaction(async (tx) => {
       await lockChatAccounts(tx, [userId]);
       const { chat, users } = await this.member(tx, chatId, userId);
-      await requireWritableChat(tx, chatId, userId);
+      await requireActiveConversation(tx, chatId, userId);
       await requireUnblockedDirectChat(tx, chat, chatId, userId);
       const message = await tx.message.findFirst({
         where: {

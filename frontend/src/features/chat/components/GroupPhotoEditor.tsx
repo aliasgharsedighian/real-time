@@ -118,7 +118,7 @@ export function GroupPhotoEditor({
               onClick={() => input.current?.click()}
             >
               <Camera />
-              {chat.avatarId ? "Change photo" : "Add group photo"}
+              {chat.avatarId ? "Change photo" : chat.channelVisibility ? "Add channel photo" : "Add group photo"}
             </Button>
             {file && (
               <>

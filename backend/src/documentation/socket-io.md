@@ -124,7 +124,16 @@ channels require membership added by an owner or admin. Removal sends
 `{ message: 'Only channel owners and admins can publish.' }` and a matching
 `error` event. Subscribers continue to receive `message:new` and to read
 normally. Adding or removing a subscriber changes the roster without
-emitting a membership activity post.
+emitting a membership activity post. Channel photo changes retain the photo
+activity kinds and use “channel photo” in the activity text.
+
+All current channel members can add, change, or remove a reaction through
+HTTP. The resulting `message:reactions` event uses the usual payload.
+`chat:list` includes the total `subscriberCount` for channel entries.
+The `participants` array is empty for a regular subscriber.
+`chat:presence` returns an empty `users` array for a regular subscriber
+and omits presence updates to those viewers. Channel owners and admins
+continue to receive the roster and eligible presence updates.
 
 ### Group mentions
 

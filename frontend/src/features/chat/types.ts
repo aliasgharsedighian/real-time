@@ -97,6 +97,7 @@ export interface Chat {
   muted?: boolean;
   myRole?: ChatMemberRole;
   channelVisibility?: ChannelVisibility | null;
+  subscriberCount?: number;
   description?: string | null;
   inviteCode?: string | null;
   name?: string | null;

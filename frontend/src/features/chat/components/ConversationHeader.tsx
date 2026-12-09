@@ -91,7 +91,7 @@ function GroupChatHeader({ chat }: { chat: ChatDetails }) {
             <IdentityAvatar avatarId={chat.avatarId} name={title} className="size-10" />
             <div className="min-w-0">
               <h1 className="truncate text-sm font-semibold">{title}</h1>
-              {chat.channelVisibility ? <p className="text-xs text-muted-foreground">{subscriberCount(chat.participants.length)}</p>
+              {chat.channelVisibility ? <p className="text-xs text-muted-foreground">{subscriberCount(chat.subscriberCount ?? chat.participants.length)}</p>
                 : <ChatStatus chatId={chat.id} groupLabel={`${chat.participants.length} members · Group info`} />}
             </div>
           </>

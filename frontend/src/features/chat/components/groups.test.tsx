@@ -129,6 +129,15 @@ beforeEach(() => {
 describe("channel creation and subscriber management", () => {
   const channel: ChatDetails = { ...chat, name: "Updates", channelVisibility: "PRIVATE" };
 
+  it("shows a subscriber the total without either roster control", () => {
+    mocks.userId = 2;
+    setup(<GroupInfoDialog chat={{ ...channel, subscriberCount: 2, participants: [channel.participants[1]] }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Channel info" }));
+    expect(screen.getByText("2 subscribers · Private channel")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /subscribers|administrator/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Leave channel" })).toBeTruthy();
+  });
+
   it("creates a public channel without requiring initial subscribers", async () => {
     setup(<NewChatDialog open onOpenChange={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "New channel" }));

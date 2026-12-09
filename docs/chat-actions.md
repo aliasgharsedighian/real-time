@@ -73,7 +73,7 @@ The floating chevron above the composer appears when the viewport is more than 2
 
 ## Unread replies and reactions
 
-Setting, changing or removing a reaction in a direct chat returns HTTP 403 while either account blocks the other. Existing reactions remain readable. Group reactions follow group permissions.
+Setting, changing or removing a reaction in a direct chat returns HTTP 403 while either account blocks the other. Existing reactions remain readable. Group reactions follow group permissions. All current channel members can react to visible posts and photo changes.
 
 The conversation list (HTTP and Socket.IO) returns account-specific
 `attention.replies` and `attention.reactions` when corresponding activity is

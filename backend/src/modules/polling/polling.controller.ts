@@ -149,7 +149,7 @@ export class PollingController {
 
   @Put('realtime/chats/:id/messages/:messageId/reaction')
   @DocumentEndpoint(
-    'Set or remove a reaction on a message or group photo change in a writable conversation. A direct block in either direction returns HTTP 403 with the same direction-specific message as direct sends',
+    'Set or remove a reaction on a visible message or photo change. All current channel members can react. A direct block in either direction returns HTTP 403 with the same direction-specific message as direct sends',
     200,
     envelope(ref('ReactionState')),
     [400, 403, 404],
@@ -372,7 +372,7 @@ export class PollingController {
 
   @Get(routesV1.polling.message)
   @DocumentEndpoint(
-    'List visible conversations, including private Saved Messages and personal unread group mentions and replies, and direct or group reactions',
+    'List visible conversations and personal unread activity. Channel subscribers get a subscriber count without the member roster',
     200,
     envelope(array(ref('ChatListEntry')), 200),
     [],
@@ -385,7 +385,7 @@ export class PollingController {
 
   @Get(routesV1.polling.getChatContentById)
   @DocumentEndpoint(
-    'Get visible chat history (default page 1, limit 500)',
+    'Get visible chat history (default page 1, limit 500). Channel subscribers get the subscriber count and only their own membership',
     200,
     envelope(ref('ChatHistory'), 200),
     [400, 403],

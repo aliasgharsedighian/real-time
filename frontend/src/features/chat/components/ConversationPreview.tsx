@@ -20,6 +20,7 @@ import { formatMessageTime } from "@/shared/lib/date";
 import { displayName } from "@/shared/lib/types";
 import { useMessageScroll } from "../hooks/use-message-scroll";
 import { getHistory } from "../api";
+import { activityContent } from "../chat-identity";
 import type { Chat } from "../types";
 
 export function ConversationPreview({
@@ -162,7 +163,7 @@ export function ConversationPreview({
                           ref={anchorRef}
                           className="text-center text-xs text-muted-foreground"
                         >
-                          {message.content}
+                          {activityContent(message, !!chat.channelVisibility)}
                         </p>
                       );
                     return (
