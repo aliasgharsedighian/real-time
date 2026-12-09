@@ -1,5 +1,5 @@
 import { redactHiddenReferences, visibleMessages } from './message-visibility';
-import { chatMemberUserSelect, chatUserSelect, messageMentions, messageRelations } from './message-include';
+import { chatMemberUserSelect, chatUserSelect, messageMentions, messageReadStatuses, messageRelations } from './message-include';
 import { messageAttachments } from '../files-upload/upload.policy';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/libs/db/prisma/prisma.service';
@@ -34,6 +34,7 @@ export class PrsimaPollingRepository {
         },
         readStatuses: {
           where: {
+            ...messageReadStatuses().where,
             userId: {
               not: userId,
             },

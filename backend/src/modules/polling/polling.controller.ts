@@ -216,7 +216,7 @@ export class PollingController {
   @Get('realtime/chats/:id/messages/:messageId/readers')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   @DocumentEndpoint(
-    'List readers of your message',
+    'List readers of your message in a direct or group conversation. Channel posts return 404',
     200,
     envelope(array(ref('Reader'))),
     [400, 404],

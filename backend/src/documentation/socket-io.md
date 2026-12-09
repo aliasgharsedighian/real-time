@@ -83,7 +83,7 @@ to 65,536 characters.
 | `typing:start` | `TypingEntry` | Chat participants and joined sockets, or the joining socket during replay. Direct typing requires the absence of blocks in both directions. |
 | `typing:stop` | `TypingEntry` | Chat participants and joined sockets. Creating a block clears active direct typists across all devices and emits one stop per active user and conversation. |
 | `message:new` | `Message` | Joined sockets that can see the message. New group messages are omitted for members who had blocked the sender. A reply preview is omitted when its target is hidden for the recipient. Document attachments use `kind: DOCUMENT` and carry the original filename in `title`. Group avatar uploads emit `GROUP_PHOTO_CHANGED` with the historical image in `attachments`. Removing a set avatar emits `GROUP_PHOTO_REMOVED` with empty attachments. |
-| `message:read` | `Receipt` | Joined chat room, one event per changed receipt |
+| `message:read` | `Receipt` | Joined chat room for direct and group conversations. For channels, only the requesting socket receives its own confirmations. |
 | `message:pins` | `{ chatId }` | Chat participants' devices. Refresh the pinned messages. |
 | `message:reactions` | `ReactionState` | Devices of participants who can see the message after a reaction changes on a regular message or a group photo change. A rejected reaction in a blocked direct conversation emits no update. |
 | `message:updated` | `Message` | Sent after a message edit or automatic attachment deletion to devices of participants who can see the message. Hidden reply targets are omitted per account. Expired attachment metadata includes `expiredAt`. |
@@ -118,6 +118,10 @@ receive channel posts, or send read receipts. A public web invite creates
 membership through HTTP before the client joins the socket room. Private
 channels require membership added by an owner or admin. Removal sends
 `chat:removed` to the removed account’s devices and evicts its sockets.
+
+Channel read acknowledgements update the caller’s private unread state.
+Named readers are unavailable, and neither room events nor message payloads
+expose other accounts’ read receipts. The aggregate view count is separate.
 
 `message:send` and `typing:start` additionally require the `OWNER` or
 `ADMIN` role. A subscriber receives the existing error acknowledgement

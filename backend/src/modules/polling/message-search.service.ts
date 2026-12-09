@@ -1,6 +1,6 @@
 import { redactHiddenReferences, visibleMessages, visibleMessageSql } from './message-visibility';
 import { SharedContentDto } from './shared-content.dto';
-import { chatUserSelect, messageRelations } from './message-include';
+import { chatUserSelect, messageReadStatuses, messageRelations } from './message-include';
 import {
   BadRequestException,
   ForbiddenException,
@@ -197,7 +197,7 @@ export class MessageSearchService {
       ...messageRelations,
       attachments: messageAttachments,
       sender: { select: chatUserSelect },
-      readStatuses: true,
+      readStatuses: messageReadStatuses(userId),
     };
     const [before, after] = await Promise.all([
       query.afterId

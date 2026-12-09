@@ -563,13 +563,13 @@ export class ChatGateway implements OnGatewayInit {
         payload.messageIds.some((id) => !Number.isSafeInteger(id) || id <= 0)
       )
         throw new Error('Invalid message IDs');
-      const receipts = await this.chatService.markMessagesRead(
+      const { receipts, personal } = await this.chatService.markMessagesRead(
         userId,
         payload.messageIds,
         payload.chatId,
       );
-      for (const receipt of receipts)
-        this.server.to(`chat:${payload.chatId}`).emit('message:read', receipt);
+      const audience = personal ? client : this.server.to(`chat:${payload.chatId}`);
+      for (const receipt of receipts) audience.emit('message:read', receipt);
       if (receipts.length) this.inboxChanged(payload.chatId, userId);
       return receipts;
     } catch (error) {
@@ -583,14 +583,14 @@ export class ChatGateway implements OnGatewayInit {
   ) {
     try {
       const userId = await this.participant(client, payload?.chatId);
-      const { receipts, unreadCount } =
+      const { receipts, unreadCount, personal } =
         await this.chatService.markMessagesReadThrough(
           userId,
           payload.chatId,
           payload.throughMessageId,
         );
-      for (const receipt of receipts)
-        this.server.to(`chat:${payload.chatId}`).emit('message:read', receipt);
+      const audience = personal ? client : this.server.to(`chat:${payload.chatId}`);
+      for (const receipt of receipts) audience.emit('message:read', receipt);
       if (receipts.length) this.inboxChanged(payload.chatId, userId);
       return { unreadCount };
     } catch (error) {

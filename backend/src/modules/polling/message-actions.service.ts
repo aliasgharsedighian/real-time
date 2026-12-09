@@ -18,7 +18,7 @@ import { ChatGateway } from '../../gateway/chat/gateway';
 import { uploadRoot } from '../files-upload/upload.policy';
 import { DeletionScope } from './message-actions.dto';
 import { redactHiddenReferences, visibleMessages } from './message-visibility';
-import { messageInclude, messageMentions, reactionSelect } from './message-include';
+import { messageInclude, messageMentions, messageReadStatuses, reactionSelect } from './message-include';
 import { resolveGroupMentions } from './message-mentions';
 import { requireUploadSpace } from '../admin/entitlements';
 
@@ -215,7 +215,8 @@ export class MessageActionsService {
 
   async readers(chatId: number, userId: number, messageId: number) {
     const readers = await this.prisma.$transaction(async (tx) => {
-      await this.member(tx, chatId, userId);
+      const { chat } = await this.member(tx, chatId, userId);
+      if (chat.channelVisibility) throw new NotFoundException('Message readers unavailable.');
       const message = await tx.message.findFirst({
         where: { id: messageId, chatId, ...visibleMessages(userId), senderId: userId, kind: 'TEXT' },
         select: { id: true },
@@ -249,7 +250,7 @@ export class MessageActionsService {
       await this.member(tx, chatId, userId);
       return tx.message.findMany({
         where: { chatId, id: { in: ids }, ...visibleMessages(userId) },
-        include: messageInclude,
+        include: { ...messageInclude, readStatuses: messageReadStatuses(userId) },
       });
     });
     return { data: await redactHiddenReferences(this.prisma, messages, userId), message: 'Messages synchronized' };

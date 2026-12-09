@@ -284,12 +284,12 @@ export class ChatService {
   ) {
     // Serialize reads with departures and message deletion.
     await tx.$queryRaw`SELECT id FROM "Chat" WHERE id = ${chatId} FOR UPDATE`;
-    if (
-      !(await tx.chatParticipant.findUnique({
-        where: { userId_chatId: { userId, chatId } },
-      }))
-    )
-      throw new ForbiddenException('Conversation unavailable.');
+    const membership = await tx.chatParticipant.findUnique({
+      where: { userId_chatId: { userId, chatId } },
+      select: { chat: { select: { channelVisibility: true } } },
+    });
+    if (!membership) throw new ForbiddenException('Conversation unavailable.');
+    return !!membership.chat.channelVisibility;
   }
 
   async syncChannelViews(userId: number, chatId: number, messageIds: number[], seenMessageIds: number[]) {
@@ -379,7 +379,7 @@ export class ChatService {
     )
       throw new BadRequestException('Invalid message ID');
     return this.prisma.$transaction(async (tx) => {
-      await this.lockReadMembership(tx, userId, chatId);
+      const personal = await this.lockReadMembership(tx, userId, chatId);
       const anchor = await tx.message.findFirst({
         where: { id: throughMessageId, chatId, ...visibleMessages(userId) },
         select: { id: true },
@@ -412,7 +412,7 @@ export class ChatService {
           readStatuses: { none: { userId } },
         },
       });
-      return { receipts, unreadCount };
+      return { receipts, unreadCount, personal };
     });
   }
 
@@ -426,7 +426,7 @@ export class ChatService {
     )
       throw new BadRequestException('Invalid message IDs');
     return this.prisma.$transaction(async (tx) => {
-      await this.lockReadMembership(tx, userId, chatId);
+      const personal = await this.lockReadMembership(tx, userId, chatId);
       const allowed = await tx.message.findMany({
         where: {
           id: { in: messageIds },
@@ -447,10 +447,11 @@ export class ChatService {
         skipDuplicates: true,
       });
       // First read time is immutable, including concurrent/repeated acknowledgements.
-      return tx.messageReadStatus.findMany({
+      const receipts = await tx.messageReadStatus.findMany({
         where: { userId, messageId: { in: allowed.map((m) => m.id) } },
         orderBy: { messageId: 'asc' },
       });
+      return { receipts, personal };
     });
   }
 }

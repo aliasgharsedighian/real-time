@@ -160,7 +160,7 @@ describe("chat attachments", () => {
     mocks.history.mockResolvedValue({
       chat: { id: 3, isGroup: true, name: "Updates", channelVisibility: "PRIVATE", participants: [{ userId: 1, role }] },
       messages: [
-        { id: 20, chatId: 3, senderId: 2, content: "Published update", createdAt: "2026-12-09T08:00:00Z" },
+        { id: 20, chatId: 3, senderId: 1, content: "Published update", createdAt: "2026-12-09T08:00:00Z", channelViewCount: 2 },
         { id: 21, chatId: 3, senderId: 2, content: "Next update", createdAt: "2026-12-09T08:01:00Z" },
       ],
       users: [],
@@ -171,6 +171,11 @@ describe("chat attachments", () => {
     const firstPost = await screen.findByText("Published update");
     expect(firstPost.closest("[data-message-id]")?.firstElementChild?.classList.contains("mb-4")).toBe(true);
     expect(within(screen.getByRole("log")).queryByText("Updates")).toBeNull();
+    expect(screen.getByRole("img", { name: "2 views" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Seen details/ })).toBeNull();
+    fireEvent.contextMenu(firstPost);
+    expect(await screen.findByRole("menu")).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /View readers/ })).toBeNull();
     const composer = screen.getByPlaceholderText("Write a channel post…");
     expect(composer.closest("form")?.hidden).toBe(role === "MEMBER");
     expect(!!screen.queryByText("Only channel owners and admins can post.")).toBe(role === "MEMBER");

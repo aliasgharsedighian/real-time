@@ -1,4 +1,13 @@
 import { messageAttachments } from '../files-upload/upload.policy';
+import type { Prisma } from '@prisma/client';
+
+export function messageReadStatuses(viewerId?: number) {
+  const nonChannel = { message: { chat: { channelVisibility: null } } };
+  return {
+    where: viewerId === undefined ? nonChannel : { OR: [nonChannel, { userId: viewerId }] },
+  } satisfies Prisma.Message$readStatusesArgs;
+}
+
 export const chatUserSelect = {
   id: true,
   email: true,
@@ -38,5 +47,5 @@ export const messageInclude = {
   ...messageRelations,
   sender: { select: chatUserSelect },
   attachments: messageAttachments,
-  readStatuses: true,
+  readStatuses: messageReadStatuses(),
 } as const;

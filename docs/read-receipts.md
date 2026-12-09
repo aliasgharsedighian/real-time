@@ -12,7 +12,8 @@ This reuses the existing message menu and touch gestures. No reaction, pin or ot
 
 The existing `MessageReadStatus` model already provides one receipt per `(messageId, userId)` through its unique constraint. No database migration is needed.
 
-- `GET /api/v1/realtime/chats/:id/messages/:messageId/readers` requires JWT, valid positive 32-bit IDs, current chat membership and ownership of the ordinary message. A missing/other-chat/other-sender message returns 404. The route is limited to 60 requests per minute.
+- `GET /api/v1/realtime/chats/:id/messages/:messageId/readers` requires JWT, valid positive 32-bit IDs, current chat membership and ownership of the ordinary message. A channel message or a missing/other-chat/other-sender message returns 404. The route is limited to 60 requests per minute.
+- Channel read acknowledgements support private unread counts. Named receipts are excluded from shared channel history and socket events. Personal sync and message windows can include the caller’s own receipts to restore unread state.
 - Response data is an array of `{ messageId, userId, readAt, user: { id, email, profile: { firstname, lastname, avatarId } } }`, ordered by first-seen time then user ID. Passwords, addresses and phone numbers are excluded. Receipts from readers who later leave remain part of the message history.
 - Read acknowledgements take reader identity from the authenticated socket and time from the server. They accept at most 1000 positive 32-bit message IDs, deduplicate via the database constraint and only apply to ordinary messages in that same chat, excluding the sender's own messages.
 - Writing receipts locks the same chat row as membership/removal/deletion, then checks membership again inside the transaction. A stale or removed socket cannot write receipts after departure commits.

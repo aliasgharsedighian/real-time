@@ -67,6 +67,7 @@ export function GroupChat(props: ChatViewProps) {
       chatId={chatId}
       history={history}
       readOnly={readOnly}
+      showMessageReaders={!channel}
       composerNotice={readOnly ? "Only channel owners and admins can post." : undefined}
       composerPlaceholder={channel ? "Write a channel post…" : undefined}
       attention={inboxChat?.attention}

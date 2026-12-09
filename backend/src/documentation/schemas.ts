@@ -325,7 +325,7 @@ export const schemas = {
       ...message,
       sender: component('ChatUser'),
       attachments: array(component('Attachment')),
-      readStatuses: array(component('Receipt')),
+      readStatuses: { ...array(component('Receipt')), description: 'Channel responses omit other accounts’ read receipts.' },
       reactions: array(component('Reaction')),
       mentions: array(component('Mention')),
       forwardedFrom: nullable(chatUser),
