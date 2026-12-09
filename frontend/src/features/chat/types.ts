@@ -71,12 +71,15 @@ export interface PhotoMessageAction {
   photoId: string;
 }
 
+export type ChatMemberRole = "OWNER" | "ADMIN" | "MEMBER";
+export type ChannelVisibility = "PRIVATE" | "PUBLIC";
+
 export interface Participant {
   id: number;
   userId: number;
   chatId: number;
   user: User;
-  role?: "OWNER" | "MEMBER";
+  role?: ChatMemberRole;
   muted?: boolean;
   joinedAt?: string;
 }
@@ -92,7 +95,10 @@ export interface Chat {
   isGroup: boolean;
   savedOwnerId?: number | null;
   muted?: boolean;
-  myRole?: "OWNER" | "MEMBER";
+  myRole?: ChatMemberRole;
+  channelVisibility?: ChannelVisibility | null;
+  description?: string | null;
+  inviteCode?: string | null;
   name?: string | null;
   avatarId?: string | null;
   createdAt: string;

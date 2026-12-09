@@ -7,6 +7,7 @@ import {
   AtSign,
   BellOff,
   Heart,
+  Megaphone,
   MessageSquareReply,
   Users,
   MessageCircle,
@@ -43,7 +44,7 @@ function hasUnread(chat: Chat) {
 
 export function ChatList() {
   const activeChat = useMatch("/dashboard/websocket/:chatId");
-  const [newChat, setNewChat] = useState<"combined" | "direct" | "group">();
+  const [newChat, setNewChat] = useState<"combined" | "direct" | "group" | "channel">();
   const composeButton = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
@@ -213,9 +214,8 @@ export function ChatList() {
                     />
                   )}
                   <span dir="auto" className="col-start-2 row-start-1 self-end truncate text-start text-[0.9375rem] font-semibold">
-                    {chat.isGroup && (
-                      <Users className="mr-1 inline size-3.5" />
-                    )}
+                    {chat.channelVisibility ? <Megaphone className="mr-1 inline size-3.5" />
+                      : chat.isGroup && <Users className="mr-1 inline size-3.5" />}
                     {title}
                     {chat.muted && (
                       <BellOff

@@ -98,12 +98,21 @@ model Profile {
 enum ChatMemberRole {
   OWNER
   MEMBER
+  ADMIN
+}
+
+enum ChannelVisibility {
+  PRIVATE
+  PUBLIC
 }
 
 model Chat {
   id            Int            @id @default(autoincrement())
   files UploadFile[]
   isGroup      Boolean           @default(false)
+  channelVisibility ChannelVisibility?
+  description  String?           @db.VarChar(500)
+  inviteCode   String?           @unique @db.Uuid
   name         String?           @db.VarChar(100)
   avatarId     String?           @unique
   avatar       UploadFile?       @relation("GroupAvatar", fields: [avatarId], references: [id], onDelete: SetNull)

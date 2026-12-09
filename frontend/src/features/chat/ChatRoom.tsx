@@ -125,6 +125,7 @@ interface ChatRoomProps extends Omit<ChatViewProps, "inboxChat"> {
   peerId?: number;
   readOnly?: boolean;
   composerNotice?: string;
+  composerPlaceholder?: string;
   mentionParticipants?: History["users"];
   messageLayout?: (context: MessageLayoutContext) => {
     avatar: ReactNode;
@@ -165,6 +166,7 @@ export function ChatRoom({
   peerId,
   readOnly = false,
   composerNotice,
+  composerPlaceholder = "Write your message…",
   mentionParticipants,
   messageLayout,
   showMessageReaders = true,
@@ -1065,6 +1067,7 @@ export function ChatRoom({
                     </Fragment>
                   );
                 const own = message.senderId === user?.id;
+                const alignRight = own && !history.data?.chat?.channelVisibility;
                 const sender = own
                   ? user
                   : (message.sender ??
@@ -1115,10 +1118,10 @@ export function ChatRoom({
                       }
                     >
                       <div
-                        className={`${layout?.continues ? "mb-0.5" : "mb-4"} flex ${selected.length ? "pl-8" : ""} ${own ? "justify-end" : "justify-start"}`}
+                        className={`${layout?.continues ? "mb-0.5" : "mb-4"} flex ${selected.length ? "pl-8" : ""} ${alignRight ? "justify-end" : "justify-start"}`}
                       >
                         <div
-                          className={`flex max-w-[88%] items-end gap-2 sm:max-w-[75%] ${own ? "flex-row-reverse" : ""}`}
+                          className={`flex max-w-[88%] items-end gap-2 sm:max-w-[75%] ${alignRight ? "flex-row-reverse" : ""}`}
                         >
                           {layout ? layout.avatar : (
                             <IdentityAvatar
@@ -1129,7 +1132,7 @@ export function ChatRoom({
                             />
                           )}
                           <div
-                            className={`flex min-w-0 flex-col gap-1 ${own ? "items-end" : "items-start"}`}
+                            className={`flex min-w-0 flex-col gap-1 ${alignRight ? "items-end" : "items-start"}`}
                           >
                             {layout?.senderName && (
                               <span className="text-xs font-semibold text-brand">
@@ -1162,7 +1165,7 @@ export function ChatRoom({
                               ownReaction={ownReaction}
                             >
                               <div
-                                className={`message-bubble flex flex-col gap-2 rounded-2xl text-sm leading-6 shadow-sm ${photos.length ? "px-1 py-1 [&>*:not([data-photo-grid])]:mx-2" : "px-4 py-3"} ${own ? "message-own" : "message-incoming"}`}
+                                className={`message-bubble flex flex-col gap-2 rounded-2xl text-sm leading-6 shadow-sm ${photos.length ? "px-1 py-1 [&>*:not([data-photo-grid])]:mx-2" : "px-4 py-3"} ${alignRight ? "message-own" : "message-incoming"}`}
                               >
                                 {message.forwarded && (
                                   <span className="flex items-center gap-1 text-xs text-brand">
@@ -1503,7 +1506,7 @@ export function ChatRoom({
             Message
           </label>
           <div className="flex items-end gap-2">
-            <Popover open={attachmentsOpen} onOpenChange={setAttachmentsOpen}>
+            <Popover open={!cannotCompose && attachmentsOpen} onOpenChange={setAttachmentsOpen}>
               <PopoverTrigger asChild>
                 <Button
                   type="button"
@@ -1536,7 +1539,7 @@ export function ChatRoom({
               </PopoverContent>
             </Popover>
             <div className="flex min-w-0 flex-1 items-end rounded-md border border-input bg-background/80 pr-1 shadow-inner focus-within:ring-2 focus-within:ring-ring">
-              <Popover open={mentionPicker.open} onOpenChange={(open) => {
+              <Popover open={!cannotCompose && mentionPicker.open} onOpenChange={(open) => {
                 if (!open) mentionPicker.close();
               }}>
                 <PopoverAnchor asChild>
@@ -1569,12 +1572,12 @@ export function ChatRoom({
                         void submit();
                       }
                     }}
-                    placeholder="Write your message…"
+                    placeholder={composerPlaceholder}
                   />
                 </PopoverAnchor>
                 {mentionPicker.popup}
               </Popover>
-              <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
+              <Popover open={!cannotCompose && emojiOpen} onOpenChange={setEmojiOpen}>
                 <PopoverTrigger asChild>
                   <Button
                     type="button"

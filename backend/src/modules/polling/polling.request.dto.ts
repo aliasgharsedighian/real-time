@@ -1,4 +1,5 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ChannelVisibility } from '@prisma/client';
 import { maxAlbumPhotos } from '../files-upload/upload.policy';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -6,6 +7,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsBoolean,
+  IsEnum,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -95,6 +97,23 @@ export class UpdateGroupRequestDto {
   @IsNotEmpty()
   @MaxLength(100)
   name: string;
+}
+
+export class ChannelSettingsDto extends UpdateGroupRequestDto {
+  @ApiProperty({ enum: ['PRIVATE', 'PUBLIC'] })
+  @IsEnum(ChannelVisibility)
+  visibility: ChannelVisibility;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  description?: string;
+}
+
+export class ChannelInviteParamsDto {
+  @IsUUID('4')
+  code: string;
 }
 
 export class AddGroupMembersRequestDto {

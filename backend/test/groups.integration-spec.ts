@@ -91,6 +91,10 @@ describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
         request(base)
           .patch(`/api/v1/realtime/${path}`)
           .auth(tokens[index], { type: 'bearer' }),
+      put: (path: string) =>
+        request(base)
+          .put(`/api/v1/realtime/${path}`)
+          .auth(tokens[index], { type: 'bearer' }),
       delete: (path: string) =>
         request(base)
           .delete(`/api/v1/realtime/${path}`)
@@ -130,6 +134,74 @@ describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
     chatIds.push(result.body.data.id);
     return result.body.data;
   }
+  it('enforces channel membership and publisher roles in HTTP, uploads and Socket.IO', async () => {
+    const docs = await request(base).get('/v1/documentations/openapi.json').expect(200);
+    expect(docs.body.paths['/api/v1/realtime/channels'].post.responses['201']).toBeDefined();
+    expect(docs.body.paths['/api/v1/realtime/channel-invites/{code}'].post.responses['200']).toBeDefined();
+    expect(docs.body.components.schemas.ChatWithMembers.properties.channelVisibility.enum).toEqual(['PRIVATE', 'PUBLIC']);
+
+    const settings = { name: 'Release notes', description: 'Project updates', visibility: 'PRIVATE' };
+    const created = await http().post('channels').send(settings).expect(201);
+    const chatId: number = created.body.data.id;
+    chatIds.push(chatId);
+    expect(created.body.data).toMatchObject({
+      channelVisibility: 'PRIVATE',
+      inviteCode: null,
+      participants: [{ userId: ids[0], role: 'OWNER' }],
+    });
+    const historyPath = `polling/${chatId}`;
+    const rosterPath = `groups/${chatId}/members`;
+    const adminPath = `channels/${chatId}/admins/${ids[1]}`;
+    const subscriber = await socket(1);
+    const outsider = await socket(2);
+    expect(await outsider.emitWithAck('chat:join', { chatId })).toMatchObject({ message: 'Not a participant' });
+    await http(2).get(historyPath).expect(403);
+    await http().post(rosterPath).send({ participant: [ids[1]] }).expect(201);
+    expect(await subscriber.emitWithAck('chat:join', { chatId })).toEqual({ chatId });
+
+    const payload = { chatId, content: 'First channel post' };
+    const received = once(subscriber, 'message:new');
+    await http().post('polling').send(payload).expect(201);
+    expect(await received).toMatchObject(payload);
+    expect(await subscriber.emitWithAck('message:send', payload)).toMatchObject({
+      message: 'Only channel owners and admins can publish.',
+    });
+    await http(1).post('polling').send(payload).expect(403);
+    await request(base).post(`/api/v1/files/chats/${chatId}/document`)
+      .auth(tokens[1], { type: 'bearer' }).attach('file', Buffer.from('release notes'), 'notes.txt').expect(403);
+    await http(1).put(adminPath).expect(403);
+
+    const promoted = once(subscriber, 'chat:updated');
+    await http().put(adminPath).expect(200);
+    expect(await promoted).toEqual({ chatId });
+    const draft = await request(base).post(`/api/v1/files/chats/${chatId}/document`)
+      .auth(tokens[1], { type: 'bearer' }).attach('file', Buffer.from('release notes'), 'notes.txt').expect(201);
+    const published = await subscriber.emitWithAck('message:send', { ...payload, attachmentId: draft.body.id });
+    expect(published).toMatchObject({ senderId: ids[1], attachments: [{ id: draft.body.id }] });
+    await http(1).post(rosterPath).send({ participant: [ids[3]] }).expect(201);
+    await http(3).get(historyPath).expect(200);
+    await http().delete(adminPath).expect(200);
+    await http(1).post('polling').send(payload).expect(403);
+    const removed = once(subscriber, 'chat:removed');
+    await http().delete(`${rosterPath}/${ids[1]}`).expect(200);
+    expect(await removed).toEqual({ chatId });
+    await http(1).get(historyPath).expect(403);
+    expect(await subscriber.emitWithAck('chat:join', { chatId })).toMatchObject({ message: 'Not a participant' });
+
+    const enabled = await http().patch(`channels/${chatId}`).send({ ...settings, visibility: 'PUBLIC' }).expect(200);
+    const invitePath = `channel-invites/${enabled.body.data.inviteCode}`;
+    const preview = await http(2).get(invitePath).expect(200);
+    expect(preview.body.data).toEqual({ name: settings.name, description: settings.description, subscribers: 2 });
+    const joins = await Promise.all([http(2).post(invitePath).expect(200), http(2).post(invitePath).expect(200)]);
+    expect(joins.map((join) => join.body.data)).toEqual([{ id: chatId }, { id: chatId }]);
+    expect(await prisma.chatParticipant.count({ where: { userId: ids[2], chatId } })).toBe(1);
+    await http(2).get(historyPath).expect(200);
+    await http().patch(`channels/${chatId}`).send(settings).expect(200);
+    await http(1).get(invitePath).expect(404);
+    await http(1).post(invitePath).expect(404);
+    await http(2).get(historyPath).expect(200);
+  });
+
   it('validates group inputs and keeps direct conversation reuse', async () => {
     await request(base)
       .post('/api/v1/realtime/polling/create-chat')

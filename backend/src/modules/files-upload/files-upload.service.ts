@@ -95,20 +95,24 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
       const storageKey = `media/${randomUUID()}`;
       output = join(uploadRoot(), storageKey);
       await rename(file.path, output);
-      const record = await this.saveWithinQuota(ownerId, file.size, (tx) => tx.uploadFile.create({
-        data: {
-          kind: 'DOCUMENT',
-          mimeType: 'application/octet-stream',
-          title: filename,
-          size: file.size,
-          width: 0,
-          height: 0,
-          storageKey,
-          ownerId,
-          chatId,
-        },
-        select: fileSelect,
-      }));
+      const record = await this.saveWithinQuota(ownerId, file.size, async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Chat" WHERE id = ${chatId} FOR SHARE`;
+        await requireWritableChat(tx, chatId, ownerId);
+        return tx.uploadFile.create({
+          data: {
+            kind: 'DOCUMENT',
+            mimeType: 'application/octet-stream',
+            title: filename,
+            size: file.size,
+            width: 0,
+            height: 0,
+            storageKey,
+            ownerId,
+            chatId,
+          },
+          select: fileSelect,
+        });
+      });
       saved = true;
       return record;
     } finally {
@@ -157,10 +161,14 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
             )
           : await this.processor.video(file.path, output);
       if (!avatar) {
-        const record = await this.saveWithinQuota(ownerId, metadata.size, (tx) => tx.uploadFile.create({
-          data: { ...metadata, storageKey, ownerId, chatId },
-          select: fileSelect,
-        }));
+        const record = await this.saveWithinQuota(ownerId, metadata.size, async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "Chat" WHERE id = ${chatId} FOR SHARE`;
+          await requireWritableChat(tx, chatId, ownerId);
+          return tx.uploadFile.create({
+            data: { ...metadata, storageKey, ownerId, chatId },
+            select: fileSelect,
+          });
+        });
         saved = true;
         return record;
       }

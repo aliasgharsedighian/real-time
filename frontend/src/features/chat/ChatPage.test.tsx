@@ -155,6 +155,22 @@ async function select(type = "video/mp4") {
   });
 }
 describe("chat attachments", () => {
+  it.each(["MEMBER", "ADMIN", "OWNER"])("shows the appropriate channel composer for %s", async (role) => {
+    mocks.chats.mockResolvedValue([]);
+    mocks.history.mockResolvedValue({
+      chat: { id: 3, isGroup: true, name: "Updates", channelVisibility: "PRIVATE", participants: [{ userId: 1, role }] },
+      messages: [{ id: 20, chatId: 3, senderId: 2, content: "Published update", createdAt: "2026-12-09T08:00:00Z" }],
+      users: [],
+      unreadIds: [],
+      nextPage: null,
+    });
+    setup();
+    await screen.findByText("Published update");
+    const composer = screen.getByPlaceholderText("Write a channel post…");
+    expect(composer.closest("form")?.hidden).toBe(role === "MEMBER");
+    expect(!!screen.queryByText("Only channel owners and admins can post.")).toBe(role === "MEMBER");
+  });
+
   it("shows sidebar search sections in order and opens the exact message in its chat", async () => {
     const term = "karish nemishe kard";
     const chat = { chatId: 3, title: "Alice", avatarId: null, isSaved: false, isDeleted: false };

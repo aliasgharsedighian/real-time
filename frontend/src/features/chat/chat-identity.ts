@@ -3,6 +3,14 @@ import type { Chat } from "./types";
 
 export const savedMessagesTitle = "Saved Messages";
 
+export function canPublish(chat: Pick<Chat, "channelVisibility">, role: Chat["myRole"]) {
+  return !chat.channelVisibility || role === "OWNER" || role === "ADMIN";
+}
+
+export function subscriberCount(count: number) {
+  return `${count} subscriber${count === 1 ? "" : "s"}`;
+}
+
 export function conversationKind(chat?: Pick<Chat, "savedOwnerId" | "isGroup">) {
   if (chat?.savedOwnerId) return "saved";
   if (chat?.isGroup) return "group";

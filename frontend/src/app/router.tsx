@@ -19,6 +19,7 @@ const StorageSubscriptionsPage = lazy(() => import("@/pages/StorageUsagePage").t
 const TicketsPage = lazy(() => import("@/features/support/TicketsPage"));
 const DevicesPage = lazy(() => import("@/features/profile/DevicesPage"));
 const ChatPage = lazy(() => import("@/features/chat/ChatPage"));
+const ChannelInvitePage = lazy(() => import("@/features/chat/ChannelInvitePage"));
 const CallsPage = lazy(() => import("@/features/calls/CallsPage"));
 const CallPage = lazy(() => import("@/features/calls/CallPage"));
 const NotFoundPage = lazy(() => import("@/pages/NotFoundPage"));
@@ -80,6 +81,7 @@ export const routes: RouteObject[] = [
               { path: "calls", element: <CallsPage /> },
               { path: "calls/active", element: <CallPage /> },
               { path: "websocket/:chatId", element: <ChatPage /> },
+              { path: "channels/join/:code", element: <ChannelInvitePage /> },
               { path: "*", element: <NotFoundPage /> },
             ],
           },

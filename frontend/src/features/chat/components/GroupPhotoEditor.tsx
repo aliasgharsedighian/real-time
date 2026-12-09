@@ -94,7 +94,7 @@ export function GroupPhotoEditor({
             ref={input}
             type="file"
             className="sr-only"
-            aria-label="Choose group photo"
+            aria-label={chat.channelVisibility ? "Choose channel photo" : "Choose group photo"}
             accept={policy.data?.imageMimeTypes.join(",")}
             disabled={pending || !policy.data}
             onChange={(event) => {

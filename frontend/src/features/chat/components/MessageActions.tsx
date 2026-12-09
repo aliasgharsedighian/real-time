@@ -25,7 +25,7 @@ import {
 } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { useChatList } from "../hooks/use-chat-list";
-import { chatTitle, deletedPeer } from "../chat-identity";
+import { canPublish, chatTitle, deletedPeer } from "../chat-identity";
 import { SavedMessagesAvatar } from "./SavedMessagesAvatar";
 import { errorMessage } from "@/shared/lib/api";
 import type { Message } from "../types";
@@ -345,7 +345,7 @@ export function ForwardDialog({
           <DialogTitle>
             Forward {count} message{count === 1 ? "" : "s"}
           </DialogTitle>
-          <DialogDescription>Choose a conversation or group.</DialogDescription>
+          <DialogDescription>Choose a conversation to forward to.</DialogDescription>
         </DialogHeader>
         <Input
           aria-label="Search forwarding destination"
@@ -362,7 +362,7 @@ export function ForwardDialog({
           )}
           {chats.data
             ?.filter((chat) =>
-              !deletedPeer(chat) && chatTitle(chat)
+              !deletedPeer(chat) && canPublish(chat, chat.myRole) && chatTitle(chat)
                 .toLocaleLowerCase()
                 .includes(query.toLocaleLowerCase()),
             )

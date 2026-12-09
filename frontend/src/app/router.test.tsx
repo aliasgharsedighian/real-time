@@ -7,6 +7,7 @@ import { authenticate, getCurrentUser, revokeSession } from "@/features/auth/api
 import { useSessionStore } from "@/features/auth/session-store";
 import { getHistory, getPinnedMessages } from "@/features/chat/api";
 import { getSocket } from "@/features/chat/socket";
+import { getChannelInvite, joinChannel } from "@/features/chat/channel-api";
 import { clearNotificationSession } from "@/features/notifications/browser-push";
 import { createTicket, listTickets, replyToTicket, ticketDetail } from "@/features/support/api";
 import { api } from "@/shared/lib/api";
@@ -38,6 +39,11 @@ vi.mock("@/features/chat/socket", () => {
   };
   return { getSocket: vi.fn(() => socket), disconnectSocket: vi.fn(), setSocketActive: vi.fn() };
 });
+vi.mock("@/features/chat/channel-api", async (original) => ({
+  ...await original<object>(),
+  getChannelInvite: vi.fn(),
+  joinChannel: vi.fn(),
+}));
 vi.mock("@/features/chat/api", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/features/chat/api")>(),
   getHistory: vi.fn(),
@@ -72,7 +78,7 @@ describe("application routes", () => {
     const router = createMemoryRouter(routes, { initialEntries: ["/dashboard"] });
     render(<Providers><RouterProvider router={router} /></Providers>);
     const opener = await screen.findByRole("button", { name: "Open BatGram menu" });
-    for (const [label, other] of [["Direct message", "New group"], ["New group", "Direct message"]]) {
+    for (const [label, other] of [["Direct message", "New group"], ["New group", "Direct message"], ["New channel", "New group"]]) {
       fireEvent.click(opener);
       const menu = screen.getByRole("dialog", { name: "BatGram menu" });
       fireEvent.click(within(menu).getByRole("button", { name: label }));
@@ -85,6 +91,27 @@ describe("application routes", () => {
     const combined = screen.getByRole("dialog", { name: "New conversation" });
     expect(within(combined).getByRole("button", { name: "Direct message" })).toBeTruthy();
     expect(within(combined).getByRole("button", { name: "New group" })).toBeTruthy();
+    expect(within(combined).getByRole("button", { name: "New channel" })).toBeTruthy();
+  });
+
+  it("previews a signed-in channel invite and opens the room after explicit join", async () => {
+    const code = "c478c1dd-2d97-4ed8-91ec-c8f5a67ac098";
+    useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
+    vi.mocked(getChannelInvite).mockResolvedValue({ name: "Updates", description: "Announcements", subscribers: 2 });
+    vi.mocked(joinChannel).mockResolvedValue({ id: 8 });
+    vi.mocked(getHistory).mockResolvedValue({
+      chat: { id: 8, isGroup: true, channelVisibility: "PUBLIC", name: "Updates", participants: [], createdAt: "" },
+      users: [], messages: [], unreadIds: [], nextPage: null,
+    });
+    const router = createMemoryRouter(routes, { initialEntries: [`/dashboard/channels/join/${code}`] });
+    render(<Providers><RouterProvider router={router} /></Providers>);
+    const button = await screen.findByRole("button", { name: "Join channel" });
+    expect(getCurrentUser).toHaveBeenCalled();
+    expect(getChannelInvite).toHaveBeenCalledWith(code, expect.any(AbortSignal));
+    expect(joinChannel).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/dashboard/websocket/8"));
+    expect(joinChannel).toHaveBeenCalledWith(code);
   });
 
   it("opens tickets from the sidebar, creates a typed ticket and follows up with just an image", async () => {

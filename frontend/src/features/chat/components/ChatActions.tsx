@@ -192,7 +192,7 @@ export function DeleteConversation({
   return (
     <DeleteOptions
       variant="chat"
-      title={chat.isGroup ? "Delete group chat" : "Delete chat"}
+      title={chat.channelVisibility ? "Delete channel" : chat.isGroup ? "Delete group chat" : "Delete chat"}
       description={
         <>Delete your conversation with <strong>{name}</strong>?</>
       }
@@ -487,7 +487,7 @@ export function ConversationActions({
               ...(canDelete
                 ? [
                     {
-                      label: chat.isGroup ? "Delete group" : "Delete chat",
+                      label: chat.channelVisibility ? "Delete channel" : chat.isGroup ? "Delete group" : "Delete chat",
                       icon: <Trash2 className="size-4" />,
                       destructive: true,
                       run: () => setConfirm(true),

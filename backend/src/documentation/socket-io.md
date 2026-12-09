@@ -38,7 +38,7 @@ Chat IDs and message IDs are positive integers. Call and attachment IDs are UUID
 | Event | Payload | Successful acknowledgement and behavior |
 | --- | --- | --- |
 | `session:renew` | `{ token }` | `{ ok: true }` for a valid access JWT for the same active account and session. A later expiry replaces the current deadline. Returns `{ ok: false }` for invalid tokens, other sessions or expired connections. |
-| `chat:list` | None | `ChatListEntry[]`. Includes the authenticated account’s private Saved Messages room and personal pending group mentions, unread group replies and unread reactions in direct or group chats. Also emits `chat:list` to the requesting socket. |
+| `chat:list` | None | `ChatListEntry[]`. Includes the authenticated account’s channels, private Saved Messages room and personal pending group mentions, unread group replies and unread reactions in direct or group chats. Channel entries include `channelVisibility`, `description`, `inviteCode` (non-null for active public invites), and `myRole`. Also emits `chat:list` to the requesting socket. |
 | `chat:join` | `{ chatId }` | `{ chatId }`. Requires membership. Emits `chat:joined` and replays active typing entries to the requester. A blocked direct conversation has no typing entries to replay. |
 | `chat:leave` | `{ chatId }` | `{ ok: true }`. Leaves the socket room and clears that socket's typing state. |
 | `chat:presence` | `{ chatId }` | Viewer-specific `PresenceSnapshot`. Requires membership. Also emits the snapshot to the requester. Deleted accounts are omitted. If either account has blocked the other, the viewer receives the masked projection for that peer. |
@@ -70,7 +70,7 @@ to 65,536 characters.
 | `error` | `{ message: string }` | Requesting socket |
 | `chat:list` | `ChatListEntry[]` | Requesting socket. Personally deleted conversations and messages are excluded from the list, previews and counts. |
 | `chat:joined` | `{ room: 'chat:<id>', chatId }` | Requesting socket |
-| `chat:updated` | `{ chatId, messageId? }` | Affected users' devices, including remaining members after account deletion. After a new text/media message is saved, `messageId` identifies it and the event excludes members who had blocked the sender. Without `messageId`, refresh the chat summary and revalidate room data. |
+| `chat:updated` | `{ chatId, messageId? }` | Affected users' devices, including remaining members after account deletion. After a new text/media message is saved, `messageId` identifies it and the event excludes members who had blocked the sender. Without `messageId`, refresh the chat summary and revalidate room data. Includes channel creation, metadata changes, membership changes and role changes. |
 | `session:expiring` | None | Sent to the current socket up to 60 seconds before its access JWT expires. Refresh over HTTP, then send `session:renew` on this connection. |
 | `session:revoked` | None | Sent to sockets whose sessions were revoked after the transaction commits. Logout and per-device revocation affect one session. Administrative suspension or a change to the account email/phone revokes all sessions and disconnects all its devices. The client clears its local session. |
 | `account:deleted` | None | All connected devices of the deleted account after deletion commits. Clear the session. The server then disconnects these sockets. |
@@ -110,6 +110,21 @@ it with the message window endpoint. Normal read receipts clear replies. To
 acknowledge reactions, send the supplied version to
 `PUT /api/v1/realtime/chats/:id/messages/:messageId/reactions/read` with the
 same account’s bearer token.
+
+### Channels
+
+Only current channel members can join the Socket.IO room with `chat:join`,
+receive channel posts, or send read receipts. A public web invite creates
+membership through HTTP before the client joins the socket room. Private
+channels require membership added by an owner or admin. Removal sends
+`chat:removed` to the removed account’s devices and evicts its sockets.
+
+`message:send` and `typing:start` additionally require the `OWNER` or
+`ADMIN` role. A subscriber receives the existing error acknowledgement
+`{ message: 'Only channel owners and admins can publish.' }` and a matching
+`error` event. Subscribers continue to receive `message:new` and to read
+normally. Adding or removing a subscriber changes the roster without
+emitting a membership activity post.
 
 ### Group mentions
 

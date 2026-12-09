@@ -164,8 +164,12 @@ export class ChatService {
     }));
   }
 
-  async ensureParticipant(chatId: number, userId: number): Promise<boolean> {
-    const participant = await this.prisma.chatParticipant.findFirst({
+  async ensureParticipant(
+    chatId: number,
+    userId: number,
+    db: Pick<Prisma.TransactionClient, 'chatParticipant'> = this.prisma,
+  ): Promise<boolean> {
+    const participant = await db.chatParticipant.findFirst({
       where: { chatId, userId, user: { deletedAt: null } },
       select: { id: true },
     });

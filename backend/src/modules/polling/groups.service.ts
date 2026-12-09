@@ -6,12 +6,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, type Message } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { ChatGateway } from '../../gateway/chat/gateway';
-import { lockChatAccounts, messageVisibilityForSend } from '../../gateway/chat/chat-access';
+import { lockActiveAccount, lockChatAccounts, messageVisibilityForSend } from '../../gateway/chat/chat-access';
 import { chatMemberUserSelect, chatUserSelect, messageInclude } from './message-include';
 import { resolveGroupMentions } from './message-mentions';
-import { CreateChatRequestDto } from './polling.request.dto';
+import { ChannelSettingsDto, CreateChatRequestDto } from './polling.request.dto';
 import { requireContactSpace } from '../admin/entitlements';
 
 const includeMembers = {
@@ -112,12 +113,108 @@ export class GroupsService {
       throw new BadRequestException('One or more users do not exist.');
   }
 
+  async createChannel(userId: number, dto: ChannelSettingsDto) {
+    const data = await this.prisma.$transaction(async (tx) => {
+      await lockActiveAccount(tx, userId);
+      return tx.chat.create({
+        data: {
+          isGroup: true,
+          name: dto.name,
+          description: dto.description?.trim() || null,
+          channelVisibility: dto.visibility,
+          inviteCode: dto.visibility === 'PUBLIC' ? randomUUID() : null,
+          participants: { create: { userId, role: 'OWNER' } },
+        },
+        include: includeMembers,
+      });
+    });
+    this.logs.record('info', 'channel.created', 'groups', { actorId: userId, chatId: data.id });
+    this.gateway.notifyChatChanged(data.id, [userId]);
+    return { data, message: 'Channel created' };
+  }
+
+  async updateChannel(chatId: number, userId: number, dto: ChannelSettingsDto) {
+    const data = await this.prisma.$transaction(async (tx) => {
+      const channel = await this.group(tx, chatId, userId);
+      if (!channel.channelVisibility) throw new NotFoundException('Channel unavailable.');
+      return tx.chat.update({
+        where: { id: chatId },
+        data: {
+          name: dto.name,
+          description: dto.description?.trim() || null,
+          channelVisibility: dto.visibility,
+          inviteCode: dto.visibility === 'PUBLIC' ? channel.inviteCode ?? randomUUID() : null,
+        },
+        include: includeMembers,
+      });
+    });
+    this.gateway.notifyChatChanged(chatId, data.participants.map((p) => p.userId));
+    return { data, message: 'Channel updated' };
+  }
+
+  async previewInvite(code: string) {
+    const channel = await this.prisma.chat.findUnique({
+      where: { inviteCode: code, channelVisibility: 'PUBLIC' },
+      select: { name: true, description: true, _count: { select: { participants: true } } },
+    });
+    if (!channel || !channel._count.participants)
+      throw new NotFoundException('Channel invitation unavailable.');
+    return {
+      data: { name: channel.name, description: channel.description, subscribers: channel._count.participants },
+      message: 'Invitation loaded',
+    };
+  }
+
+  async joinChannel(code: string, userId: number) {
+    const { chatId, users } = await this.prisma.$transaction(async (tx) => {
+      await lockActiveAccount(tx, userId);
+      const [channel] = await tx.$queryRaw<{ id: number }[]>`
+        SELECT id FROM "Chat"
+        WHERE "inviteCode" = ${code}::uuid AND "channelVisibility" = 'PUBLIC'
+        FOR UPDATE
+      `;
+      if (!channel) throw new NotFoundException('Channel invitation unavailable.');
+      const chatId = channel.id;
+      const participants = await tx.chatParticipant.findMany({
+        where: { chatId },
+        select: { userId: true, role: true },
+      });
+      if (!participants.some((p) => p.role === 'OWNER'))
+        throw new NotFoundException('Channel invitation unavailable.');
+      await tx.chatParticipant.upsert({
+        where: { userId_chatId: { userId, chatId } },
+        create: { userId, chatId },
+        update: { hidden: false },
+      });
+      return { chatId, users: [...new Set([userId, ...participants.map((p) => p.userId)])] };
+    });
+    this.gateway.notifyChatChanged(chatId, users);
+    return { data: { id: chatId }, message: 'Channel joined' };
+  }
+
+  async setChannelAdmin(chatId: number, userId: number, targetId: number, admin: boolean) {
+    const users = await this.prisma.$transaction(async (tx) => {
+      const channel = await this.group(tx, chatId, userId);
+      if (!channel.channelVisibility) throw new NotFoundException('Channel unavailable.');
+      const target = channel.participants.find((p) => p.userId === targetId);
+      if (!target) throw new NotFoundException('Subscriber not found.');
+      if (target.role === 'OWNER') throw new ForbiddenException('The owner’s role cannot be changed here.');
+      await tx.chatParticipant.update({
+        where: { id: target.id },
+        data: { role: admin ? 'ADMIN' : 'MEMBER' },
+      });
+      return channel.participants.map((p) => p.userId);
+    });
+    this.gateway.notifyChatChanged(chatId, users);
+    return { data: null, message: 'Channel role updated' };
+  }
+
   // Lock the group row so concurrent additions, removals and ownership changes stay consistent.
   private async group(
     tx: Prisma.TransactionClient,
     chatId: number,
     userId: number,
-    ownerOnly = true,
+    access: 'owner' | 'manager' | 'member' = 'owner',
   ) {
     await tx.$queryRaw`SELECT id FROM "Chat" WHERE id = ${chatId} FOR UPDATE`;
     const chat = await tx.chat.findUnique({
@@ -127,8 +224,11 @@ export class GroupsService {
     const member = chat?.participants.find((p) => p.userId === userId);
     if (!member) throw new NotFoundException('Conversation unavailable.');
     if (!chat!.isGroup) throw new BadRequestException('This is not a group.');
-    if (ownerOnly && member.role !== 'OWNER')
-      throw new ForbiddenException('Only the group owner can do this.');
+    const admin = !!chat!.channelVisibility && member.role === 'ADMIN';
+    if (access !== 'member' && member.role !== 'OWNER' && !(access === 'manager' && admin))
+      throw new ForbiddenException(chat!.channelVisibility
+        ? 'You do not have permission to manage this channel.'
+        : 'Only the group owner can do this.');
     return chat!;
   }
 
@@ -151,11 +251,11 @@ export class GroupsService {
   async add(chatId: number, userId: number, participants: number[]) {
     const { chat, events } = await this.prisma.$transaction(async (tx) => {
       await lockChatAccounts(tx, participants);
-      const group = await this.group(tx, chatId, userId);
+      const group = await this.group(tx, chatId, userId, 'manager');
       const added = [...new Set(participants)].filter(
         (id) => !group.participants.some((p) => p.userId === id),
       );
-      if (group.participants.length + added.length > 100)
+      if (!group.channelVisibility && group.participants.length + added.length > 100)
         throw new BadRequestException('Groups support up to 100 members.');
       await this.validateUsers(tx, added);
       await tx.chatParticipant.createMany({
@@ -166,6 +266,7 @@ export class GroupsService {
         include: includeMembers,
       });
       const events: Message[] = [];
+      if (chat.channelVisibility) return { chat, events };
       for (const id of added) {
         const member = chat.participants.find((p) => p.userId === id)!;
         events.push(
@@ -202,7 +303,7 @@ export class GroupsService {
 
   async remove(chatId: number, userId: number, targetId: number) {
     const { remaining, event } = await this.prisma.$transaction(async (tx) => {
-      const group = await this.group(tx, chatId, userId, userId !== targetId);
+      const group = await this.group(tx, chatId, userId, userId === targetId ? 'member' : 'manager');
       const target = group.participants.find((p) => p.userId === targetId);
       if (!target) throw new NotFoundException('Member not found.');
       if (target.role === 'OWNER' && userId !== targetId)
@@ -210,6 +311,15 @@ export class GroupsService {
       const others = group.participants
         .filter((p) => p.userId !== targetId)
         .sort((a, b) => a.id - b.id);
+      if (group.channelVisibility) {
+        const actor = group.participants.find((p) => p.userId === userId)!;
+        if (target.role === 'OWNER')
+          throw new ForbiddenException('Transfer ownership or delete the channel before leaving.');
+        if (actor.role === 'ADMIN' && target.role === 'ADMIN' && targetId !== userId)
+          throw new ForbiddenException('Only the owner can remove another admin.');
+        await tx.chatParticipant.delete({ where: { id: target.id } });
+        return { remaining: others.map((p) => p.userId), event: undefined };
+      }
       if (target.role === 'OWNER' && others.length) {
         await tx.chatParticipant.update({
           where: { id: others[0].id },
@@ -243,7 +353,7 @@ export class GroupsService {
       { actorId: userId, chatId, targetUserId: targetId },
     );
     this.gateway.removeChatMember(chatId, targetId);
-    this.gateway.broadcast(event);
+    if (event) this.gateway.broadcast(event);
     this.gateway.notifyChatChanged(chatId, remaining);
     return { data: null, message: 'Member left the group' };
   }
@@ -253,10 +363,18 @@ export class GroupsService {
       const group = await this.group(tx, chatId, userId);
       if (!group.participants.some((p) => p.userId === targetId))
         throw new BadRequestException('Choose an existing member.');
-      await tx.chatParticipant.updateMany({
-        where: { chatId },
-        data: { role: 'MEMBER' },
-      });
+      if (group.channelVisibility) {
+        if (userId === targetId) return group;
+        await tx.chatParticipant.update({
+          where: { userId_chatId: { userId, chatId } },
+          data: { role: 'ADMIN' },
+        });
+      } else {
+        await tx.chatParticipant.updateMany({
+          where: { chatId },
+          data: { role: 'MEMBER' },
+        });
+      }
       await tx.chatParticipant.update({
         where: { userId_chatId: { userId: targetId, chatId } },
         data: { role: 'OWNER' },

@@ -13,7 +13,7 @@ import { cp, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { extname, join } from 'node:path';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
-import { lockActiveAccount, lockChatAccounts, messageVisibilityForSend, requireUnblockedDirectChat, requireWritableChat } from '../../gateway/chat/chat-access';
+import { lockActiveAccount, lockChatAccounts, messageVisibilityForSend, requireChannelPublisher, requireUnblockedDirectChat, requireWritableChat } from '../../gateway/chat/chat-access';
 import { ChatGateway } from '../../gateway/chat/gateway';
 import { uploadRoot } from '../files-upload/upload.policy';
 import { DeletionScope } from './message-actions.dto';
@@ -384,6 +384,7 @@ export class MessageActionsService {
         });
         return { users: [userId], keys: [], personal: true };
       }
+      requireChannelPublisher(chat, member.role);
       if (chat.isGroup && member.role !== 'OWNER' &&
           messages.some((message) => message.senderId !== userId))
         throw new ForbiddenException('Only the group owner can delete other members’ messages for everyone.');

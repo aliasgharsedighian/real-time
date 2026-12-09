@@ -139,7 +139,7 @@ export class FilesUploadController {
   @Post('groups/:chatId/avatar')
   @UseInterceptors(QuotaUploadInterceptor)
   @DocumentEndpoint(
-    'Upload a group avatar within the owner storage quota and publish a photo activity message',
+    'Upload a group or channel avatar within the owner storage quota and publish a photo activity message',
     201,
     ref('Chat'),
     [400, 403, 413, 503],
@@ -155,7 +155,7 @@ export class FilesUploadController {
   }
   @Delete('groups/:chatId/avatar')
   @DocumentEndpoint(
-    'Remove a group avatar as owner and publish activity if a photo was set',
+    'Remove a group or channel avatar as owner and publish activity if a photo was set',
     200,
     ref('Chat'),
     [400, 403],
@@ -205,7 +205,7 @@ export class FilesUploadController {
   @Post('chats/:chatId/document')
   @UseInterceptors(QuotaUploadInterceptor)
   @DocumentEndpoint(
-    'Upload a draft document within the account storage quota',
+    'Upload a draft document in a writable conversation within the account storage quota',
     201,
     ref('Attachment'),
     [400, 403, 413],

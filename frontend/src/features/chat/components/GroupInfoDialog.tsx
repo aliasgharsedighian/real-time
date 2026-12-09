@@ -34,6 +34,7 @@ import {
 import type { ChatDetails } from "../types";
 import { GroupPhotoEditor } from "./GroupPhotoEditor";
 import { ContactPicker } from "./ContactPicker";
+import { ChannelInfo } from "./ChannelInfo";
 
 type Confirmation = {
   label: string;
@@ -56,12 +57,13 @@ export function GroupInfoDialog({
   const [localOpen, setLocalOpen] = useState(false);
   const open = controlledOpen ?? localOpen;
   const setOpen = onOpenChange ?? setLocalOpen;
+  const label = chat.channelVisibility ? "Channel info" : "Group info";
   return (
     <>
       {trigger ? (
         <button
           type="button"
-          aria-label="Group info"
+          aria-label={label}
           onClick={() => setOpen(true)}
           className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-2 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -71,20 +73,20 @@ export function GroupInfoDialog({
         <Button
           variant="ghost"
           size="sm"
-          aria-label="Group info"
+          aria-label={label}
           onClick={() => setOpen(true)}
         >
           <Users />
-          Group info
+          {label}
         </Button>
       )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl">
-          <GroupInfo
+          {chat.channelVisibility ? <ChannelInfo key={`${chat.id}:${open}`} chat={chat} onClose={() => setOpen(false)} /> : <GroupInfo
             key={`${chat.id}:${open}`}
             chat={chat}
             onClose={() => setOpen(false)}
-          />
+          />}
         </DialogContent>
       </Dialog>
     </>

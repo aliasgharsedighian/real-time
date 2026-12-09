@@ -18,7 +18,13 @@ const mocks = vi.hoisted(() => ({
   search: vi.fn(),
   remove: vi.fn(),
   transfer: vi.fn(),
+  saveChannel: vi.fn(),
+  setChannelAdmin: vi.fn(),
   userId: 1,
+}));
+vi.mock("../channel-api", () => ({
+  saveChannel: mocks.saveChannel,
+  setChannelAdmin: mocks.setChannelAdmin,
 }));
 vi.mock("@/features/auth/session-context", () => ({
   useSession: () => ({
@@ -116,7 +122,54 @@ beforeEach(() => {
   mocks.upload.mockResolvedValue({ ...chat, avatarId: "group-photo" });
   mocks.remove.mockResolvedValue(null);
   mocks.transfer.mockResolvedValue(chat);
+  mocks.saveChannel.mockResolvedValue({ id: 7 });
+  mocks.setChannelAdmin.mockResolvedValue(undefined);
 });
+
+describe("channel creation and subscriber management", () => {
+  const channel: ChatDetails = { ...chat, name: "Updates", channelVisibility: "PRIVATE" };
+
+  it("creates a public channel without requiring initial subscribers", async () => {
+    setup(<NewChatDialog open onOpenChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "New channel" }));
+    fireEvent.change(screen.getByLabelText("Channel name"), { target: { value: "  Updates  " } });
+    fireEvent.click(screen.getByRole("radio", { name: /Public/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Create channel" }));
+    await screen.findByText("Conversation opened");
+    expect(mocks.saveChannel).toHaveBeenCalledWith({ name: "Updates", description: "", visibility: "PUBLIC" });
+  });
+
+  it("adds a subscriber from the action beside the subscriber count", async () => {
+    setup(<GroupInfoDialog chat={channel} />);
+    fireEvent.click(screen.getByRole("button", { name: "Channel info" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add subscribers" }));
+    await select("bob", bob.email);
+    fireEvent.click(screen.getByRole("button", { name: "Add subscribers" }));
+    await waitFor(() => expect(mocks.add).toHaveBeenCalledWith(7, [3]));
+  });
+
+  it("opens promotion on right-click and removal on a stationary touch hold", async () => {
+    setup(<GroupInfoDialog chat={channel} />);
+    fireEvent.click(screen.getByRole("button", { name: "Channel info" }));
+    fireEvent.click(screen.getByRole("button", { name: "2 subscribers" }));
+    const row = screen.getByText(alice.email);
+    fireEvent.contextMenu(row);
+    fireEvent.click(await screen.findByRole("button", { name: "Promote to admin" }));
+    expect(mocks.setChannelAdmin).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Promote to admin" }));
+    await waitFor(() => expect(mocks.setChannelAdmin).toHaveBeenCalledWith(7, 2, true));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull());
+
+    fireEvent(row, Object.assign(new Event("pointerdown", { bubbles: true }), {
+      pointerType: "touch", isPrimary: true, clientX: 20, clientY: 20,
+    }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    expect(mocks.remove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith(7, 2));
+  });
+});
+
 describe("group conversation UX", () => {
   it("keeps people selected across searches, reviews the name and retries failed creation without losing inputs", async () => {
     mocks.create.mockRejectedValueOnce(new Error("Connection lost"));

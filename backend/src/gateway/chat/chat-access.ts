@@ -24,9 +24,11 @@ export async function requireWritableChat(
   const membership = await db.chatParticipant.findUnique({
     where: { userId_chatId: { userId, chatId }, user: { deletedAt: null, disabledAt: null } },
     select: {
+      role: true,
       chat: {
         select: {
           isGroup: true,
+          channelVisibility: true,
           savedOwnerId: true,
           participants: {
             where: { user: { deletedAt: { not: null } } },
@@ -39,9 +41,18 @@ export async function requireWritableChat(
   });
   if (!membership)
     throw new ForbiddenException('Conversation unavailable.');
+  requireChannelPublisher(membership.chat, membership.role);
   if (!membership.chat.isGroup && membership.chat.participants.length)
     throw new ForbiddenException('This conversation is read-only because the account was deleted.');
   return membership.chat;
+}
+
+export function requireChannelPublisher(
+  chat: { channelVisibility: string | null },
+  role: string,
+) {
+  if (chat.channelVisibility && role !== 'OWNER' && role !== 'ADMIN')
+    throw new ForbiddenException('Only channel owners and admins can publish.');
 }
 
 export async function directChatBlock(

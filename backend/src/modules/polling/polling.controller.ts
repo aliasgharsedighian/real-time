@@ -30,6 +30,7 @@ import {
   Delete,
   Controller,
   Get,
+  HttpCode,
   Param,
   Post,
   Query,
@@ -51,6 +52,8 @@ import { SidebarSearchService } from './sidebar-search.service';
 import { Throttle } from '@nestjs/throttler';
 import {
   CreateChatRequestDto,
+  ChannelInviteParamsDto,
+  ChannelSettingsDto,
   UpdateGroupRequestDto,
   AddGroupMembersRequestDto,
   GroupMemberParamsDto,
@@ -228,7 +231,7 @@ export class PollingController {
   }
   @Delete('realtime/chats/:id')
   @DocumentEndpoint(
-    'Hide a conversation for yourself or permanently delete it for all participants (group owner only)',
+    'Hide a conversation for yourself or permanently delete it for all participants (group or channel owner only)',
     200,
     envelope(nullData),
     [400, 403, 404],
@@ -270,7 +273,7 @@ export class PollingController {
   }
   @Delete('realtime/chats/:id/messages')
   @DocumentEndpoint(
-    'Hide messages for yourself or permanently delete them for everyone (group members can globally delete their own messages)',
+    'Hide messages for yourself or permanently delete them for everyone. Only publishers can delete for everyone in a channel. Non-owners of groups and channels can only globally delete their own messages',
     200,
     envelope(nullData),
     [400, 403, 404],
@@ -284,7 +287,7 @@ export class PollingController {
   }
   @Post('realtime/chats/:id/forward')
   @DocumentEndpoint(
-    'Forward messages or a photo to a writable chat, including Saved Messages. A direct block returns HTTP 403 with a message describing its direction. Group forwards exclude blocking members. Copied attachments count toward quota',
+    'Forward messages or a photo to a writable chat, including Saved Messages. Channel destinations require a publisher role. A direct block returns HTTP 403 with a message describing its direction. Group forwards exclude blocking members. Copied attachments count toward quota',
     201,
     envelope(array(ref('Message'))),
     [400, 403, 404, 413],
@@ -422,7 +425,7 @@ export class PollingController {
 
   @Post(routesV1.polling.message)
   @DocumentEndpoint(
-    'Send text, drafts or replies. A direct block returns HTTP 403 with a message describing its direction. Group delivery excludes members who blocked the sender. Current group members can be mentioned by handle',
+    'Send text, drafts or replies. Channels require an owner or admin. A direct block returns HTTP 403 with a message describing its direction. Group delivery excludes members who blocked the sender. Current group members can be mentioned by handle',
     201,
     envelope(ref('Message'), 201),
     [400, 403],
@@ -447,9 +450,48 @@ export class PollingController {
     return result;
   }
 
+  @Post('realtime/channels')
+  @DocumentEndpoint('Create a channel as its owner', 201, envelope(ref('ChatWithMembers')), [400])
+  createChannel(@GetUser() user: User, @Body() body: ChannelSettingsDto) {
+    return this.groups.createChannel(user.id, body);
+  }
+
+  @Patch('realtime/channels/:id')
+  @DocumentEndpoint('Update channel name, description and visibility as owner', 200, envelope(ref('ChatWithMembers')), [400, 403, 404])
+  updateChannel(@Param() params: GetChatByIdParamsDto, @GetUser() user: User, @Body() body: ChannelSettingsDto) {
+    return this.groups.updateChannel(params.id, user.id, body);
+  }
+
+  @Get('realtime/channel-invites/:code')
+  @ApiParam({ name: 'code', schema: { type: 'string', format: 'uuid' } })
+  @DocumentEndpoint('Preview a public channel invitation', 200, envelope(ref('ChannelInvite')), [400, 404], { noStore: true })
+  previewChannel(@Param() params: ChannelInviteParamsDto) {
+    return this.groups.previewInvite(params.code);
+  }
+
+  @Post('realtime/channel-invites/:code')
+  @HttpCode(200)
+  @ApiParam({ name: 'code', schema: { type: 'string', format: 'uuid' } })
+  @DocumentEndpoint('Join a public channel using an invitation link', 200, envelope(object({ id: integer })), [400, 404])
+  joinChannel(@Param() params: ChannelInviteParamsDto, @GetUser() user: User) {
+    return this.groups.joinChannel(params.code, user.id);
+  }
+
+  @Put('realtime/channels/:id/admins/:userId')
+  @DocumentEndpoint('Promote an existing subscriber to admin as owner', 200, envelope(nullData), [400, 403, 404])
+  promoteChannelAdmin(@Param() params: GroupMemberParamsDto, @GetUser() user: User) {
+    return this.groups.setChannelAdmin(params.id, user.id, params.userId, true);
+  }
+
+  @Delete('realtime/channels/:id/admins/:userId')
+  @DocumentEndpoint('Revoke an admin role as channel owner', 200, envelope(nullData), [400, 403, 404])
+  demoteChannelAdmin(@Param() params: GroupMemberParamsDto, @GetUser() user: User) {
+    return this.groups.setChannelAdmin(params.id, user.id, params.userId, false);
+  }
+
   @Patch('realtime/groups/:id')
   @DocumentEndpoint(
-    'Rename a group as owner',
+    'Rename a group or channel as owner',
     200,
     envelope(ref('ChatWithMembers')),
     [400, 403, 404],
@@ -464,7 +506,7 @@ export class PollingController {
 
   @Post('realtime/groups/:id/members')
   @DocumentEndpoint(
-    'Add enabled accounts to a group as owner',
+    'Add enabled accounts as group owner or channel owner or admin',
     201,
     envelope(ref('ChatWithMembers')),
     [400, 403, 404],
@@ -479,7 +521,7 @@ export class PollingController {
 
   @Delete('realtime/groups/:id/members/:userId')
   @DocumentEndpoint(
-    'Remove a member as owner or leave a group',
+    'Remove a member as owner or channel admin, or leave. Admins may remove subscribers. Channel owners must transfer ownership before leaving',
     200,
     envelope(nullData),
     [400, 403, 404],
@@ -490,7 +532,7 @@ export class PollingController {
 
   @Post('realtime/groups/:id/owner/:userId')
   @DocumentEndpoint(
-    'Transfer group ownership to a member',
+    'Transfer group or channel ownership to a member. The previous channel owner becomes an admin',
     201,
     envelope(ref('ChatWithMembers')),
     [400, 403, 404],

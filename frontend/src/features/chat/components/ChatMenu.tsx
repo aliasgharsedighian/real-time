@@ -1,4 +1,4 @@
-import { Bookmark, Headphones, Menu, MessageCircle, Moon, Phone, Settings, UserRound, Users, UsersRound, X } from "lucide-react";
+import { Bookmark, Headphones, Megaphone, Menu, MessageCircle, Moon, Phone, Settings, UserRound, Users, UsersRound, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { DashboardLink } from "@/app/dashboard-navigation";
 import { useSession } from "@/features/auth/session-context";
@@ -20,12 +20,12 @@ export function ChatMenu({
   openConversation,
 }: {
   savedChatId?: number;
-  openConversation?: (mode: "direct" | "group") => void;
+  openConversation?: (mode: "direct" | "group" | "channel") => void;
 }) {
   const { user } = useSession();
   const { theme, toggleTheme } = useTheme();
   const name = displayName(user);
-  const nextMode = useRef<"direct" | "group" | undefined>(undefined);
+  const nextMode = useRef<Parameters<NonNullable<typeof openConversation>>[0] | undefined>(undefined);
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [dismissOffset, setDismissOffset] = useState(0);
@@ -113,6 +113,11 @@ export function ChatMenu({
             <SheetClose asChild>
               <button type="button" className={menuRow} onClick={() => { nextMode.current = "group"; }}>
                 <UsersRound />New group
+              </button>
+            </SheetClose>
+            <SheetClose asChild>
+              <button type="button" className={menuRow} onClick={() => { nextMode.current = "channel"; }}>
+                <Megaphone />New channel
               </button>
             </SheetClose>
             <SheetClose asChild>

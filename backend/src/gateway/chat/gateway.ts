@@ -355,13 +355,21 @@ export class ChatGateway implements OnGatewayInit {
     @MessageBody() payload: { chatId: number },
   ) {
     try {
-      await this.participant(client, payload?.chatId);
-      const room = `chat:${payload.chatId}`;
-      await client.join(room);
-      client.emit('chat:joined', { room, chatId: payload.chatId });
-      for (const entry of this.chatTyping.snapshot(payload.chatId))
-        client.emit('typing:start', entry);
-      return { chatId: payload.chatId };
+      const userId = this.userId(client);
+      const chatId = payload?.chatId;
+      if (!Number.isSafeInteger(chatId) || chatId <= 0) throw new Error('Not a participant');
+      const room = `chat:${chatId}`;
+      // Keep socket admission ordered with membership removal.
+      return await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Chat" WHERE id = ${chatId} FOR SHARE`;
+        if (!(await this.chatService.ensureParticipant(chatId, userId, tx)))
+          throw new Error('Not a participant');
+        await client.join(room);
+        client.emit('chat:joined', { room, chatId });
+        for (const entry of this.chatTyping.snapshot(chatId))
+          client.emit('typing:start', entry);
+        return { chatId };
+      });
     } catch (error) {
       return this.failure(client, error, 'chat:join');
     }

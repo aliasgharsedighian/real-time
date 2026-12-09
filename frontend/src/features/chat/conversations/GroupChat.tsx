@@ -5,6 +5,7 @@ import { displayName } from "@/shared/lib/types";
 import { ChatRoom, type ChatViewProps, type MessageLayoutContext } from "../ChatRoom";
 import { UserInfoDialog } from "../components/UserInfoDialog";
 import type { Message } from "../types";
+import { canPublish } from "../chat-identity";
 
 function groupMessageLayout({
   message, previous, next, firstUnread, day, own, sender,
@@ -49,9 +50,12 @@ export function GroupChat(props: ChatViewProps) {
   const chat = history.data?.chat;
   const title = chat?.name;
   const name = title || "Group";
-  const role = inboxChat?.myRole ?? chat?.participants?.find((member) => member.userId === user?.id)?.role;
+  const role = chat?.participants?.find((member) => member.userId === user?.id)?.role ?? inboxChat?.myRole;
+  const channel = chat?.channelVisibility;
+  const readOnly = !!chat && !canPublish(chat, role);
 
   function everyoneLabel(ids: number[]) {
+    if (readOnly) return undefined;
     const ownsAllMessages = ids.every((id) =>
       history.data?.messages.some((message) => message.id === id && message.senderId === user?.id),
     );
@@ -62,10 +66,23 @@ export function GroupChat(props: ChatViewProps) {
     <ChatRoom
       chatId={chatId}
       history={history}
+      readOnly={readOnly}
+      composerNotice={readOnly ? "Only channel owners and admins can post." : undefined}
+      composerPlaceholder={channel ? "Write a channel post…" : undefined}
       attention={inboxChat?.attention}
-      messageLayout={groupMessageLayout}
+      messageLayout={channel ? ({ message, previous, next, firstUnread, day }) => {
+        function samePostRun(neighbor?: Message) {
+          return !!neighbor && (!neighbor.kind || neighbor.kind === "TEXT") &&
+            localDateKey(neighbor.createdAt) === day;
+        }
+        return {
+          continues: next?.id !== firstUnread && samePostRun(next),
+          senderName: message.id === firstUnread || !samePostRun(previous) ? name : undefined,
+          avatar: null,
+        };
+      } : groupMessageLayout}
       mentionParticipants={inboxChat?.participants ?? history.data?.users}
-      searchTitle={title || "This group"}
+      searchTitle={title || (channel ? "This channel" : "This group")}
       deletionOptions={{
         description: <>Delete from your chat with <strong>{name}</strong>?</>,
         avatar: { name, avatarId: chat?.avatarId },

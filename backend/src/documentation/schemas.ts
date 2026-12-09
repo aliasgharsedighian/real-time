@@ -38,7 +38,7 @@ export const envelope = (data: Schema, status?: number, field = 'statusCode') =>
   });
 
 const role = { type: 'string', enum: ['USER', 'ADMIN'] };
-const memberRole = { type: 'string', enum: ['OWNER', 'MEMBER'] };
+const memberRole = { type: 'string', enum: ['OWNER', 'ADMIN', 'MEMBER'] };
 const profileSummary = {
   id: integer,
   firstname: nullable(text),
@@ -66,6 +66,9 @@ const chatUser = object({
   ),
 });
 const chat = {
+  channelVisibility: nullable({ type: 'string', enum: ['PRIVATE', 'PUBLIC'] }),
+  description: nullable(text),
+  inviteCode: nullable(uuid),
   id: integer,
   isGroup: boolean,
   savedOwnerId: nullable(integer),
@@ -196,6 +199,7 @@ export const schemas = {
     muted: boolean,
     user: component('ChatMemberUser'),
   }),
+  ChannelInvite: object({ name: text, description: nullable(text), subscribers: integer }),
   Chat: object(chat),
   ChatWithMembers: object({
     ...chat,

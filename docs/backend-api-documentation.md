@@ -81,6 +81,12 @@ kaf. PostgreSQL trigram word similarity also allows approximate matches.
 Invalid input returns 400, an invalid session returns 401, rate-limited
 requests return 429 and a database statement timeout returns 503.
 
+## Channels
+
+See the [channel contract](channels.md) for channel creation and settings,
+public invite preview and join, publisher roles, member administration and
+the authorization rules for existing message and file routes.
+
 ## Group mentions
 
 Sending through `POST /api/v1/realtime/polling` or `message:send` resolves

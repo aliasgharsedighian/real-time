@@ -9,7 +9,7 @@ import { displayName } from "@/shared/lib/types";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { chatKeys } from "../api";
-import { conversationKind, savedMessagesTitle } from "../chat-identity";
+import { conversationKind, savedMessagesTitle, subscriberCount } from "../chat-identity";
 import { useMessageSearch } from "../message-search-context";
 import type { ChatDetails, History } from "../types";
 import { ChatHeaderActions } from "./ChatActions";
@@ -91,12 +91,13 @@ function GroupChatHeader({ chat }: { chat: ChatDetails }) {
             <IdentityAvatar avatarId={chat.avatarId} name={title} className="size-10" />
             <div className="min-w-0">
               <h1 className="truncate text-sm font-semibold">{title}</h1>
-              <ChatStatus chatId={chat.id} groupLabel={`${chat.participants.length} members · Group info`} />
+              {chat.channelVisibility ? <p className="text-xs text-muted-foreground">{subscriberCount(chat.participants.length)}</p>
+                : <ChatStatus chatId={chat.id} groupLabel={`${chat.participants.length} members · Group info`} />}
             </div>
           </>
         )}
       />
-      <HeaderActions chat={chat} infoLabel="View group info" onViewProfile={() => setInfoOpen(true)} />
+      <HeaderActions chat={chat} infoLabel={chat.channelVisibility ? "View channel info" : "View group info"} onViewProfile={() => setInfoOpen(true)} />
     </>
   );
 }

@@ -34,6 +34,7 @@ export class DeleteAccountService {
         select: {
           id: true,
           isGroup: true,
+          channelVisibility: true,
           participants: {
             orderBy: { id: 'asc' },
             select: { id: true, userId: true, role: true },
@@ -47,11 +48,14 @@ export class DeleteAccountService {
         if (!member) continue;
         const remaining = chat.participants.filter((p) => p.userId !== userId);
         if (chat.isGroup) {
-          if (member.role === 'OWNER' && remaining.length)
-            await tx.chatParticipant.update({
-              where: { id: remaining[0].id },
-              data: { role: 'OWNER' },
-            });
+          if (member.role === 'OWNER') {
+            const successor = (chat.channelVisibility && remaining.find((p) => p.role === 'ADMIN')) || remaining[0];
+            if (successor) {
+              await tx.chatParticipant.update({ where: { id: successor.id }, data: { role: 'OWNER' } });
+            } else if (chat.channelVisibility) {
+              await tx.chat.update({ where: { id: chat.id }, data: { inviteCode: null } });
+            }
+          }
           await tx.chatParticipant.delete({ where: { id: member.id } });
         }
         changed.push({ chatId: chat.id, userIds: remaining.map((p) => p.userId) });

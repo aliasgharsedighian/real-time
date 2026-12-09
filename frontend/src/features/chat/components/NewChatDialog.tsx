@@ -17,6 +17,11 @@ import { errorMessage } from "@/shared/lib/api";
 import { useSessionStore } from "@/features/auth/session-store";
 import { chatKeys, createChat } from "../api";
 import { ContactPicker } from "./ContactPicker";
+import { ChannelSettingsForm } from "./ChannelSettingsForm";
+import { saveChannel, type ChannelSettings } from "../channel-api";
+import { Megaphone } from "lucide-react";
+
+type ConversationMode = "direct" | "group" | "channel";
 
 export function NewChatDialog({
   open,
@@ -26,7 +31,7 @@ export function NewChatDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  fixedMode?: "direct" | "group";
+  fixedMode?: ConversationMode;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
@@ -47,7 +52,7 @@ function NewConversation({
   fixedMode,
 }: {
   onClose: () => void;
-  fixedMode?: "direct" | "group";
+  fixedMode?: ConversationMode;
 }) {
   const [mode, setMode] = useState(fixedMode ?? "direct");
   const [step, setStep] = useState<"people" | "details">("people");
@@ -57,8 +62,8 @@ function NewConversation({
   const cache = useQueryClient();
   const navigate = useDashboardNavigate();
   const creation = useMutation({
-    mutationFn: () =>
-      createChat(
+    mutationFn: (settings?: ChannelSettings) =>
+      settings ? saveChannel(settings) : createChat(
         selected.map((u) => u.id),
         "",
         mode === "group" ? { name: name.trim() } : undefined,
@@ -69,6 +74,26 @@ function NewConversation({
       navigate(`/dashboard/websocket/${chat.id}`);
     },
   });
+  if (mode === "channel") {
+    return (
+      <>
+        <DialogHeader>
+          <DialogTitle>New channel</DialogTitle>
+          <DialogDescription>Publish posts and files for your subscribers.</DialogDescription>
+        </DialogHeader>
+        <ChannelSettingsForm
+          pending={creation.isPending}
+          submitLabel="Create channel"
+          onBack={fixedMode ? undefined : () => {
+            creation.reset();
+            setMode("direct");
+          }}
+          onSubmit={(settings) => creation.mutate(settings)}
+        />
+        {creation.isError && <p role="alert" className="text-sm text-destructive">{errorMessage(creation.error)}</p>}
+      </>
+    );
+  }
   return (
     <>
       <DialogHeader>
@@ -80,16 +105,16 @@ function NewConversation({
             ? "Choose a name everyone will recognize. You can change it later."
             : fixedMode === "group" ? "Choose members for your group."
               : fixedMode === "direct" ? "Choose a contact to message privately."
-                : "Start a private chat or bring your people together in a group."}
+                : "Start a chat, create a group, or publish to a channel."}
         </DialogDescription>
       </DialogHeader>
       {step === "people" ? (
         <>
           {!fixedMode && <div
-            className="grid grid-cols-2 gap-2"
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3"
             aria-label="Conversation type"
           >
-            {(["direct", "group"] as const).map((value) => (
+            {(["direct", "group", "channel"] as const).map((value) => (
               <Button
                 key={value}
                 variant={mode === value ? "default" : "outline"}
@@ -101,8 +126,8 @@ function NewConversation({
                 }}
                 disabled={creation.isPending}
               >
-                {value === "direct" ? <MessageCircle /> : <Users />}
-                {value === "direct" ? "Direct message" : "New group"}
+                {value === "direct" ? <MessageCircle /> : value === "group" ? <Users /> : <Megaphone />}
+                {value === "direct" ? "Direct message" : value === "group" ? "New group" : "New channel"}
               </Button>
             ))}
           </div>}
