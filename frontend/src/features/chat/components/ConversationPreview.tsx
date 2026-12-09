@@ -119,7 +119,7 @@ export function ConversationPreview({
                 aria-label="Preview messages"
                 className="h-full overflow-y-auto overscroll-contain px-4 pt-3 pb-14 [overflow-anchor:none]"
               >
-                <div ref={content} className="space-y-2">
+                <div ref={content} className={chat.channelVisibility ? "space-y-4" : "space-y-2"}>
                   {history.isPending && (
                     <p role="status" className="text-sm text-muted-foreground">
                       Loading messages…
@@ -190,7 +190,7 @@ export function ConversationPreview({
                           <div
                             className={`max-w-[88%] min-w-0 space-y-1 rounded-2xl px-3 py-2 text-sm ${own ? "message-own" : "message-incoming"}`}
                           >
-                            {chat.isGroup && !own && (
+                            {chat.isGroup && !chat.channelVisibility && !own && (
                               <p className="text-xs font-semibold text-brand">
                                 {displayName(message.sender)}
                               </p>

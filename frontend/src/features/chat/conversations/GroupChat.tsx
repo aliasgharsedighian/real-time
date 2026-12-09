@@ -70,17 +70,7 @@ export function GroupChat(props: ChatViewProps) {
       composerNotice={readOnly ? "Only channel owners and admins can post." : undefined}
       composerPlaceholder={channel ? "Write a channel post…" : undefined}
       attention={inboxChat?.attention}
-      messageLayout={channel ? ({ message, previous, next, firstUnread, day }) => {
-        function samePostRun(neighbor?: Message) {
-          return !!neighbor && (!neighbor.kind || neighbor.kind === "TEXT") &&
-            localDateKey(neighbor.createdAt) === day;
-        }
-        return {
-          continues: next?.id !== firstUnread && samePostRun(next),
-          senderName: message.id === firstUnread || !samePostRun(previous) ? name : undefined,
-          avatar: null,
-        };
-      } : groupMessageLayout}
+      messageLayout={channel ? () => ({ avatar: null }) : groupMessageLayout}
       mentionParticipants={inboxChat?.participants ?? history.data?.users}
       searchTitle={title || (channel ? "This channel" : "This group")}
       deletionOptions={{

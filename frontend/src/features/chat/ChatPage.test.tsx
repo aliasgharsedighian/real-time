@@ -159,13 +159,18 @@ describe("chat attachments", () => {
     mocks.chats.mockResolvedValue([]);
     mocks.history.mockResolvedValue({
       chat: { id: 3, isGroup: true, name: "Updates", channelVisibility: "PRIVATE", participants: [{ userId: 1, role }] },
-      messages: [{ id: 20, chatId: 3, senderId: 2, content: "Published update", createdAt: "2026-12-09T08:00:00Z" }],
+      messages: [
+        { id: 20, chatId: 3, senderId: 2, content: "Published update", createdAt: "2026-12-09T08:00:00Z" },
+        { id: 21, chatId: 3, senderId: 2, content: "Next update", createdAt: "2026-12-09T08:01:00Z" },
+      ],
       users: [],
       unreadIds: [],
       nextPage: null,
     });
     setup();
-    await screen.findByText("Published update");
+    const firstPost = await screen.findByText("Published update");
+    expect(firstPost.closest("[data-message-id]")?.firstElementChild?.classList.contains("mb-4")).toBe(true);
+    expect(within(screen.getByRole("log")).queryByText("Updates")).toBeNull();
     const composer = screen.getByPlaceholderText("Write a channel post…");
     expect(composer.closest("form")?.hidden).toBe(role === "MEMBER");
     expect(!!screen.queryByText("Only channel owners and admins can post.")).toBe(role === "MEMBER");
