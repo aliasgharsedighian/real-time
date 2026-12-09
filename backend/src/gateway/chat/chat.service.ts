@@ -78,7 +78,7 @@ export class ChatService {
           where: visibleMessages(userId),
           orderBy: { createdAt: 'desc' },
           take: 1,
-          include: { attachments: messageAttachments, sender: { select: chatUserSelect } },
+          include: { attachments: messageAttachments, sender: { select: chatUserSelect }, channelPost: messageInclude.channelPost },
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -215,7 +215,7 @@ export class ChatService {
     return this.prisma.$transaction(async (tx) => {
       await lockActiveAccount(tx, senderId);
       await tx.$queryRaw`SELECT id FROM "Chat" WHERE id = ${chatId} FOR UPDATE`;
-      await requireWritableChat(tx, chatId, senderId);
+      const chat = await requireWritableChat(tx, chatId, senderId);
       const hiddenFor = await messageVisibilityForSend(tx, chatId, senderId);
       if (
         replyToId !== undefined &&
@@ -240,6 +240,7 @@ export class ChatService {
       const message = await tx.message.create({
         data: {
           content, chatId, senderId, replyToId, replyToPhotoId, hiddenFor,
+          channelViewCount: chat.channelVisibility ? 0 : null,
           mentions: mentions.length ? { createMany: { data: mentions } } : undefined,
         },
       });
@@ -283,6 +284,47 @@ export class ChatService {
       }))
     )
       throw new ForbiddenException('Conversation unavailable.');
+  }
+
+  async recordChannelViews(userId: number, chatId: number, messageIds: number[]) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockReadMembership(tx, userId, chatId);
+      const visible = await tx.message.findMany({
+        where: {
+          id: { in: messageIds },
+          chatId,
+          kind: 'TEXT',
+          ...visibleMessages(userId),
+          OR: [{ channelViewCount: { not: null } }, { channelPostId: { not: null } }],
+        },
+        select: { id: true, channelPostId: true },
+      });
+      if (!visible.length) return { views: [], changed: [] };
+      const postIds = [...new Set(visible.map((row) => row.channelPostId ?? row.id))];
+      // Take origin locks in a consistent order, including for different copies of the same post.
+      const posts = await tx.$queryRaw<{ postId: number; viewCount: number }[]>`
+        SELECT id AS "postId", "channelViewCount" AS "viewCount"
+        FROM "Message"
+        WHERE id IN (${Prisma.join(postIds)}) AND "channelViewCount" IS NOT NULL
+        ORDER BY id FOR NO KEY UPDATE
+      `;
+      if (!posts.length) return { views: [], changed: [] };
+      const changed = await tx.$queryRaw<{ postId: number; viewCount: number }[]>`
+        WITH new_views AS (
+          INSERT INTO "ChannelPostView" ("postId", "userId")
+          SELECT id, ${userId} FROM "Message" WHERE id IN (${Prisma.join(posts.map(({ postId }) => postId))})
+          ON CONFLICT ("postId", "userId") DO NOTHING
+          RETURNING "postId"
+        )
+        UPDATE "Message" post
+        SET "channelViewCount" = post."channelViewCount" + 1
+        FROM new_views
+        WHERE post.id = new_views."postId"
+        RETURNING post.id AS "postId", post."channelViewCount" AS "viewCount"
+      `;
+      const counts = new Map(changed.map((entry) => [entry.postId, entry]));
+      return { views: posts.map((post) => counts.get(post.postId) ?? post), changed };
+    });
   }
 
   async markMessagesReadThrough(

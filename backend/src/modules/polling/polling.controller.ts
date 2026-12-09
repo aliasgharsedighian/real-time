@@ -287,7 +287,7 @@ export class PollingController {
   }
   @Post('realtime/chats/:id/forward')
   @DocumentEndpoint(
-    'Forward messages or a photo to a writable chat, including Saved Messages. Channel destinations require a publisher role. A direct block returns HTTP 403 with a message describing its direction. Group forwards exclude blocking members. Copied attachments count toward quota',
+    'Forward messages or a photo to a writable chat, including Saved Messages. A forwarded channel post shares its source view count. Channel destinations require a publisher role. A direct block returns HTTP 403 with a message describing its direction. Group forwards exclude blocking members. Copied attachments count toward quota',
     201,
     envelope(array(ref('Message'))),
     [400, 403, 404, 413],

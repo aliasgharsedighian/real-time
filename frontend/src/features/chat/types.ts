@@ -51,6 +51,9 @@ export interface Message {
   editedAt?: string | null;
   forwarded?: boolean;
   forwardedFromId?: number | null;
+  channelPostId?: number | null;
+  channelViewCount?: number | null;
+  channelPost?: { channelViewCount: number | null } | null;
   forwardedFrom?: User | null;
   savedFrom?: { id: number; chatId: number } | null;
   replyToId?: number | null;

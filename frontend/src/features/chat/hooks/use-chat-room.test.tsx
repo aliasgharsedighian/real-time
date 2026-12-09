@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { SessionContext } from "@/features/auth/session-context";
 import { useSessionStore } from "@/features/auth/session-store";
 import { useChatRoom } from "./use-chat-room";
+import { useChannelViews } from "./use-channel-views";
 import { chatKeys } from "../api";
 import type { History, Message } from "../types";
 
@@ -280,6 +281,46 @@ describe("chat room events", () => {
       userId: 1,
       messageIds: [8],
     });
+  });
+  it("reports views only for visible channel copies and keeps newer shared totals", async () => {
+    vi.useFakeTimers();
+    try {
+      const root = document.createElement("div");
+      const copy = document.createElement("div");
+      copy.dataset.messageId = "8";
+      root.append(copy);
+      const post: Message = {
+        id: 8, chatId: 7, senderId: 1, content: "Forwarded", createdAt: "2026-12-09T08:00:00Z",
+        channelPostId: 5, channelPost: { channelViewCount: 2 },
+      };
+      fake.emitWithAck.mockReset().mockResolvedValue([{ postId: 5, viewCount: 3 }]);
+      const container = { current: root };
+      const messages = [post];
+      const { result, unmount } = renderHook(() => useChannelViews(7, container, messages));
+      expect(result.current(post)).toBe(2);
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+      act(() => fake.intersect([{ target: copy, isIntersecting: true }]));
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      expect(fake.emitWithAck).not.toHaveBeenCalled();
+
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      expect(fake.emitWithAck).toHaveBeenCalledExactlyOnceWith("message:view", { chatId: 7, messageIds: [8] });
+      expect(result.current(post)).toBe(3);
+
+      act(() => {
+        fake.handlers.get("message:views")!({ postId: 5, viewCount: 4 } as never);
+        fake.handlers.get("message:views")!({ postId: 5, viewCount: 3 } as never);
+        fake.intersect([{ target: copy, isIntersecting: true }]);
+      });
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      expect(result.current(post)).toBe(4);
+      expect(fake.emitWithAck).toHaveBeenCalledTimes(1);
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("does not acknowledge reading a message in a hidden tab", () => {
     mount();

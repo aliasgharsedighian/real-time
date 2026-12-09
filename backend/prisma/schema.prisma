@@ -48,6 +48,7 @@ model User {
   mentions MessageMention[]
   forwardedMessages Message[] @relation("ForwardOrigin")
   messageReadStatuses MessageReadStatus[] 
+  channelPostViews ChannelPostView[]
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
   lastSeenAt  DateTime?
@@ -177,6 +178,11 @@ model Message {
   savedFromId Int?
   savedFrom Message? @relation("SavedMessageSource", fields: [savedFromId], references: [id], onDelete: SetNull)
   savedCopies Message[] @relation("SavedMessageSource")
+  channelPostId Int?
+  channelPost Message? @relation("ChannelPostForward", fields: [channelPostId], references: [id], onDelete: SetNull)
+  channelForwards Message[] @relation("ChannelPostForward")
+  channelViewCount Int?
+  channelViews ChannelPostView[]
   replyToId Int?
   replyToPhotoId String?
   replyTo Message? @relation("Replies", fields: [replyToId], references: [id], onDelete: SetNull)
@@ -195,8 +201,19 @@ model Message {
 
   @@index([replyToId])
   @@index([savedFromId])
+  @@index([channelPostId])
   @@index([chatId, id])
   @@index([chatId, createdAt, id])
+}
+
+model ChannelPostView {
+  postId Int
+  post Message @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId Int
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([postId, userId])
+  @@index([userId])
 }
 
 model MessageMention {

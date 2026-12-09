@@ -429,7 +429,7 @@ export class MessageActionsService {
             const { chat } = await this.member(tx, id, userId);
             if (id === targetChatId) saving = chat.savedOwnerId === userId;
           }
-          await requireWritableChat(tx, targetChatId, userId);
+          const target = await requireWritableChat(tx, targetChatId, userId);
           const hiddenFor = await messageVisibilityForSend(tx, targetChatId, userId);
           const source = await tx.message.findMany({
             where: { chatId, id: { in: ids }, kind: 'TEXT', ...visibleMessages(userId) },
@@ -458,6 +458,7 @@ export class MessageActionsService {
             >
           >[] = [];
           for (const { message, files } of selection) {
+            const channelPostId = message.channelPostId ?? (message.channelViewCount !== null ? message.id : null);
             const forwarded = await tx.message.create({
               data: {
                 chatId: targetChatId,
@@ -465,6 +466,8 @@ export class MessageActionsService {
                 content: photoId === undefined ? message.content : '',
                 forwarded: true,
                 savedFromId: saving ? message.id : null,
+                channelPostId,
+                channelViewCount: target.channelVisibility && channelPostId === null ? 0 : null,
                 forwardedFromId: message.forwarded
                   ? message.forwardedFromId
                   : message.senderId,

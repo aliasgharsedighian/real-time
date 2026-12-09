@@ -22,6 +22,7 @@ export const reactionSelect = {
   },
 } as const;
 export const messageRelations = {
+  channelPost: { select: { channelViewCount: true } },
   mentions: messageMentions,
   reactions: { select: reactionSelect, orderBy: { userId: 'asc' } },
   savedFrom: { select: { id: true, chatId: true } },

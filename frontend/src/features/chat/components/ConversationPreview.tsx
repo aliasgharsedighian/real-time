@@ -19,6 +19,8 @@ import {
 import { formatMessageTime } from "@/shared/lib/date";
 import { displayName } from "@/shared/lib/types";
 import { useMessageScroll } from "../hooks/use-message-scroll";
+import { useChannelViews } from "../hooks/use-channel-views";
+import { ChannelViewCount } from "./ChannelViewCount";
 import { getHistory } from "../api";
 import { activityContent } from "../chat-identity";
 import type { Chat } from "../types";
@@ -68,6 +70,7 @@ export function ConversationPreview({
         !history.isFetchPreviousPageError,
       loadOlder,
     });
+  const viewsFor = useChannelViews(chat.id, container, messages);
 
   const peer = chat.participants[0]?.user;
   const deleted = !chat.isGroup && !!peer?.deletedAt;
@@ -207,12 +210,10 @@ export function ConversationPreview({
                             >
                               {message.content}
                             </p>
-                            <time
-                              dateTime={message.createdAt}
-                              className="block text-right text-[10px] text-muted-foreground"
-                            >
-                              {formatMessageTime(message.createdAt)}
-                            </time>
+                            <div className="flex items-center justify-end gap-1 text-[10px] text-muted-foreground">
+                              <ChannelViewCount count={viewsFor(message)} />
+                              <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
+                            </div>
                           </div>
                         </div>
                       </div>

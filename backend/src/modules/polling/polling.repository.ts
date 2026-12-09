@@ -117,6 +117,7 @@ export class PrsimaPollingRepository {
       },
       include: {
         mentions: messageMentions,
+        channelPost: messageRelations.channelPost,
         sender: {
           select: {
             id: true,

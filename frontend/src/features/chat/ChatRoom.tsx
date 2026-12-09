@@ -2,6 +2,8 @@ import { MessageAttachmentList } from "./components/MessageAttachmentList";
 import { renderMessageActivity } from "./components/MessageActivity";
 import { ReactionChips } from "./components/ReactionPicker";
 import { MessageReaders } from "./components/MessageReaders";
+import { ChannelViewCount } from "./components/ChannelViewCount";
+import { useChannelViews } from "./hooks/use-channel-views";
 import { UserInfoDialog } from "./components/UserInfoDialog";
 import { MessageText, useMentionPicker } from "./components/MessageMentions";
 import {
@@ -363,6 +365,7 @@ export function ChatRoom({
     focusMessage: focusedMessage,
     firstUnread,
   });
+  const viewsFor = useChannelViews(chatId, container, messages);
   const composerGestures = useComposerGestures(textarea, () => {
     nearBottom.current = false;
   });
@@ -1251,6 +1254,7 @@ export function ChatRoom({
                                   />
                                   <div className="ml-auto flex shrink-0 items-center gap-1 text-[10px] leading-4 whitespace-nowrap text-muted-foreground">
                                     {message.editedAt && <span>edited</span>}
+                                    <ChannelViewCount count={viewsFor(message)} />
                                     <time dateTime={message.createdAt}>
                                       {formatMessageTime(message.createdAt)}
                                     </time>

@@ -94,6 +94,8 @@ const message = {
   forwarded: boolean,
   forwardedFromId: nullable(integer),
   savedFromId: nullable(integer),
+  channelPostId: nullable(integer),
+  channelViewCount: nullable(integer),
   replyToId: nullable(integer),
   replyToPhotoId: nullable(uuid),
   kind: {
@@ -236,7 +238,12 @@ export const schemas = {
         'Personal pending mentions and unread replies in groups, and unread reactions in direct or group chats. Each category counts messages and identifies its oldest target.',
     },
     messages: array(
-      object({ ...message, attachments: array(component('Attachment')), sender: component('ChatUser') }),
+      object({
+        ...message,
+        channelPost: nullable(object({ channelViewCount: integer })),
+        attachments: array(component('Attachment')),
+        sender: component('ChatUser'),
+      }),
     ),
   }, ['subscriberCount']),
   Attachment: object({
@@ -322,12 +329,14 @@ export const schemas = {
       mentions: array(component('Mention')),
       forwardedFrom: nullable(chatUser),
       savedFrom: nullable(object({ id: integer, chatId: integer })),
+      channelPost: nullable(object({ channelViewCount: integer })),
       replyTo: component('ReplyMessage'),
     },
     ['readStatuses'],
   ),
   UnreadMessage: object({
     ...message,
+    channelPost: nullable(object({ channelViewCount: integer })),
     mentions: array(component('Mention')),
     sender: object({ ...user, deletedAt }),
   }),

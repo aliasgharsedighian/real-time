@@ -47,6 +47,7 @@ Chat IDs and message IDs are positive integers. Call and attachment IDs are UUID
 | `typing:stop` | `{ chatId }` | Requires membership and a joined room. An acknowledgement can be skipped if the socket left or a newer update superseded it. |
 | `message:send` | `{ chatId, content, attachmentId?, attachmentIds?, replyToId?, replyToPhotoId? }` | `Message`. Requires membership and a writable conversation. A direct block returns `{ message }` and emits `error` to the sender. The message is `This user has blocked you.` if the peer blocked the sender, or `You blocked this user. Unblock them to send messages.` for a block initiated by the sender alone. Group sends succeed for eligible recipients. Send text or a draft attachment. `content` is a string of at most 10,000 characters. Use only one attachment field. Multiple attachments must be images, up to 10. Documents uploaded via REST use the single attachment field. To reply to one photo, supply its attachment UUID as `replyToPhotoId` along with `replyToId`. The reply target must be visible to the sender in the same chat. The photo must belong to that message. Standalone group handles are resolved to current active members. See group mentions below. |
 | `message:read` | `{ chatId, messageIds }` | `Receipt[]`. Requires membership. Up to 1,000 message IDs. Messages hidden for the reader are skipped. |
+| `message:view` | `{ chatId, messageIds }` | `{ postId, viewCount }[]`. Requires membership in the supplied conversation. Pass up to 100 rendered, visible message IDs. Hidden messages, IDs from other chats, and messages without a channel origin are ignored. Invalid payloads or missing membership use the standard error acknowledgement. A repeated observation returns the current total without incrementing it. |
 | `message:read-through` | `{ chatId, throughMessageId }` | `{ unreadCount: number }`. Requires membership. The cursor identifies a visible message in the chat. Hidden messages are excluded from the updated receipts and unread count. |
 | `notification:presence` | `{ active: boolean, chatId: number \| null }` | `{ ok: true }`, or `{ ok: false }` on failure. An invalid `active` is ignored without acknowledgement. The web client reports a visible dashboard as active, including an unfocused visible window. A chat counts as open only when the socket has joined its room. |
 | `call:list` | None | `Call[]`. Up to 100 records, newest first, for calls in chats the user still belongs to. |
@@ -75,6 +76,7 @@ to 65,536 characters.
 | `session:revoked` | None | Sent to sockets whose sessions were revoked after the transaction commits. Logout and per-device revocation affect one session. Administrative suspension or a change to the account email/phone revokes all sessions and disconnects all its devices. The client clears its local session. |
 | `account:deleted` | None | All connected devices of the deleted account after deletion commits. Clear the session. The server then disconnects these sockets. |
 | `chat:inbox-updated` | `{ chatId }` | The reader’s devices after message receipts change, after they dismiss a pending mention, or the message author’s devices when their unread reaction summary may have changed. Refresh `chat:list`. |
+| `message:views` | `{ postId, viewCount }` | Joined sockets that can see the original post or a forwarded copy. Sent after a newly counted view commits. The payload contains the shared count and no viewer identity. Clients keep the highest received total because updates may arrive out of order. |
 | `chat:hidden` | `{ chatId }` | Requesting account’s devices after personal conversation deletion. Clear the local conversation and refresh the chat list. Membership remains active. |
 | `chat:removed` | `{ chatId }` | Removed users' devices. The server also evicts their sockets from the chat room. |
 | `chat:presence` | `PresenceSnapshot` | Full snapshots go to the requester. Connection changes reach joined sockets only when both the subject and recipient share presence, excluding blocked pairs. Profile updates send a fresh projection to eligible peers, including a private projection to clear previously visible status. Creating or removing a block refreshes each account's view of the other across their shared chats on all connected devices. |
@@ -134,6 +136,16 @@ The `participants` array is empty for a regular subscriber.
 `chat:presence` returns an empty `users` array for a regular subscriber
 and omits presence updates to those viewers. Channel owners and admins
 continue to receive the roster and eligible presence updates.
+
+Channel posts start with `channelViewCount: 0` and use their own message ID
+as the view key. A forwarded copy uses `channelPostId` and reads the shared
+total from `channelPost.channelViewCount`. Subsequent forwards retain the
+same key, including copies sent to Saved Messages. A recipient can count
+by viewing a copy in a conversation they belong to. They require no access
+to the source conversation. The sender and subscribers follow the same
+one-view-per-account rule. The web client reports intersecting bubbles in a
+visible tab, including conversation previews. Bulk read-through, downloads
+and loading history do not register views.
 
 ### Group mentions
 
