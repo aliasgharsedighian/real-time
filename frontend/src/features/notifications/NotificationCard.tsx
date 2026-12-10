@@ -1,4 +1,5 @@
 import { Users, X } from "lucide-react";
+import { AppleEmojiText } from "@/features/chat/components/AppleEmojiText";
 import { useChatList } from "@/features/chat/hooks/use-chat-list";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import type { ChatNotification } from "./types";
@@ -52,7 +53,7 @@ export function NotificationCard({
           dir="auto"
           className="mt-1 line-clamp-2 block break-words text-xs leading-relaxed text-muted-foreground"
         >
-          {notification.body}
+          <AppleEmojiText text={notification.body} />
         </span>
         {/* <span className="mt-2 block text-xs font-medium text-brand">Open conversation →</span> */}
       </button>

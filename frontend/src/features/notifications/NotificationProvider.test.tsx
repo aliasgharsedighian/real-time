@@ -54,6 +54,16 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("in-app notifications with Firebase unavailable", () => {
+  it("uses the same Apple emoji artwork as the chat preview", async () => {
+    mount();
+    act(() => fake.events.get("notification:new")!({
+      ...notification, chatId: "8", body: "🫠",
+    }));
+
+    const emoji = await screen.findByRole("img", { name: "🫠" });
+    expect(emoji.getAttribute("src")).toContain("/img/apple/64/1fae0.png");
+  });
+
   it("opens a media toast in a visible, unfocused window and deduplicates delivery", async () => {
     vi.mocked(document.hasFocus).mockReturnValue(false);
     window.history.replaceState(null, "", "/dashboard/websocket/8");
