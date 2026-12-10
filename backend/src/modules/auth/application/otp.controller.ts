@@ -1,12 +1,15 @@
-import { Body, Controller, Headers, HttpCode, Post, Res } from '@nestjs/common';
+import { Body, Controller, Headers, HttpCode, Patch, Post, Res, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { routesV1 } from '../../../config/app.routes';
-import { DocumentEndpoint } from '../../../documentation/http';
+import { DocumentBearerAuth, DocumentEndpoint } from '../../../documentation/http';
 import { envelope, object, ref, uuid } from '../../../documentation/schemas';
+import { GetUser } from '../../../libs/decorators';
+import { JwtGuard } from '../../../libs/guard';
+import type { AuthenticatedUser } from '../strategy/jwt.strategy';
 import { BrowserSessionRequest, writeRefreshCookie } from '../session-cookie';
-import { CompletePhonePasswordDto, PhonePasswordDto, RequestOtpDto, VerifyOtpDto } from './otp.dto';
+import { ChangePasswordDto, CompletePhonePasswordDto, PhonePasswordDto, RequestOtpDto, VerifyOtpDto } from './otp.dto';
 import { OtpService } from './otp.service';
 import { clearPasswordGrant, readPasswordGrant, writePasswordGrant } from './password-grant-cookie';
 import { PhonePasswordService } from './phone-password.service';
@@ -65,6 +68,17 @@ export class OtpController {
   ) {
     const session = await this.passwords.signIn(body, userAgent);
     return { statusCode: 200, message: 'Signed in successfully.', data: writeRefreshCookie(res, session) };
+  }
+
+  @Patch(routesV1.auth.changePassword)
+  @HttpCode(204)
+  @UseGuards(JwtGuard)
+  @DocumentBearerAuth()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @DocumentEndpoint('Change the authenticated account password and revoke other sessions', 204,
+    undefined, [400, 409], { noStore: true })
+  async change(@GetUser() user: AuthenticatedUser, @Body() body: ChangePasswordDto) {
+    await this.passwords.change(user, body);
   }
 
   @Post(routesV1.auth.phonePasswordComplete)

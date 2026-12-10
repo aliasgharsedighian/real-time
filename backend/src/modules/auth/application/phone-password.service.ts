@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import * as argon from 'argon2';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -6,7 +6,8 @@ import { lockChatAccounts } from '../../../gateway/chat/chat-access';
 import { ChatGateway } from '../../../gateway/chat/gateway';
 import { PrismaService } from '../../../libs/db/prisma/prisma.service';
 import { AuthTokenService } from '../token.service';
-import { CompletePhonePasswordDto, PhonePasswordDto } from './otp.dto';
+import type { AuthenticatedUser } from '../strategy/jwt.strategy';
+import { ChangePasswordDto, CompletePhonePasswordDto, PhonePasswordDto } from './otp.dto';
 
 const grantLifetime = 5 * 60_000;
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -50,6 +51,45 @@ export class PhonePasswordService {
       }))) throw rejected();
       return this.tokens.signToken(user.id, { tx, userAgent });
     });
+  }
+
+  async change(user: AuthenticatedUser, { currentPassword, password, confirmPassword }: ChangePasswordDto) {
+    if (password !== confirmPassword) throw new BadRequestException('Passwords do not match.');
+    if (password === currentPassword) throw new BadRequestException('Choose a different password.');
+
+    const account = await this.db.user.findUnique({
+      where: { id: user.id, disabledAt: null, deletedAt: null },
+      select: { password: true, phoneLoginVersion: true },
+    });
+    if (!account) throw new UnauthorizedException();
+    if (!account.password) throw new ConflictException('Sign out and verify your phone to set a password.');
+    if (!(await argon.verify(account.password, currentPassword))) {
+      throw new BadRequestException('The current password is incorrect.');
+    }
+    const passwordHash = await argon.hash(password);
+
+    const revoked = await this.db.$transaction(async (tx) => {
+      await lockChatAccounts(tx, [user.id]);
+      const session = await tx.authSession.findUnique({
+        where: { id: user.sessionId, userId: user.id, expiresAt: { gt: new Date() },
+          user: { disabledAt: null, deletedAt: null } },
+        select: { id: true },
+      });
+      if (!session) throw new UnauthorizedException();
+
+      const updated = await tx.user.updateMany({
+        where: { id: user.id, password: account.password, phoneLoginVersion: account.phoneLoginVersion },
+        data: { password: passwordHash, phoneLoginVersion: { increment: 1 } },
+      });
+      if (!updated.count) throw new ConflictException('Your account credentials changed. Try again.');
+
+      const where = { userId: user.id, id: { not: user.sessionId } };
+      const sessions = await tx.authSession.findMany({ where, select: { id: true } });
+      await tx.authSession.deleteMany({ where });
+      return sessions;
+    });
+
+    for (const { id } of revoked) this.gateway.sessionRevoked(id);
   }
 
   async complete(body: CompletePhonePasswordDto, secret?: string, userAgent?: string) {

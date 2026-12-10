@@ -33,10 +33,7 @@ export class PhonePasswordDto extends MobileNumberDto {
   password: string;
 }
 
-export class CompletePhonePasswordDto {
-  @IsUUID('4')
-  grantId: string;
-
+class NewPasswordDto {
   @IsString()
   @Length(8, 128)
   password: string;
@@ -44,4 +41,15 @@ export class CompletePhonePasswordDto {
   @IsString()
   @Length(8, 128)
   confirmPassword: string;
+}
+
+export class CompletePhonePasswordDto extends NewPasswordDto {
+  @IsUUID('4')
+  grantId: string;
+}
+
+export class ChangePasswordDto extends NewPasswordDto {
+  @IsString()
+  @Length(8, 128)
+  currentPassword: string;
 }

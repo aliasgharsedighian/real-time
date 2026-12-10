@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Outlet, useMatch, type RouteObject } from "react-router-dom";
+import { Navigate, Outlet, useMatch, type RouteObject } from "react-router-dom";
 import { ProtectedRoute } from "@/features/auth/ProtectedRoute";
 import HomePage from "@/pages/HomePage";
 import { BrandLoading } from "@/shared/components/BrandLoading";
@@ -14,6 +14,7 @@ const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
 const LoginPage = lazy(() => import("@/pages/LoginPage"));
 const ProfilePage = lazy(() => import("@/features/profile/ProfilePage"));
 const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
+const ChangePasswordPage = lazy(() => import("@/pages/ChangePasswordPage"));
 const StorageUsagePage = lazy(() => import("@/pages/StorageUsagePage"));
 const StorageSubscriptionsPage = lazy(() => import("@/pages/StorageUsagePage").then(({ StorageSubscriptionsPage }) => ({ default: StorageSubscriptionsPage })));
 const TicketsPage = lazy(() => import("@/features/support/TicketsPage"));
@@ -63,6 +64,8 @@ export const routes: RouteObject[] = [
     element: <RouteBoundary />,
     children: [
       { path: "/", element: <HomePage /> },
+      { path: "/settings", element: <Navigate to="/dashboard/settings" replace /> },
+      { path: "/settings/change-password", element: <Navigate to="/dashboard/settings/change-password" replace /> },
       { path: "/login", element: <LoginPage /> },
       { path: "/login/password", element: <LoginPage step="password" /> },
       { path: "/login/forgot-password", element: <LoginPage step="forgot" /> },
@@ -79,6 +82,7 @@ export const routes: RouteObject[] = [
               { path: "profile", element: <ProfilePage /> },
               { path: "profile/devices", element: <DevicesPage /> },
               { path: "settings", element: <SettingsPage /> },
+              { path: "settings/change-password", element: <ChangePasswordPage /> },
               { path: "settings/storage", element: <StorageUsagePage /> },
               { path: "settings/subscriptions", element: <StorageSubscriptionsPage /> },
               { path: "tickets/:ticketId?", element: <TicketsPage /> },

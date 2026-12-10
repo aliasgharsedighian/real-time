@@ -64,10 +64,11 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
   const profile = useMatch("/dashboard/profile");
   const devices = useMatch("/dashboard/profile/devices");
   const settings = useMatch("/dashboard/settings");
+  const changePassword = useMatch("/dashboard/settings/change-password");
   const storage = useMatch("/dashboard/settings/storage");
   const subscriptions = useMatch("/dashboard/settings/subscriptions");
   const tickets = useMatch("/dashboard/tickets/:ticketId?");
-  const accountTitle = devices ? "Devices" : profile ? "My profile" : storage ? "Storage & Usage Management" : subscriptions ? "Subscriptions" : settings ? "Settings" : tickets ? "Tickets" : undefined;
+  const accountTitle = devices ? "Devices" : profile ? "My profile" : storage ? "Storage & Usage Management" : subscriptions ? "Subscriptions" : changePassword ? "Change password" : settings ? "Settings" : tickets ? "Tickets" : undefined;
   const activeCall = useMatch("/dashboard/calls/active");
   const identity = useSessionStore((state) => state.tokens?.sessionId);
   const cache = useQueryClient();
@@ -197,7 +198,7 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
   const back = devices ? { to: "/dashboard/profile", label: "Back to profile" }
     : activeCall ? { to: "/dashboard/calls", label: "Back to calls" }
     : subscriptions ? { to: "/dashboard/settings/storage", label: "Back to storage" }
-    : storage ? { to: "/dashboard/settings", label: "Back to settings" }
+    : storage || changePassword ? { to: "/dashboard/settings", label: "Back to settings" }
     : { to: dashboardHome, label: "Back to chats" };
   return (
     <div ref={viewport} className="chat-viewport flex min-h-0 flex-col bg-background md:flex-row">

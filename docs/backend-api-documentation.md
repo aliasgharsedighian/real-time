@@ -111,6 +111,18 @@ previously issued OTP for that account.
 The legacy `POST /api/v1/auth/signin` and `POST /api/v1/auth/signup`
 return 410 with valid session request headers. Staff sign-in uses its separate route.
 
+## Change password from settings
+
+`PATCH /api/v1/auth/password` requires the app bearer token and accepts
+`{ currentPassword, password, confirmPassword }`. All three fields must be
+8–128 characters, the new values must match and the new password must differ
+from the current one. It returns 204 with an empty body. The caller's session
+stays active. Other sessions are revoked, their sockets receive
+`session:revoked` and pending phone password grants for this account become invalid.
+An incorrect current password or mismatched confirmation returns 400.
+Missing or expired sessions return 401. Accounts without a password or
+concurrent credential changes return 409. Excessive requests return 429.
+
 ## Sidebar search
 
 `GET /api/v1/realtime/search?q=karish%20nemishe%20kard` requires a

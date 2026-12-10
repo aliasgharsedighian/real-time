@@ -237,7 +237,25 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
     await complete(reset.body.data.grantId, 'new-test-password', reset).expect(200);
     await api.get(authPath + 'user-info').auth(oldSession.body.data.accessToken, { type: 'bearer' }).expect(401);
     await signIn(otpMobiles[0], password).expect(401);
-    await signIn(otpMobiles[0], 'new-test-password').expect(200);
+    const current = await signIn(otpMobiles[0], 'new-test-password').expect(200);
+    const other = await signIn(otpMobiles[0], 'new-test-password').expect(200);
+    const checkSession = (accessToken: string) =>
+      api.get(authPath + 'user-info').auth(accessToken, { type: 'bearer' });
+    const change = (currentPassword: string, confirmPassword = 'settings-test-password') =>
+      api.patch(authPath + 'password').auth(current.body.data.accessToken, { type: 'bearer' })
+        .send({ currentPassword, password: 'settings-test-password', confirmPassword });
+
+    await api.patch(authPath + 'password').send({
+      currentPassword: 'new-test-password', password: 'settings-test-password', confirmPassword: 'settings-test-password',
+    }).expect(401);
+    await change('incorrect-password').expect(400);
+    await change('new-test-password', 'different-password').expect(400);
+    await checkSession(other.body.data.accessToken).expect(200);
+    await change('new-test-password').expect(204);
+    await checkSession(current.body.data.accessToken).expect(200);
+    await checkSession(other.body.data.accessToken).expect(401);
+    await signIn(otpMobiles[0], 'new-test-password').expect(401);
+    await signIn(otpMobiles[0], 'settings-test-password').expect(200);
 
     const limitedId = (await ask(otpMobiles[2]).expect(200)).body.data.challengeId;
     const limitedCode = (await reveal(limitedId).expect(200)).body.code;

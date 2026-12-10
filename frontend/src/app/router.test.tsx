@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { Providers } from "./providers";
 import { routes } from "./router";
-import { completePhonePassword, getCurrentUser, requestPhoneCode, revokeSession, verifyPhoneCode } from "@/features/auth/api";
+import { changePassword, completePhonePassword, getCurrentUser, requestPhoneCode, revokeSession, verifyPhoneCode } from "@/features/auth/api";
 import { useSessionStore } from "@/features/auth/session-store";
 import { getHistory, getPinnedMessages } from "@/features/chat/api";
 import { getSocket } from "@/features/chat/socket";
@@ -19,6 +19,7 @@ vi.mock("@/features/uploads/api", () => ({
 }));
 vi.mock("@/features/auth/api", () => ({
   requestPhoneCode: vi.fn(),
+  changePassword: vi.fn(),
   completePhonePassword: vi.fn(),
   signInWithPhonePassword: vi.fn(),
   verifyPhoneCode: vi.fn(),
@@ -236,6 +237,25 @@ describe("application routes", () => {
     mount("/login/new-password");
     expect(await screen.findByLabelText("New password")).toBeTruthy();
     expect((screen.getByLabelText("Confirm password") as HTMLInputElement).value).toBe("");
+  });
+
+  it("changes the password from the protected settings page", async () => {
+    useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
+    vi.mocked(changePassword).mockResolvedValue(undefined);
+    const router = createMemoryRouter(routes, { initialEntries: ["/settings"] });
+    render(<Providers><RouterProvider router={router} /></Providers>);
+    fireEvent.click(await screen.findByRole("link", { name: "Change password" }));
+    const current = await screen.findByLabelText("Current password");
+    expect(router.state.location.pathname).toBe("/dashboard/settings/change-password");
+    fireEvent.change(current, { target: { value: "old-password" } });
+    fireEvent.change(screen.getByLabelText("New password", { exact: true }), { target: { value: "changed-password" } });
+    fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "changed-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    expect(await screen.findByText("Password changed.")).toBeTruthy();
+    expect(changePassword).toHaveBeenCalledWith({
+      currentPassword: "old-password", password: "changed-password", confirmPassword: "changed-password",
+    });
+    expect(screen.getByRole("link", { name: "Back to settings" })).toBeTruthy();
   });
 
   it("previews last-seen privacy and saves the selection with Update", async () => {

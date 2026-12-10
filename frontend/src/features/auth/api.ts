@@ -50,6 +50,10 @@ export function completePhonePassword(grantId: string, password: string, confirm
   return startPhoneSession("auth/phone/password/complete", { grantId, password, confirmPassword });
 }
 
+export async function changePassword(body: { currentPassword: string; password: string; confirmPassword: string }) {
+  await api.patch("auth/password", body);
+}
+
 export function revokeSession(sessionId: string) {
   return withSessionLock(async () => {
     if (useSessionStore.getState().sessionId !== sessionId) return;

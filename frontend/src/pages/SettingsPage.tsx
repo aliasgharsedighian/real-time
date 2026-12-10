@@ -2,7 +2,7 @@ import { NotificationSettings } from "@/features/notifications/NotificationSetti
 import { BlockedUsersSettings } from "@/features/chat/components/BlockedUsersSettings";
 import { ThemePicker } from "@/shared/components/ThemePicker";
 import { DashboardLink } from "@/app/dashboard-navigation";
-import { ChevronRight, Database } from "lucide-react";
+import { ChevronRight, Database, KeyRound } from "lucide-react";
 
 export default function SettingsPage() {
   return (
@@ -12,6 +12,11 @@ export default function SettingsPage() {
       </section>
       <NotificationSettings />
       <BlockedUsersSettings />
+      <DashboardLink to="/dashboard/settings/change-password" className="brand-panel mx-auto mt-5 flex max-w-xl items-center gap-3 rounded-3xl p-6 font-semibold hover:text-brand">
+        <KeyRound className="size-5 text-brand" />
+        Change password
+        <ChevronRight className="ml-auto size-4 shrink-0" />
+      </DashboardLink>
       <DashboardLink to="/dashboard/settings/storage" className="brand-panel mx-auto mt-5 flex max-w-xl items-center gap-3 rounded-3xl p-6 font-semibold hover:text-brand">
         <Database className="size-5 text-brand" />
         Storage &amp; Usage Management
