@@ -67,7 +67,9 @@ All responses are private and non-cacheable.
   returns `data: { step: "otp", challengeId, expiresAt }`. With `intent: "reset"`
   the server returns the OTP step, including an unverifiable challenge for an
   unknown number. API numbers use the 11-digit `09…` format. A pending
-  challenge for that number prevents a new code for three minutes with 429.
+  challenge for that number returns HTTP 200 with its original challenge ID
+  and expiry. It keeps the original code and remaining attempts. A new code
+  is issued only after expiry. IP rate limits still return 429.
 - `POST /api/v1/auth/verify-otp` accepts `{ mobileNumber, challengeId, code }`.
   A valid six-digit code is consumed once and returns `data: { grantId, expiresAt }`
   with a five-minute, HttpOnly password grant cookie scoped to the completion

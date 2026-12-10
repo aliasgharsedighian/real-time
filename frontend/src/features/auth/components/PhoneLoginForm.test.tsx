@@ -26,7 +26,7 @@ it("fills the six OTP slots from WebOTP and unlocks resend at expiry", async () 
   }));
 
   const { container } = render(<PhoneLoginForm flow={{ mobileNumber: "09120001237", intent: "login", destination: "/dashboard" }}
-    challenge={{ step: "otp", challengeId: "challenge", expiresAt: new Date(Date.now() + 180_000).toISOString() }}
+    challenge={{ step: "otp", challengeId: "challenge", expiresAt: new Date(Date.now() + 80_000).toISOString() }}
     onChange={vi.fn()} onResend={vi.fn()} onVerified={vi.fn()} />);
   await act(async () => {});
 
@@ -40,7 +40,8 @@ it("fills the six OTP slots from WebOTP and unlocks resend at expiry", async () 
   expect(get).toHaveBeenCalledWith(expect.objectContaining({ otp: { transport: ["sms"] } }));
   expect(verifyPhoneCode).not.toHaveBeenCalled();
 
-  act(() => vi.advanceTimersByTime(179_000));
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Request again in 1:20" }).disabled).toBe(true);
+  act(() => vi.advanceTimersByTime(79_000));
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Request again in 0:01" }).disabled).toBe(true);
   act(() => vi.advanceTimersByTime(1_000));
   expect(screen.queryByLabelText("Verification code")).toBeNull();

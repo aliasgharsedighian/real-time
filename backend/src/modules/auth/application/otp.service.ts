@@ -1,7 +1,5 @@
 import {
   ForbiddenException,
-  HttpException,
-  HttpStatus,
   Injectable,
   NotFoundException,
   OnModuleDestroy,
@@ -87,7 +85,6 @@ export class OtpService implements OnModuleInit, OnModuleDestroy {
   async request(mobileNumber: string, intent: 'login' | 'reset' = 'login') {
     const phoneNumber = '+98' + mobileNumber.slice(1);
     return this.forPhone(phoneNumber, async (tx) => {
-      const now = new Date();
       const account = await tx.user.findUnique({
         where: { phoneNumber },
         select: { id: true, password: true, phoneLoginVersion: true, disabledAt: true, deletedAt: true },
@@ -96,8 +93,9 @@ export class OtpService implements OnModuleInit, OnModuleDestroy {
 
       const key = this.key();
       const previous = await tx.phoneLoginOtp.findUnique({ where: { phoneNumber } });
+      const now = new Date();
       if (previous && previous.expiresAt > now) {
-        throw new HttpException('Wait for the three-minute code to expire before requesting another.', HttpStatus.TOO_MANY_REQUESTS);
+        return { step: 'otp' as const, challengeId: previous.id, expiresAt: previous.expiresAt };
       }
       const id = randomUUID();
       const expiresAt = new Date(now.getTime() + lifetime);

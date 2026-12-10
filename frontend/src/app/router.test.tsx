@@ -212,6 +212,19 @@ describe("application routes", () => {
     expect(getCurrentUser).toHaveBeenCalled();
   });
 
+  it("continues an existing phone challenge at its original expiry", async () => {
+    vi.mocked(requestPhoneCode).mockImplementationOnce(async () => ({
+      step: "otp", challengeId: "existing-challenge", expiresAt: new Date(Date.now() + 80_000).toISOString(),
+    }));
+    const router = createMemoryRouter(routes, { initialEntries: ["/login"] });
+    render(<Providers><RouterProvider router={router} /></Providers>);
+    fireEvent.change(await screen.findByLabelText("Phone number"), { target: { value: "09120001237" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByLabelText("Verification code")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/login/verify");
+    expect(screen.getByRole("button", { name: /Request again in 1:(19|20)/ })).toBeTruthy();
+  });
+
   it("resumes password recovery after reloading the verification and password pages", async () => {
     vi.mocked(requestPhoneCode).mockResolvedValueOnce({ step: "password" });
     const mount = (path: string) => {

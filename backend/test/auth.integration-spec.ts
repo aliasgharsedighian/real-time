@@ -189,9 +189,13 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
     const id = requestOtp.body.data.challengeId;
     await prisma.phoneLoginOtp.update({
       where: { id },
-      data: { lastRequestedAt: new Date(Date.parse(requestOtp.body.data.expiresAt) - 180_000 - 61_000) },
+      data: { attempts: 1, lastRequestedAt: new Date(Date.parse(requestOtp.body.data.expiresAt) - 241_000) },
     });
-    await ask(otpMobiles[0]).expect(429);
+    const resumed = await ask(otpMobiles[0]).expect(200);
+    expect(resumed.body.data).toEqual(requestOtp.body.data);
+    const preserved = await prisma.phoneLoginOtp.findUniqueOrThrow({ where: { id } });
+    expect(preserved.attempts).toBe(1);
+    expect(preserved.lastRequestedAt.getTime()).toBe(Date.parse(requestOtp.body.data.expiresAt) - 241_000);
     const pending = (await queue().expect(200)).body.data.find((row) => row.id === id);
     expect(pending).toMatchObject({ phoneNumber: otpMobiles[0] });
     expect(Date.parse(pending.expiresAt) - Date.parse(pending.createdAt)).toBe(180_000);
