@@ -67,13 +67,11 @@ All responses are private and non-cacheable.
   code, user ID, or whether the number already belongs to an account. The
   API accepts 11-digit Iranian mobile numbers such as `09036070804`.
   Persian and Arabic digits are supported. The database uses the existing
-  canonical `+98` representation. Requests within one minute for the same
-  unexpired number return 429. Re-requesting an unexpired challenge preserves
-  its code, expiry and attempt count. A challenge expires in three minutes.
-  Expired rows are deleted when encountered during verification and by a
-  background cleanup that runs on startup and every five seconds. After
-  successful verification, a fresh request is possible once the one-minute
-  cooldown has passed.
+  canonical `+98` representation. For the same number, requests before the
+  original three-minute expiry return 429 even if the previous code was used.
+  A request after expiry creates a new challenge. Expired rows are deleted
+  when encountered during verification and by a background cleanup that runs
+  on startup and every five seconds. [SMS format for autofill](otp-sms.md).
 - `POST /api/v1/auth/verify-otp` accepts
   `{ mobileNumber, challengeId, code }`. Send the code as a six-character string
   to preserve leading zeroes. A successful response is

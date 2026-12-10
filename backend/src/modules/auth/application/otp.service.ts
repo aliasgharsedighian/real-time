@@ -20,7 +20,6 @@ import { AuthTokenService } from '../token.service';
 import { VerifyOtpDto } from './otp.dto';
 
 const lifetime = 3 * 60_000;
-const cooldown = 60_000;
 const maxAttempts = 5;
 const cleanupInterval = 5_000;
 
@@ -89,13 +88,8 @@ export class OtpService implements OnModuleInit, OnModuleDestroy {
     return this.forPhone(phoneNumber, async (tx) => {
       const now = new Date();
       const previous = await tx.phoneLoginOtp.findUnique({ where: { phoneNumber } });
-      if (previous && previous.expiresAt > now && now.getTime() < previous.lastRequestedAt.getTime() + cooldown) {
-        throw new HttpException('Wait one minute before requesting another code.', HttpStatus.TOO_MANY_REQUESTS);
-      }
-      if (previous && previous.expiresAt > now && !previous.consumedAt) {
-        // Keep the original expiry and attempt count during resends.
-        await tx.phoneLoginOtp.update({ where: { phoneNumber }, data: { lastRequestedAt: now } });
-        return { challengeId: previous.id, expiresAt: previous.expiresAt };
+      if (previous && previous.expiresAt > now) {
+        throw new HttpException('Wait for the three-minute code to expire before requesting another.', HttpStatus.TOO_MANY_REQUESTS);
       }
 
       const account = await tx.user.findUnique({

@@ -175,6 +175,10 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
     const requestOtp = await ask('۰۹۱۲۰۰۰۱۲۳۷').expect(200);
     expect(requestOtp.body.data).toEqual({ challengeId: expect.any(String), expiresAt: expect.any(String) });
     const id = requestOtp.body.data.challengeId;
+    await prisma.phoneLoginOtp.update({
+      where: { id },
+      data: { lastRequestedAt: new Date(Date.parse(requestOtp.body.data.expiresAt) - 180_000 - 61_000) },
+    });
     await ask(otpMobiles[0]).expect(429);
     const pending = (await queue().expect(200)).body.data.find((row) => row.id === id);
     expect(pending).toMatchObject({ phoneNumber: otpMobiles[0] });
@@ -217,6 +221,7 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
     expect(await prisma.phoneLoginOtp.findUnique({ where: { id: expiredId } })).toBeNull();
 
     const expiredInBackground = (await ask(otpMobiles[3]).expect(200)).body.data.challengeId;
+    expect(expiredInBackground).not.toBe(expiredId);
     await prisma.phoneLoginOtp.update({ where: { id: expiredInBackground }, data: { expiresAt: new Date(0) } });
     const deadline = Date.now() + 8_000;
     while (await prisma.phoneLoginOtp.findUnique({ where: { id: expiredInBackground } })) {
