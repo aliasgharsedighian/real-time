@@ -19,17 +19,13 @@ export class FindUserService {
     }
   }
 
-  async searchUserByUsername(searchTerm: string, userId: number) {
-    try {
-      const contacts = await this.userRepo.findByUsername(searchTerm, userId);
-      return {
-        statusCode: HttpStatus.OK,
-        message: 'user found successfully',
-        data: contacts,
-      };
-    } catch (error) {
-      throw new Error(`Service Error searchUserByUsername: ${error.message}`);
-    }
+  async searchContacts(searchTerm: string, userId: number) {
+    const contacts = await this.userRepo.searchContacts(searchTerm, userId);
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'user found successfully',
+      data: contacts,
+    };
   }
 
   async findUserById(id: number, viewerId: number) {

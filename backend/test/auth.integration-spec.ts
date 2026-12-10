@@ -531,7 +531,7 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
         email: 'contact-' + suffix,
         username: 'contact_' + suffix.slice(0, 8),
         phoneNumber: '+' + Date.now(),
-        profile: { create: { address: 'Private address' } },
+        profile: { create: { firstname: 'كيان', lastname: 'Mirzakhani', address: 'Private address' } },
       },
     });
     const viewer = await prisma.user.findUniqueOrThrow({ where: { email } });
@@ -539,9 +539,18 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
       .get(AuthTokenService)
       .signToken(viewer.id);
     const api = request(base);
+    const searchPath = '/api/v1/realtime/search-user';
+    const { body: docs } = await api.get('/v1/documentations/openapi.json').expect(200);
+    const contract = docs.paths[searchPath].post;
+    expect(contract.security).toContainEqual({ bearer: [] });
+    expect(Object.keys(contract.responses)).toEqual(expect.arrayContaining(['200', '400', '401', '429', '503']));
+    expect(docs.components.schemas.FindUserRequestDto.properties.search).toMatchObject({
+      minLength: 3,
+      maxLength: 161,
+    });
     const search = (value: string) =>
       api
-        .post('/api/v1/realtime/search-user')
+        .post(searchPath)
         .auth(accessToken, { type: 'bearer' })
         .send({ search: value });
     const info = await api.get(authPath + 'user-info').auth(accessToken, { type: 'bearer' }).expect(200);
@@ -566,6 +575,14 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
     await search('  a  ').expect(400);
     await search('%%%').expect(400);
     await search(contact.email!).expect(400);
+    for (const name of ['کیان', 'Mirzakhni', 'کیان Mirzakhani']) {
+      const { body } = await search(name).expect(200);
+      expect(body.data).toEqual(expect.arrayContaining([expect.objectContaining({ id: contact.id })]));
+    }
+    for (const username of ['contactz', 'contac__', '@Mirzakhani']) {
+      const { body } = await search(username).expect(200);
+      expect(body.data).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: contact.id })]));
+    }
     const { body } = await search(' @CONTACT_' + suffix.slice(0, 8) + ' ').expect(200);
     expect(body.data).toEqual([
       {
@@ -573,8 +590,8 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
         username: contact.username,
         profile: {
           id: expect.any(Number),
-          firstname: null,
-          lastname: null,
+          firstname: 'كيان',
+          lastname: 'Mirzakhani',
           avatarId: null,
         },
       },

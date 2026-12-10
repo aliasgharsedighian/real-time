@@ -1,10 +1,16 @@
 import { lockActiveAccount } from '../../../gateway/chat/chat-access';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/libs/db/prisma/prisma.service';
+import { containsPattern, profileSearchName, trigramSearch, withTrigramSearch } from 'src/libs/db/prisma/trigram-search';
 import { UpdateUserRequestDto } from '../commands/update-profile/update-profile.request.dto';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Profile, type User } from '@prisma/client';
 import { CompleteProfileDto } from '../commands/update-profile/complete-profile.dto';
 import { EditUserRequestDto } from '../commands/update-user/update-user.request.dto';
+import { nameSearchPattern, usernameSearchPattern } from '../queries/find-user/findUser.request.dto';
+
+type ContactSearchResult = Pick<User, 'id' | 'username'> & {
+  profile: Pick<Profile, 'id' | 'firstname' | 'lastname' | 'avatarId'> | null;
+};
 
 @Injectable()
 export class PrismaUserRepository {
@@ -70,22 +76,45 @@ export class PrismaUserRepository {
     }));
   }
 
-  findByUsername(username: string, currentUserId: number) {
-    return this.prisma.user.findMany({
-      where: {
-        deletedAt: null,
-        disabledAt: null,
-        id: { not: currentUserId },
-        username: { contains: username.replace(/_/g, '\\_'), mode: 'insensitive' },
-      },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 30,
-      select: {
-        id: true,
-        username: true,
-        profile: { select: { id: true, firstname: true, lastname: true, avatarId: true } },
-      },
-    });
+  searchContacts(query: string, currentUserId: number) {
+    const candidates: Prisma.Sql[] = [];
+    if (usernameSearchPattern.test(query)) {
+      const username = query.replace(/^@/, '').toLowerCase();
+      // Use the sidebar index to narrow candidates, then check literal underscores.
+      const indexedPattern = containsPattern(username.replace(/_/g, ' '));
+      candidates.push(Prisma.sql`
+        SELECT u.id, CASE WHEN lower(u.username) = ${username} THEN 5 ELSE 4 END AS rank
+        FROM "User" u
+        WHERE u."deletedAt" IS NULL AND u."disabledAt" IS NULL
+          AND sidebar_search_text(u.username) LIKE ${indexedPattern}
+          AND lower(u.username) LIKE ${containsPattern(username)}
+      `);
+    }
+    if (nameSearchPattern.test(query)) {
+      const { matches, score } = trigramSearch(query);
+      const name = Prisma.sql`sidebar_search_text(${profileSearchName})`;
+      candidates.push(Prisma.sql`
+        SELECT p."userId" AS id, ${score(name)} AS rank
+        FROM "Profile" p
+        WHERE ${matches(name)}
+      `);
+    }
+    if (!candidates.length) return Promise.resolve([]);
+
+    return withTrigramSearch(this.prisma, (tx) => tx.$queryRaw<ContactSearchResult[]>`
+      WITH candidates AS (${Prisma.join(candidates, ' UNION ALL ')}),
+        ranked AS (SELECT id, max(rank) AS rank FROM candidates GROUP BY id)
+      SELECT u.id, u.username,
+        CASE WHEN p.id IS NOT NULL THEN json_build_object(
+          'id', p.id, 'firstname', p.firstname, 'lastname', p.lastname, 'avatarId', p."avatarId"
+        ) END AS profile
+      FROM ranked
+      JOIN "User" u ON u.id = ranked.id
+      LEFT JOIN "Profile" p ON p."userId" = u.id
+      WHERE u.id <> ${currentUserId} AND u."deletedAt" IS NULL AND u."disabledAt" IS NULL
+      ORDER BY ranked.rank DESC, u."createdAt" DESC, u.id DESC
+      LIMIT 30
+    `);
   }
 
   async updateProfile(profile: UpdateUserRequestDto, id: number) {

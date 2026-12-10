@@ -1,14 +1,19 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { X, Search } from "lucide-react";
+import { X, Search, UserRoundSearch } from "lucide-react";
 import { useSessionStore } from "@/features/auth/session-store";
 import { useSession } from "@/features/auth/session-context";
 import { Input } from "@/shared/ui/input";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { Button } from "@/shared/ui/button";
+import { Skeleton } from "@/shared/ui/skeleton";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { displayName, type User } from "@/shared/lib/types";
 import { errorMessage } from "@/shared/lib/api";
 import { searchUsers } from "../api";
+
+const usernamePattern = /^@?[A-Za-z0-9_]{3,32}$/;
+const namePattern = /^(?=(?:[^\p{L}\p{N}]*[\p{L}\p{N}]){3})[^@\p{Cc}]+$/u;
 
 export function ContactPicker({
   selected,
@@ -25,22 +30,27 @@ export function ContactPicker({
 }) {
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
+  const term = search.trim();
+  const canSearch = usernamePattern.test(term) || namePattern.test(term);
+  const searchReady = canSearch && term === debounced;
   const identity = useSessionStore((s) => s.tokens?.sessionId);
   const { user } = useSession();
   useEffect(() => {
-    const timer = setTimeout(() => setDebounced(search.trim()), 350);
+    const timer = setTimeout(() => setDebounced(term), 350);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [term]);
   const results = useQuery({
-    queryKey: ["contacts", identity, debounced],
+    queryKey: ["contacts", identity, searchReady ? debounced : null],
     queryFn: ({ signal }) => searchUsers(debounced, signal),
-    enabled: debounced.length >= 3,
+    enabled: searchReady,
     retry: false,
   });
   const contacts =
     results.data?.filter(
       (contact) => contact.id !== user?.id && !excluded.includes(contact.id),
     ) ?? [];
+  const loading = canSearch && (!searchReady || results.isPending);
+  const showResults = searchReady && !loading && !results.isError;
   return (
     <div className="space-y-3">
       {!!selected.length && (
@@ -66,46 +76,62 @@ export function ContactPicker({
         </div>
       )}
       <div className="relative">
-        <Search className="absolute top-3.5 left-3 size-4 text-muted-foreground" />
+        <Search aria-hidden="true" className="pointer-events-none absolute top-3.5 left-3 size-4 text-muted-foreground" />
         <Input
           autoFocus
-          aria-label="Search contacts by username"
-          placeholder="Search by username…"
+          aria-label="Search by name or username"
+          placeholder="Search by name or username…"
+          autoComplete="off"
           className="h-11 pl-9"
           value={search}
-          maxLength={33}
+          maxLength={161}
           disabled={disabled}
           onChange={(e) => setSearch(e.target.value)}
         />
       </div>
       <div
-        className="max-h-60 min-h-28 overflow-y-auto"
+        className="max-h-60 min-h-36 overflow-y-auto rounded-xl border border-border/70 bg-muted/20 p-1"
         aria-label="Contact results"
       >
-        {debounced.length < 3 && (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            Enter at least 3 characters of a username.
-          </p>
-        )}
-        {(results.isFetching || search.trim() !== debounced) && (
-          <p role="status" className="py-4 text-sm text-muted-foreground">
-            Searching…
-          </p>
-        )}
-        {results.isError && (
-          <p role="alert" className="py-4 text-sm text-destructive">
-            {errorMessage(results.error)}
-          </p>
-        )}
-        {debounced &&
-          !results.isFetching &&
-          results.isSuccess &&
-          contacts.length === 0 && (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              No new contacts found. Try another username.
+        {(!canSearch || (showResults && !contacts.length)) && (
+          <div role="status" className="flex min-h-32 flex-col items-center justify-center gap-1 px-4 py-4 text-center">
+            <UserRoundSearch aria-hidden="true" className="mb-1 size-5 text-muted-foreground" />
+            <p className="text-sm font-medium">
+              {canSearch ? "No users found" : "Find people"}
             </p>
-          )}
-        {search.trim() === debounced &&
+            <p className="text-xs text-muted-foreground">
+              {canSearch ? "Try a different name or username."
+                : term.startsWith("@") ? "Enter 3–32 letters, numbers, or underscores after @."
+                : term.includes("@") ? "Use @ at the start of a username."
+                : "Enter at least 3 characters from a name or username."}
+            </p>
+          </div>
+        )}
+        {loading && (
+          <div role="status">
+            <span className="sr-only">Searching for users…</span>
+            {[1, 2].map((row) => (
+              <div key={row} aria-hidden="true" className="flex min-h-16 items-center gap-3 px-3">
+                <Skeleton className="size-4 shrink-0" />
+                <Skeleton className="size-9 shrink-0 rounded-full" />
+                <div className="grid flex-1 gap-2">
+                  <Skeleton className="h-3 w-1/2" />
+                  <Skeleton className="h-2.5 w-1/3" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {searchReady && results.isError && (
+          <div className="flex flex-col items-center gap-2 px-4 py-4 text-center">
+            <p role="alert" className="text-sm text-destructive">{errorMessage(results.error)}</p>
+            <Button type="button" variant="outline" size="sm" disabled={disabled || results.isFetching}
+              onClick={() => void results.refetch()}>
+              Try again
+            </Button>
+          </div>
+        )}
+        {showResults &&
           contacts.map((contact) => {
             const checked = selected.some((c) => c.id === contact.id);
             return (
@@ -133,9 +159,11 @@ export function ContactPicker({
                   <span className="block truncate text-sm font-medium">
                     {displayName(contact)}
                   </span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {contact.username && `@${contact.username}`}
-                  </span>
+                  {contact.username && (
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {`@${contact.username}`}
+                    </span>
+                  )}
                 </span>
               </label>
             );

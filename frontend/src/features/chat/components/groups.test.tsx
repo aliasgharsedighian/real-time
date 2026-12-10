@@ -103,7 +103,7 @@ function setup(component: React.ReactNode) {
   );
 }
 async function select(search: string, username: string) {
-  fireEvent.change(screen.getByLabelText("Search contacts by username"), {
+  fireEvent.change(screen.getByLabelText("Search by name or username"), {
     target: { value: search },
   });
   const result = await screen.findByRole("checkbox", {
@@ -124,6 +124,22 @@ beforeEach(() => {
   mocks.transfer.mockResolvedValue(chat);
   mocks.saveChannel.mockResolvedValue({ id: 7 });
   mocks.setChannelAdmin.mockResolvedValue(undefined);
+});
+
+it("shows guidance, loading placeholders, and an empty result for a name search", async () => {
+  mocks.search.mockResolvedValueOnce([]);
+  setup(<NewChatDialog open onOpenChange={vi.fn()} />);
+  const search = screen.getByRole("textbox", { name: "Search by name or username" });
+  fireEvent.change(search, { target: { value: "Al" } });
+  expect(screen.getByText("Enter at least 3 characters from a name or username.")).toBeTruthy();
+  expect(screen.queryByText("Searching for users…")).toBeNull();
+  expect(mocks.search).not.toHaveBeenCalled();
+
+  fireEvent.change(search, { target: { value: "Ali Ahmadi" } });
+  expect(screen.getByText("Searching for users…")).toBeTruthy();
+  expect(screen.getByRole("status").querySelector('[data-slot="skeleton"]')).toBeTruthy();
+  expect(await screen.findByText("No users found")).toBeTruthy();
+  expect(mocks.search).toHaveBeenCalledWith("Ali Ahmadi", expect.any(AbortSignal));
 });
 
 describe("channel creation and subscriber management", () => {

@@ -27,7 +27,7 @@ import { routesV1 } from 'src/config/app.routes';
 import { GetUser } from 'src/libs/decorators';
 import { JwtGuard } from 'src/libs/guard';
 import { FindUserService } from './find-user.service';
-import { FindUserByUsernameRequestDto } from './findUser.request.dto';
+import { FindUserRequestDto } from './findUser.request.dto';
 
 @ApiTags('Users')
 @DocumentBearerAuth()
@@ -54,17 +54,17 @@ export class FindUserHttpController {
   @Post(routesV1.search.searchContact)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @DocumentEndpoint(
-    'Search active users by a literal username fragment of 3 to 32 characters (up to 30 matches)',
+    'Search up to 30 active users by approximate first, last or full name, or a literal username fragment. Prefix with @ to search usernames only',
     200,
     envelope(array(ref('ContactSearchResult')), 200),
-    [400],
+    [400, 503],
     { noStore: true },
   )
-  async findUserByUsername(
-    @Body() body: FindUserByUsernameRequestDto,
+  async searchContacts(
+    @Body() body: FindUserRequestDto,
     @GetUser() user: User,
   ) {
-    const result = await this.userService.searchUserByUsername(
+    const result = await this.userService.searchContacts(
       body.search,
       user.id,
     );

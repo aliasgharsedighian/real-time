@@ -132,10 +132,20 @@ The birth date is returned in the owner's profile only. Bio is displayed in
 the user profile card. Name edits through `PUT /api/v1/auth/update-profile`
 validate any supplied name with the same length and nonblank rules.
 
-`POST /api/v1/realtime/search-user` accepts `{ search }` containing a
-case-insensitive literal username fragment of 3–32 characters. An initial
-`@` is allowed. It returns up to 30 active users other than the caller in
-`data`, exposing `id`, `username` and a minimal profile. Chat, call,
+`POST /api/v1/realtime/search-user` requires an app bearer token and accepts
+`{ search }`. An unprefixed query can match a first name, last name, full
+name, or a case-insensitive literal username fragment. Names require at least
+three letters or digits and at most 161 characters after trimming. Name
+matching uses the same normalization and trigram word similarity as sidebar
+search. Username fragments allow 3–32 ASCII letters, digits or underscores,
+and underscores match literally. Prefix the fragment with `@` for
+username-only search. Exact username matches rank first, followed by literal
+username fragments and then name matches.
+
+The HTTP 200 response contains up to 30 active users other than the caller
+in `data`, exposing `id`, `username` and a minimal profile. Invalid input
+returns 400, an invalid session returns 401, rate-limited requests return
+429 and a database statement timeout returns 503. Chat, call,
 reaction, read receipt and block identities use `username` in place of
 `email`. New group mentions use `@username` case-insensitively. Stored
 mentions continue to reference their original user IDs. [Socket.IO contracts](../backend/src/documentation/socket-io.md)
