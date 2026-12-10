@@ -3,13 +3,12 @@ import { useChatViewport } from "@/shared/hooks/use-chat-viewport";
 import NotificationProvider from "@/features/notifications/NotificationProvider";
 import { Suspense, useEffect, useRef } from "react";
 import { Outlet, useMatch } from "react-router-dom";
-import { DashboardLink, dashboardHome, useDashboardHistory, useDashboardNavigate } from "@/app/dashboard-navigation";
+import { completeProfilePath, DashboardLink, dashboardHome, dashboardProfile, useDashboardHistory, useDashboardNavigate } from "@/app/dashboard-navigation";
 import { ArrowLeft } from "lucide-react";
 import { MessageSearchProvider } from "@/features/chat/message-search-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { ConversationHeader } from "@/features/chat/components/ConversationHeader";
 import { ChatList } from "@/features/chat/components/ChatList";
-import { ChatMenu } from "@/features/chat/components/ChatMenu";
 import { getSocket } from "@/features/chat/socket";
 import { chatKeys } from "@/features/chat/api";
 import type { History, ReactionUpdate } from "@/features/chat/types";
@@ -53,6 +52,7 @@ export default function ChatLayout() {
 }
 
 function ChatLayoutContent({ realtime }: { realtime: boolean }) {
+  const { user } = useSession();
   const viewport = useChatViewport();
   const inbox = useMatch("/dashboard");
   const match = useMatch("/dashboard/websocket/:chatId");
@@ -61,14 +61,16 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
   useEffect(() => {
     currentChatId.current = chatId;
   }, [chatId]);
-  const profile = useMatch("/dashboard/profile");
+  const profile = useMatch(dashboardProfile);
   const devices = useMatch("/dashboard/profile/devices");
+  const completeProfile = useMatch(completeProfilePath);
+  const editingProfile = completeProfile && user?.profileComplete;
   const settings = useMatch("/dashboard/settings");
   const changePassword = useMatch("/dashboard/settings/change-password");
   const storage = useMatch("/dashboard/settings/storage");
   const subscriptions = useMatch("/dashboard/settings/subscriptions");
   const tickets = useMatch("/dashboard/tickets/:ticketId?");
-  const accountTitle = devices ? "Devices" : profile ? "My profile" : storage ? "Storage & Usage Management" : subscriptions ? "Subscriptions" : changePassword ? "Change password" : settings ? "Settings" : tickets ? "Tickets" : undefined;
+  const accountTitle = editingProfile ? "Edit profile details" : devices ? "Devices" : profile ? "My profile" : storage ? "Storage & Usage Management" : subscriptions ? "Subscriptions" : changePassword ? "Change password" : settings ? "Settings" : tickets ? "Tickets" : undefined;
   const activeCall = useMatch("/dashboard/calls/active");
   const identity = useSessionStore((state) => state.tokens?.sessionId);
   const cache = useQueryClient();
@@ -195,7 +197,7 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
       socket.off("chat:hidden", removed);
     };
   }, [cache, identity, navigate, realtime]);
-  const back = devices ? { to: "/dashboard/profile", label: "Back to profile" }
+  const back = devices || editingProfile ? { to: dashboardProfile, label: "Back to profile" }
     : activeCall ? { to: "/dashboard/calls", label: "Back to calls" }
     : subscriptions ? { to: "/dashboard/settings/storage", label: "Back to storage" }
     : storage || changePassword ? { to: "/dashboard/settings", label: "Back to settings" }
@@ -210,9 +212,8 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
       </aside>}
       <MessageSearchProvider scope={match?.params.chatId}>
         <main className={`flex min-h-0 min-w-0 flex-col overflow-hidden md:flex-1 ${inbox ? "max-md:shrink-0" : "flex-1"}`}>
-          {!inbox && !tickets?.params.ticketId && (
+          {!inbox && !tickets?.params.ticketId && (!completeProfile || editingProfile) && (
             <header className="flex min-h-16 shrink-0 items-center gap-3 border-b border-border bg-card/50 px-3 pt-[env(safe-area-inset-top)] sm:px-5">
-              {!realtime && <ChatMenu />}
               <Button
                 asChild
                 variant="ghost"

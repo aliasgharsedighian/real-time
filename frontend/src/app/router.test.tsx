@@ -272,6 +272,59 @@ describe("application routes", () => {
     expect(screen.getByRole("link", { name: "Back to settings" })).toBeTruthy();
   });
 
+  it("returns from the profile editor to the same profile entry with browser Back, the header, and Save", async () => {
+    useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
+    const router = createMemoryRouter(routes, { initialEntries: ["/dashboard"] });
+    render(<Providers><RouterProvider router={router} /></Providers>);
+    fireEvent.click(await screen.findByRole("button", { name: "Open BatGram menu" }));
+    fireEvent.click(screen.getByRole("link", { name: "My profile" }));
+    const editorPath = "/dashboard/profile/complete-profile";
+    const edit = await screen.findByRole("link", { name: "Edit profile details" });
+    const profileEntry = router.state.location.key;
+    expect(edit.getAttribute("href")).toBe(editorPath);
+    fireEvent.click(edit);
+    expect(router.state.location.pathname).toBe(editorPath);
+    expect(await screen.findByRole("heading", { name: "Edit profile details" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open BatGram menu" })).toBeNull();
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/dashboard/profile");
+    expect(router.state.location.key).toBe(profileEntry);
+
+    fireEvent.click(await screen.findByRole("link", { name: "Edit profile details" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Back to profile" }));
+    expect(router.state.location.key).toBe(profileEntry);
+
+    const updatedUser = {
+      id: 1,
+      username: "updated_user",
+      profileComplete: true,
+      profile: { id: 1, firstname: "Test", lastname: "User", address: null },
+    };
+    const save = vi.spyOn(api, "put").mockResolvedValue({ data: { data: updatedUser } });
+    try {
+      fireEvent.click(await screen.findByRole("link", { name: "Edit profile details" }));
+      fireEvent.change(await screen.findByLabelText("Username"), { target: { value: "updated_user" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+      expect(await screen.findByText("@updated_user")).toBeTruthy();
+      expect(router.state.location.key).toBe(profileEntry);
+    } finally {
+      save.mockRestore();
+    }
+
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/dashboard");
+  });
+
+  it("redirects the old profile editor URL and provides a parent link for direct visits", async () => {
+    useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
+    const router = createMemoryRouter(routes, { initialEntries: ["/dashboard/complete-profile"] });
+    render(<Providers><RouterProvider router={router} /></Providers>);
+    const back = await screen.findByRole("link", { name: "Back to profile" });
+    expect(router.state.location.pathname).toBe("/dashboard/profile/complete-profile");
+    fireEvent.click(back);
+    expect(router.state.location.pathname).toBe("/dashboard/profile");
+  });
+
   it("requires profile completion before opening a protected link", async () => {
     const unfinished = { id: 1, profileComplete: false, username: null, profile: null };
     vi.mocked(getCurrentUser).mockResolvedValueOnce(unfinished);
@@ -285,13 +338,14 @@ describe("application routes", () => {
       const router = createMemoryRouter(routes, { initialEntries: ["/dashboard/settings"] });
       render(<Providers><RouterProvider router={router} /></Providers>);
       await screen.findByRole("heading", { name: "Complete your profile" });
-      expect(router.state.location.pathname).toBe("/dashboard/complete-profile");
+      expect(router.state.location.pathname).toBe("/dashboard/profile/complete-profile");
+      expect(screen.queryByRole("link", { name: "Back to profile" })).toBeNull();
       fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Sara" } });
       fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Ahmadi" } });
       fireEvent.change(screen.getByLabelText("Username"), { target: { value: "sara_123" } });
       fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
       expect((await screen.findByRole("alert")).textContent).toBe("This username is already taken.");
-      expect(router.state.location.pathname).toBe("/dashboard/complete-profile");
+      expect(router.state.location.pathname).toBe("/dashboard/profile/complete-profile");
       fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
       await waitFor(() => expect(router.state.location.pathname).toBe("/dashboard/settings"));
       expect(save).toHaveBeenLastCalledWith("auth/profile/details", {
@@ -350,11 +404,11 @@ describe("application routes", () => {
     expect(screen.getByRole("button", { name: "Dark" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Logout" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Open BatGram menu" }));
-    const menu = within(screen.getByRole("dialog", { name: "BatGram menu" }));
-    expect(menu.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/dashboard/settings");
-    fireEvent.click(menu.getByRole("link", { name: "My profile" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Logout" }));
+    expect(screen.queryByRole("button", { name: "Open BatGram menu" })).toBeNull();
+    await act(() => router.navigate("/dashboard/profile"));
+    const logout = await screen.findByRole("button", { name: "Logout" });
+    expect(screen.queryByRole("button", { name: "Open BatGram menu" })).toBeNull();
+    fireEvent.click(logout);
     expect(getSocket).not.toHaveBeenCalled();
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
     expect(clearNotificationSession).toHaveBeenCalled();
@@ -362,20 +416,22 @@ describe("application routes", () => {
   });
 
   it.each([
-    ["/dashboard/calls", "Calls"],
-    ["/dashboard/settings/storage", "Account storage"],
-    ["/dashboard/settings/subscriptions", "Available plans"],
-    ["/dashboard/tickets", "My tickets"],
-  ])("opens %s without initializing a socket", async (path, title) => {
+    ["/dashboard/calls", "Calls", "Back to chats", "/dashboard"],
+    ["/dashboard/settings/storage", "Account storage", "Back to settings", "/dashboard/settings"],
+    ["/dashboard/settings/subscriptions", "Available plans", "Back to storage", "/dashboard/settings/storage"],
+    ["/dashboard/tickets", "My tickets", "Back to chats", "/dashboard"],
+  ])("opens %s with Back and without the menu or a socket", async (path, title, backLabel, parent) => {
     vi.mocked(getSocket).mockClear();
     useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
     const router = createMemoryRouter(routes, { initialEntries: [path] });
     render(<Providers><RouterProvider router={router} /></Providers>);
     expect(await screen.findByRole("heading", { name: title })).toBeTruthy();
+    expect(screen.getByRole("link", { name: backLabel }).getAttribute("href")).toBe(parent);
+    expect(screen.queryByRole("button", { name: "Open BatGram menu" })).toBeNull();
     expect(getSocket).not.toHaveBeenCalled();
   });
 
-  it("keeps Chats as the history root when switching between Tickets and Calls", async () => {
+  it("keeps Chats as the history root when returning from Tickets and Calls", async () => {
     useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
     vi.mocked(listTickets).mockResolvedValue({ data: [], total: 0 });
     const router = createMemoryRouter(routes, {
@@ -391,13 +447,11 @@ describe("application routes", () => {
     };
 
     await open("Tickets", "/dashboard/tickets");
-    await open("Calls", "/dashboard/calls");
     await act(() => router.navigate(-1));
     expect(router.state.location.key).toBe(inboxKey);
 
-    await open("Tickets", "/dashboard/tickets");
     await open("Calls", "/dashboard/calls");
-    await open("Chats", "/dashboard");
+    fireEvent.click(await screen.findByRole("link", { name: "Back to chats" }));
     expect(router.state.location.key).toBe(inboxKey);
     await act(() => router.navigate(-1));
     expect(router.state.location.pathname).toBe("/dashboard");

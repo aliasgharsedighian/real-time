@@ -3,7 +3,7 @@ import { DeleteAccount } from "./DeleteAccount";
 import { AvatarEditor } from "./AvatarEditor";
 import { useEffect, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { DashboardLink } from "@/app/dashboard-navigation";
+import { completeProfilePath, DashboardLink } from "@/app/dashboard-navigation";
 import { ChevronRight, LogOut, MonitorSmartphone, UserRound } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -184,7 +184,7 @@ export default function ProfilePage() {
           </Form>
         </CardContent>
       </Card>
-      <DashboardLink to="/dashboard/complete-profile"
+      <DashboardLink to={completeProfilePath}
         className="brand-panel mx-auto mt-5 flex max-w-xl items-center gap-3 rounded-3xl p-5 text-sm font-semibold hover:bg-muted/40">
         <UserRound className="size-5 text-brand" aria-hidden="true" />
         <span className="flex-1">Edit profile details</span>

@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Outlet, useMatch, type RouteObject } from "react-router-dom";
+import { Navigate, Outlet, useLocation, useMatch, type RouteObject } from "react-router-dom";
+import { completeProfilePath, legacyCompleteProfilePath } from "./dashboard-navigation";
 import { ProtectedRoute } from "@/features/auth/ProtectedRoute";
 import HomePage from "@/pages/HomePage";
 import { BrandLoading } from "@/shared/components/BrandLoading";
@@ -60,6 +61,11 @@ function RouteBoundary() {
   );
 }
 
+function LegacyCompleteProfileRedirect() {
+  const { search, hash, state } = useLocation();
+  return <Navigate to={{ pathname: completeProfilePath, search, hash }} state={state} replace />;
+}
+
 export const routes: RouteObject[] = [
   {
     element: <RouteBoundary />,
@@ -75,13 +81,14 @@ export const routes: RouteObject[] = [
       {
         element: <ProtectedRoute />,
         children: [
-          { path: "/dashboard/complete-profile", element: <CompleteProfilePage /> },
+          { path: legacyCompleteProfilePath, element: <LegacyCompleteProfileRedirect /> },
           {
             path: "/dashboard",
             element: <ChatLayout />,
             children: [
               { index: true, element: <DashboardPage /> },
               { path: "profile", element: <ProfilePage /> },
+              { path: completeProfilePath, element: <CompleteProfilePage /> },
               { path: "profile/devices", element: <DevicesPage /> },
               { path: "settings", element: <SettingsPage /> },
               { path: "settings/change-password", element: <ChangePasswordPage /> },

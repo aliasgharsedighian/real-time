@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { dashboardProfile, useDashboardNavigate } from "@/app/dashboard-navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { revokeSession } from "@/features/auth/api";
 import { useSession } from "@/features/auth/session-context";
@@ -17,9 +18,15 @@ export default function CompleteProfilePage() {
   const identity = useSessionStore((state) => state.sessionId);
   const location = useLocation();
   const navigate = useNavigate();
+  const navigateDashboard = useDashboardNavigate();
   const cache = useQueryClient();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,8 +52,9 @@ export default function CompleteProfilePage() {
       const updated = unwrap(response.data);
       cache.setQueryData(["session", identity], updated);
       void cache.invalidateQueries({ queryKey: ["chats", identity] });
-      const destination = user?.profileComplete ? "/dashboard/profile" : chatDestination(location.state?.from);
-      navigate(destination, { replace: true });
+      if (!active.current) return;
+      if (user?.profileComplete) void navigateDashboard(dashboardProfile);
+      else void navigate(chatDestination(location.state?.from), { replace: true });
     } catch (error) {
       setError(errorMessage(error));
     } finally {
@@ -55,11 +63,15 @@ export default function CompleteProfilePage() {
   }
 
   return (
-    <main className="brand-scene min-h-dvh p-4 py-8 sm:p-8">
+    <div className="brand-scene flex-1 p-4 py-8 sm:p-8">
       <section className="brand-panel mx-auto max-w-lg rounded-3xl p-6 sm:p-8">
-        <Brand className="mb-5 w-40" />
-        <h1 className="text-2xl font-semibold">{user?.profileComplete ? "Edit profile details" : "Complete your profile"}</h1>
-        <form className="mt-6 grid gap-5" onSubmit={(event) => void submit(event)}>
+        {!user?.profileComplete && (
+          <>
+            <Brand className="mb-5 w-40" />
+            <h1 className="mb-6 text-2xl font-semibold">Complete your profile</h1>
+          </>
+        )}
+        <form className="grid gap-5" onSubmit={(event) => void submit(event)}>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-2">
               <Label htmlFor="complete-firstname">First name</Label>
@@ -94,12 +106,13 @@ export default function CompleteProfilePage() {
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <Button type="submit" className="min-h-11" disabled={pending}>{pending ? "Saving…" : "Save profile"}</Button>
         </form>
-        <Button type="button" className="mt-3" variant="ghost" disabled={pending}
-          onClick={() => {
-            if (user?.profileComplete) navigate("/dashboard/profile", { replace: true });
-            else if (identity) void revokeSession(identity).catch(() => {});
-          }}>{user?.profileComplete ? "Back to profile" : "Sign out"}</Button>
+        {!user?.profileComplete && (
+          <Button type="button" className="mt-3" variant="ghost" disabled={pending}
+            onClick={() => { if (identity) void revokeSession(identity).catch(() => {}); }}>
+            Sign out
+          </Button>
+        )}
       </section>
-    </main>
+    </div>
   );
 }

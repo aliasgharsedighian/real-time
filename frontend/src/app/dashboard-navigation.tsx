@@ -2,34 +2,44 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type ComponentProps } 
 import { Link, matchPath, useBlocker, useLocation, useNavigate } from "react-router-dom";
 
 export const dashboardHome = "/dashboard";
+export const dashboardProfile = "/dashboard/profile";
+export const completeProfilePath = `${dashboardProfile}/complete-profile`;
+export const legacyCompleteProfilePath = "/dashboard/complete-profile";
 const isDashboardHome = (pathname: string) => !!matchPath(dashboardHome, pathname);
-const hasInboxBehind = (state: unknown) =>
-  !!state && typeof state === "object" && "dashboardFromInbox" in state && state.dashboardFromInbox === true;
 
-function dashboardNavigation(pathname: string, fromInbox: boolean, to: string, state?: object) {
+function dashboardNavigation(pathname: string, currentState: unknown, to: string, state?: object) {
+  const history = currentState as { dashboardFromInbox?: boolean; dashboardFromProfile?: boolean } | null;
   const toInbox = isDashboardHome(to);
+  const toProfile = !!matchPath(dashboardProfile, to);
+  const fromProfile = !!matchPath(dashboardProfile, pathname);
+  const fromProfileEditor = !!matchPath(completeProfilePath, pathname);
   // Keep the inbox entry behind a single slot for the active dashboard page.
-  const push = isDashboardHome(pathname) && !toInbox;
+  const pushFromInbox = isDashboardHome(pathname) && !toInbox;
+  const pushFromProfile = fromProfile && !!matchPath(completeProfilePath, to);
   return {
-    backToInbox: toInbox && fromInbox,
-    replace: !push,
-    state: toInbox ? state : { ...state, dashboardFromInbox: push || fromInbox },
+    goBack: (toInbox && history?.dashboardFromInbox === true && !history.dashboardFromProfile) ||
+      (toProfile && fromProfileEditor && history?.dashboardFromProfile === true),
+    replace: !pushFromInbox && !pushFromProfile,
+    state: toInbox ? state : {
+      ...state,
+      dashboardFromInbox: pushFromInbox || history?.dashboardFromInbox === true,
+      dashboardFromProfile: pushFromProfile,
+    },
   };
 }
 
 export function useDashboardNavigate() {
   const navigate = useNavigate();
   const { pathname, state: currentState } = useLocation();
-  const fromInbox = hasInboxBehind(currentState);
-  const current = useRef({ pathname, fromInbox, navigate });
+  const current = useRef({ pathname, currentState, navigate });
   // Notifications and other deferred actions can outlive the route that created them.
   useLayoutEffect(() => {
-    current.current = { pathname, fromInbox, navigate };
-  }, [fromInbox, navigate, pathname]);
+    current.current = { pathname, currentState, navigate };
+  }, [currentState, navigate, pathname]);
   return useCallback((to: string, options?: { state?: object }) => {
-    const { pathname, fromInbox, navigate } = current.current;
-    const { backToInbox, ...navigation } = dashboardNavigation(pathname, fromInbox, to, options?.state);
-    return backToInbox ? navigate(-1) : navigate(to, navigation);
+    const { pathname, currentState, navigate } = current.current;
+    const { goBack, ...navigation } = dashboardNavigation(pathname, currentState, to, options?.state);
+    return goBack ? navigate(-1) : navigate(to, navigation);
   }, []);
 }
 
@@ -41,7 +51,7 @@ type DashboardLinkProps = Omit<ComponentProps<typeof Link>, "to" | "state" | "re
 export function DashboardLink({ to, state, onClick, ...props }: DashboardLinkProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { backToInbox, ...navigation } = dashboardNavigation(location.pathname, hasInboxBehind(location.state), to, state);
+  const { goBack, ...navigation } = dashboardNavigation(location.pathname, location.state, to, state);
   return (
     <Link
       {...props}
@@ -50,7 +60,7 @@ export function DashboardLink({ to, state, onClick, ...props }: DashboardLinkPro
       onClick={(event) => {
         onClick?.(event);
         if (
-          backToInbox && !event.defaultPrevented && event.button === 0 &&
+          goBack && !event.defaultPrevented && event.button === 0 &&
           (!props.target || props.target === "_self") && !props.reloadDocument &&
           !event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey
         ) {
