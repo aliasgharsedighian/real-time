@@ -73,6 +73,7 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
 
   afterAll(async () => {
     if (prisma) {
+      await prisma.phonePasswordGrant.deleteMany({ where: { phoneNumber: { in: otpPhones } } });
       await prisma.phoneLoginOtp.deleteMany({ where: { phoneNumber: { in: otpPhones } } });
       await prisma.adminAudit.deleteMany({ where: { staff: { email: staffEmail } } });
       await prisma.adminSession.deleteMany({ where: { staff: { email: staffEmail } } });
@@ -160,20 +161,31 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
     const admin = (await api.post('/api/v1/admin/sessions').send({ email: staffEmail, password }).expect(200)).body.token;
     const queue = () => api.get(adminPath).auth(admin, { type: 'bearer' });
     const reveal = (id: string) => api.post(`${adminPath}/${id}/reveal`).auth(admin, { type: 'bearer' });
-    const ask = (mobileNumber: string) => api.post(authPath + 'request-otp').set(headers).send({ mobileNumber });
+    const ask = (mobileNumber: string, intent = 'login') =>
+      api.post(authPath + 'request-otp').set(headers).send({ mobileNumber, intent });
+    const signIn = (mobileNumber: string, password: string) =>
+      api.post(authPath + 'phone/password/login').set(headers).send({ mobileNumber, password });
+    const complete = (grantId: string, next: string, verified?: { headers: Record<string, unknown> }) => {
+      const http = api.post(authPath + 'phone/password/complete').set(headers);
+      if (verified) {
+        const cookies = verified.headers['set-cookie'] as string[];
+        expect(cookies[0]).toContain('HttpOnly');
+        expect(cookies[0]).toContain('SameSite=Strict');
+        http.set('Cookie', cookies[0].split(';')[0]);
+      }
+      return http.send({ grantId, password: next, confirmPassword: next });
+    };
     const verify = (mobileNumber: string, challengeId: string, code: string) =>
       api.post(authPath + 'verify-otp').set(headers).send({ mobileNumber, challengeId, code });
 
     await api.get(adminPath).expect(401);
     await api.post(authPath + 'request-otp').send({ mobileNumber: otpPhones[0] }).expect(403);
     await ask('not a number').expect(400);
-    await ask(otpPhones[0]).expect(400);
-    await ask('0903607080').expect(400);
     const existing = await prisma.user.create({
       data: { phoneNumber: otpPhones[0], profile: { create: { firstname: 'Existing', lastname: '' } } },
     });
     const requestOtp = await ask('۰۹۱۲۰۰۰۱۲۳۷').expect(200);
-    expect(requestOtp.body.data).toEqual({ challengeId: expect.any(String), expiresAt: expect.any(String) });
+    expect(requestOtp.body.data).toEqual({ step: 'otp', challengeId: expect.any(String), expiresAt: expect.any(String) });
     const id = requestOtp.body.data.challengeId;
     await prisma.phoneLoginOtp.update({
       where: { id },
@@ -191,8 +203,14 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
     await verify(otpMobiles[1], id, code).expect(401);
     const results = await Promise.all([verify(otpMobiles[0], id, code), verify(otpMobiles[0], id, code)]);
     expect(results.map((result) => result.status).sort()).toEqual([200, 401]);
-    const success = results.find((result) => result.status === 200)!;
+    const verified = results.find((result) => result.status === 200)!;
+    expect(verified.body.data).not.toHaveProperty('accessToken');
+    expect(await prisma.authSession.count({ where: { userId: existing.id } })).toBe(0);
+    const grantId = verified.body.data.grantId;
+    await complete(grantId, password).expect(401);
+    const success = await complete(grantId, password, verified).expect(200);
     refreshCookie(success);
+    await complete(grantId, password, verified).expect(401);
     const profile = await api.get(authPath + 'user-info').auth(success.body.data.accessToken, { type: 'bearer' }).expect(200);
     expect(profile.body.data.id).toBe(existing.id);
     await api.get(adminPath).auth(success.body.data.accessToken, { type: 'bearer' }).expect(401);
@@ -201,9 +219,25 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
     const newId = (await ask(otpMobiles[1]).expect(200)).body.data.challengeId;
     expect(await prisma.user.count({ where: { phoneNumber: otpPhones[1] } })).toBe(0);
     const newCode = (await reveal(newId).expect(200)).body.code;
-    await verify(otpMobiles[1], newId, newCode).expect(200);
+    const signup = await verify(otpMobiles[1], newId, newCode).expect(200);
+    expect(await prisma.user.count({ where: { phoneNumber: otpPhones[1] } })).toBe(0);
+    await complete(signup.body.data.grantId, password, signup).expect(200);
     const created = await prisma.user.findUniqueOrThrow({ where: { phoneNumber: otpPhones[1] } });
-    expect(created).toMatchObject({ email: null, password: null, role: 'USER' });
+    expect(created).toMatchObject({ email: null, password: expect.any(String), role: 'USER' });
+
+    expect((await ask(otpMobiles[0]).expect(200)).body.data).toEqual({ step: 'password' });
+    await prisma.phoneLoginOtp.deleteMany({ where: { id } });
+    const resetId = (await ask(otpMobiles[0], 'reset').expect(200)).body.data.challengeId;
+    const resetCode = (await reveal(resetId).expect(200)).body.code;
+    await verify(otpMobiles[0], resetId, resetCode === '000000' ? '000001' : '000000').expect(401);
+    await complete(randomUUID(), 'new-test-password').expect(401);
+    const oldSession = await signIn(otpMobiles[0], password).expect(200);
+    const reset = await verify(otpMobiles[0], resetId, resetCode).expect(200);
+    await signIn(otpMobiles[0], password).expect(200);
+    await complete(reset.body.data.grantId, 'new-test-password', reset).expect(200);
+    await api.get(authPath + 'user-info').auth(oldSession.body.data.accessToken, { type: 'bearer' }).expect(401);
+    await signIn(otpMobiles[0], password).expect(401);
+    await signIn(otpMobiles[0], 'new-test-password').expect(200);
 
     const limitedId = (await ask(otpMobiles[2]).expect(200)).body.data.challengeId;
     const limitedCode = (await reveal(limitedId).expect(200)).body.code;

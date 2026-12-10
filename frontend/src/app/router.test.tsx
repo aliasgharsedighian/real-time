@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { Providers } from "./providers";
 import { routes } from "./router";
-import { getCurrentUser, requestPhoneCode, revokeSession, verifyPhoneCode } from "@/features/auth/api";
+import { completePhonePassword, getCurrentUser, requestPhoneCode, revokeSession, verifyPhoneCode } from "@/features/auth/api";
 import { useSessionStore } from "@/features/auth/session-store";
 import { getHistory, getPinnedMessages } from "@/features/chat/api";
 import { getSocket } from "@/features/chat/socket";
@@ -19,6 +19,8 @@ vi.mock("@/features/uploads/api", () => ({
 }));
 vi.mock("@/features/auth/api", () => ({
   requestPhoneCode: vi.fn(),
+  completePhonePassword: vi.fn(),
+  signInWithPhonePassword: vi.fn(),
   verifyPhoneCode: vi.fn(),
   getCurrentUser: vi.fn(),
   revokeSession: vi.fn(),
@@ -68,10 +70,15 @@ describe("application routes", () => {
       profile: null,
     });
     vi.mocked(requestPhoneCode).mockResolvedValue({
+      step: "otp",
       challengeId: "otp-challenge",
       expiresAt: new Date(Date.now() + 180_000).toISOString(),
     });
-    vi.mocked(verifyPhoneCode).mockImplementation(async () => {
+    vi.mocked(verifyPhoneCode).mockResolvedValue({
+      grantId: "otp-grant",
+      expiresAt: new Date(Date.now() + 300_000).toISOString(),
+    });
+    vi.mocked(completePhonePassword).mockImplementation(async () => {
       useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
     });
   });
@@ -185,17 +192,50 @@ describe("application routes", () => {
     );
     const phone = "09120001237";
     fireEvent.change(await screen.findByLabelText("Phone number"), { target: { value: phone } });
-    fireEvent.click(screen.getByRole("button", { name: "Request code" }));
-    expect(requestPhoneCode).toHaveBeenCalledWith(phone);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(requestPhoneCode).toHaveBeenCalledWith(phone, "login");
     fireEvent.change(await screen.findByLabelText("Verification code"), { target: { value: "012345" } });
-    fireEvent.click(screen.getByRole("button", { name: "Verify and open chats" }));
+    fireEvent.click(screen.getByRole("button", { name: "Verify code" }));
+    const newPassword = await screen.findByLabelText("New password");
+    expect(router.state.location.pathname).toBe("/login/new-password");
+    fireEvent.change(newPassword, { target: { value: "long-password" } });
+    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "long-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
     await waitFor(() =>
       expect(router.state.location.pathname).toBe("/dashboard/profile"),
     );
     expect(await screen.findByText("Update your profile")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Devices" }).getAttribute("href")).toBe("/dashboard/profile/devices");
     expect(verifyPhoneCode).toHaveBeenCalledWith(phone, "otp-challenge", "012345");
+    expect(completePhonePassword).toHaveBeenCalledWith("otp-grant", "long-password", "long-password");
     expect(getCurrentUser).toHaveBeenCalled();
+  });
+
+  it("resumes password recovery after reloading the verification and password pages", async () => {
+    vi.mocked(requestPhoneCode).mockResolvedValueOnce({ step: "password" });
+    const mount = (path: string) => {
+      const router = createMemoryRouter(routes, { initialEntries: [path] });
+      return { router, ...render(<Providers><RouterProvider router={router} /></Providers>) };
+    };
+    const number = mount("/login");
+    fireEvent.change(await screen.findByLabelText("Phone number"), { target: { value: "09120001237" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByLabelText("Password");
+    expect(number.router.state.location.pathname).toBe("/login/password");
+    fireEvent.click(screen.getByRole("link", { name: "Forgot password?" }));
+    await screen.findByRole("heading", { name: "Forgot password?" });
+    fireEvent.click(screen.getByRole("button", { name: "Request recovery code" }));
+    await screen.findByLabelText("Verification code");
+    number.unmount();
+    const verification = mount("/login/verify");
+    fireEvent.change(await screen.findByLabelText("Verification code"), { target: { value: "012345" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify code" }));
+    await screen.findByRole("heading", { name: "Reset your password" });
+    verification.unmount();
+
+    mount("/login/new-password");
+    expect(await screen.findByLabelText("New password")).toBeTruthy();
+    expect((screen.getByLabelText("Confirm password") as HTMLInputElement).value).toBe("");
   });
 
   it("previews last-seen privacy and saves the selection with Update", async () => {

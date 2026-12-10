@@ -20,13 +20,15 @@ it("fills the six OTP slots from WebOTP and unlocks resend at expiry", async () 
   const get = vi.fn().mockResolvedValue({ code: "012345" });
   vi.stubGlobal("navigator", Object.create(navigator, { credentials: { value: { get } } }));
   vi.mocked(requestPhoneCode).mockImplementation(async () => ({
+    step: "otp",
     challengeId: "challenge",
     expiresAt: new Date(Date.now() + 180_000).toISOString(),
   }));
 
-  const { container } = render(<PhoneLoginForm />);
-  fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "09120001237" } });
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Request code" })));
+  const { container } = render(<PhoneLoginForm flow={{ mobileNumber: "09120001237", intent: "login", destination: "/dashboard" }}
+    challenge={{ step: "otp", challengeId: "challenge", expiresAt: new Date(Date.now() + 180_000).toISOString() }}
+    onChange={vi.fn()} onResend={vi.fn()} onVerified={vi.fn()} />);
+  await act(async () => {});
 
   expect(screen.queryByLabelText("Phone number")).toBeNull();
   expect(screen.getByText("09120001237")).toBeTruthy();
@@ -44,5 +46,5 @@ it("fills the six OTP slots from WebOTP and unlocks resend at expiry", async () 
   expect(screen.queryByLabelText("Verification code")).toBeNull();
   expect(get.mock.calls[0][0].signal.aborted).toBe(true);
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Request again" })));
-  expect(requestPhoneCode).toHaveBeenCalledTimes(2);
+  expect(requestPhoneCode).toHaveBeenCalledWith("09120001237", "login");
 });

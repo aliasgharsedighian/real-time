@@ -46,6 +46,17 @@ model PhoneLoginOtp {
   @@index([expiresAt])
 }
 
+model PhonePasswordGrant {
+  id             String   @id @db.Uuid
+  tokenHash      String
+  phoneNumber    String
+  accountId      Int?
+  accountVersion Int?
+  expiresAt      DateTime
+
+  @@index([expiresAt])
+}
+
 model User {
   id          Int          @id @default(autoincrement())
   email       String?          @unique

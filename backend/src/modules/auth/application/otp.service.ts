@@ -16,7 +16,7 @@ import { lockChatAccounts } from '../../../gateway/chat/chat-access';
 import { PrismaService } from '../../../libs/db/prisma/prisma.service';
 import { OperationalLogs } from '../../../libs/operational-logs/operational-logs.service';
 import { audit, pageWindow } from '../../admin/admin-write';
-import { AuthTokenService } from '../token.service';
+import { PhonePasswordService } from './phone-password.service';
 import { VerifyOtpDto } from './otp.dto';
 
 const lifetime = 3 * 60_000;
@@ -47,16 +47,18 @@ export class OtpService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly db: PrismaService,
-    private readonly tokens: AuthTokenService,
+    private readonly passwords: PhonePasswordService,
     private readonly config: ConfigService,
     private readonly logs: OperationalLogs,
   ) {}
 
   onModuleInit() {
     const cleanup = () => {
-      void this.db.phoneLoginOtp.deleteMany({
-        where: { expiresAt: { lte: new Date() } },
-      }).catch(() => this.logs.record('error', 'auth.otp_cleanup_failed', 'auth'));
+      const where = { expiresAt: { lte: new Date() } };
+      void Promise.all([
+        this.db.phoneLoginOtp.deleteMany({ where }),
+        this.db.phonePasswordGrant.deleteMany({ where }),
+      ]).catch(() => this.logs.record('error', 'auth.otp_cleanup_failed', 'auth'));
     };
     this.timer = setInterval(cleanup, cleanupInterval).unref();
     cleanup();
@@ -82,23 +84,24 @@ export class OtpService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  async request(mobileNumber: string) {
+  async request(mobileNumber: string, intent: 'login' | 'reset' = 'login') {
     const phoneNumber = '+98' + mobileNumber.slice(1);
-    const key = this.key();
     return this.forPhone(phoneNumber, async (tx) => {
       const now = new Date();
+      const account = await tx.user.findUnique({
+        where: { phoneNumber },
+        select: { id: true, password: true, phoneLoginVersion: true, disabledAt: true, deletedAt: true },
+      });
+      if (intent === 'login' && account?.password) return { step: 'password' as const };
+
+      const key = this.key();
       const previous = await tx.phoneLoginOtp.findUnique({ where: { phoneNumber } });
       if (previous && previous.expiresAt > now) {
         throw new HttpException('Wait for the three-minute code to expire before requesting another.', HttpStatus.TOO_MANY_REQUESTS);
       }
-
-      const account = await tx.user.findUnique({
-        where: { phoneNumber },
-        select: { id: true, phoneLoginVersion: true, disabledAt: true, deletedAt: true },
-      });
       const id = randomUUID();
       const expiresAt = new Date(now.getTime() + lifetime);
-      const sealedCode = account?.disabledAt || account?.deletedAt
+      const sealedCode = account?.disabledAt || account?.deletedAt || (intent === 'reset' && !account)
         ? null
         : seal(key, id, phoneNumber, String(randomInt(1_000_000)).padStart(6, '0'));
       const challenge = {
@@ -111,11 +114,11 @@ export class OtpService implements OnModuleInit, OnModuleDestroy {
         create: { phoneNumber, ...challenge },
         update: challenge,
       });
-      return { challengeId: id, expiresAt };
+      return { step: 'otp' as const, challengeId: id, expiresAt };
     });
   }
 
-  async verify({ mobileNumber, challengeId, code }: VerifyOtpDto, userAgent?: string) {
+  async verify({ mobileNumber, challengeId, code }: VerifyOtpDto) {
     const phoneNumber = '+98' + mobileNumber.slice(1);
     const key = this.key();
     const result = await this.forPhone(phoneNumber, async (tx) => {
@@ -152,23 +155,12 @@ export class OtpService implements OnModuleInit, OnModuleDestroy {
         account?.deletedAt
       ) return null;
 
-      const user = account ?? await tx.user.create({
-        data: { phoneNumber, profile: { create: { firstname: '', lastname: '' } } },
-        select: { id: true },
-      });
       await tx.phoneLoginOtp.update({ where, data: { sealedCode: null, consumedAt: new Date() } });
-      const session = await this.tokens.signToken(user.id, { tx, userAgent });
-      return { id: user.id, session };
-    }).catch((error: unknown) => {
-      // An administrator may bind the number while a first login is being verified.
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
-        throw invalidCode();
-      throw error;
+      return this.passwords.grant(tx, phoneNumber, otp.accountId, otp.accountVersion);
     });
 
     if (!result) throw invalidCode();
-    this.logs.record('info', 'auth.otp_signed_in', 'auth', { actorId: result.id });
-    return result.session;
+    return result;
   }
 
   async queue(page?: number) {

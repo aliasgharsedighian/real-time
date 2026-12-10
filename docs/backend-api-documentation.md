@@ -58,32 +58,39 @@ cookie being set, rotated, or cleared. [Session and security reference](security
 
 ## Phone sign-in
 
-Both endpoints require `X-Batgram-Session: 1` and an allowed browser origin.
+The phone authentication routes use `X-Batgram-Session: 1` and the browser-origin guard.
 All responses are private and non-cacheable.
 
-- `POST /api/v1/auth/request-otp` accepts `{ mobileNumber }`. It returns
-  HTTP 200 with `{ statusCode: 200, message, data: { challengeId, expiresAt } }`.
-  The UUID and UTC expiry are returned for valid numbers without exposing the
-  code, user ID, or whether the number already belongs to an account. The
-  API accepts 11-digit Iranian mobile numbers such as `09036070804`.
-  Persian and Arabic digits are supported. The database uses the existing
-  canonical `+98` representation. For the same number, requests before the
-  original three-minute expiry return 429 even if the previous code was used.
-  A request after expiry creates a new challenge. Expired rows are deleted
-  when encountered during verification and by a background cleanup that runs
-  on startup and every five seconds. [SMS format for autofill](otp-sms.md).
-- `POST /api/v1/auth/verify-otp` accepts
-  `{ mobileNumber, challengeId, code }`. Send the code as a six-character string
-  to preserve leading zeroes. A successful response is
-  `{ statusCode: 200, message, data: { accessToken, sessionId } }` with the
-  existing HttpOnly refresh cookie. It uses the numbered account if one
-  exists and creates a regular account with a profile on the first successful
-  verification of a new number. An invalid, expired or consumed code, a
-  disabled account or a changed account binding returns 401. Each challenge
-  permits at most five wrong attempts. Concurrent verification can succeed
-  only once. Both routes also impose IP request limits and return 400 for
-  malformed input, 403 for untrusted session requests, and 503 without
-  `PHONE_OTP_KEY`.
+- `POST /api/v1/auth/request-otp` accepts `{ mobileNumber, intent? }`.
+  The default intent is `login`. A number already associated with a password
+  returns `data: { step: "password" }`. A new number or a phone-only account
+  returns `data: { step: "otp", challengeId, expiresAt }`. With `intent: "reset"`
+  the server returns the OTP step, including an unverifiable challenge for an
+  unknown number. API numbers use the 11-digit `09…` format. A pending
+  challenge for that number prevents a new code for three minutes with 429.
+- `POST /api/v1/auth/verify-otp` accepts `{ mobileNumber, challengeId, code }`.
+  A valid six-digit code is consumed once and returns `data: { grantId, expiresAt }`
+  with a five-minute, HttpOnly password grant cookie scoped to the completion
+  route. This operation leaves the account, password and sessions untouched.
+  Five incorrect guesses are allowed per challenge. Invalid, locked,
+  expired, consumed or stale challenges return 401.
+- `POST /api/v1/auth/phone/password/login` accepts `{ mobileNumber, password }`.
+  Matching credentials for an active account return
+  `data: { accessToken, sessionId }` and a refresh cookie. Invalid credentials
+  or a disabled account return 401.
+- `POST /api/v1/auth/phone/password/complete` accepts
+  `{ grantId, password, confirmPassword }` and requires the matching password
+  grant cookie. Passwords must match and be 8–128 characters. In a single
+  transaction it consumes the grant, creates the new phone account or
+  replaces the existing password, revokes old sessions on the existing
+  account and creates a fresh session. It clears the grant cookie and returns
+  the same session response as password login. Expired, replayed or stale
+  grants return 401. Existing phone-only accounts keep their account and chats.
+
+All four routes require the browser session header and allowed origin.
+Success is HTTP 200 with `{ statusCode, message, data }`. Validation errors are
+400, untrusted requests 403 and rate limits 429. OTP operations also return 503
+when the OTP key is unavailable. [SMS format for autofill](otp-sms.md).
 
 Staff can read `GET /api/v1/admin/otp?page=1` with `otp.read`. The response
 is `{ data, total }` in pages of 25, newest request first. Each row has

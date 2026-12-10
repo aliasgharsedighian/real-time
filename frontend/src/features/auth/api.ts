@@ -1,5 +1,6 @@
 import { api, publicApi, unwrap, withSessionLock } from "@/shared/lib/api";
 import type { ApiResponse, User } from "@/shared/lib/types";
+import type { PasswordGrant, PhoneChallenge, PhoneIntent } from './phone-flow';
 import { type Tokens, useSessionStore } from "./session-store";
 
 export interface Credentials {
@@ -20,20 +21,33 @@ export function authenticate(
   });
 }
 
-export async function requestPhoneCode(mobileNumber: string) {
-  const response = await publicApi.post<ApiResponse<{ challengeId: string; expiresAt: string }>>(
-    "auth/request-otp", { mobileNumber },
+export async function requestPhoneCode(mobileNumber: string, intent: PhoneIntent) {
+  const response = await publicApi.post<ApiResponse<PhoneChallenge | { step: "password" }>>(
+    "auth/request-otp", { mobileNumber, intent },
   );
   return unwrap(response.data);
 }
 
-export function verifyPhoneCode(mobileNumber: string, challengeId: string, code: string) {
+export async function verifyPhoneCode(mobileNumber: string, challengeId: string, code: string) {
+  const response = await publicApi.post<ApiResponse<PasswordGrant>>(
+    "auth/verify-otp", { mobileNumber, challengeId, code },
+  );
+  return unwrap(response.data);
+}
+
+function startPhoneSession(path: string, body: object) {
   return withSessionLock(async () => {
-    const response = await publicApi.post<ApiResponse<Tokens>>(
-      "auth/verify-otp", { mobileNumber, challengeId, code },
-    );
+    const response = await publicApi.post<ApiResponse<Tokens>>(path, body);
     useSessionStore.getState().setTokens(unwrap(response.data));
   });
+}
+
+export function signInWithPhonePassword(mobileNumber: string, password: string) {
+  return startPhoneSession("auth/phone/password/login", { mobileNumber, password });
+}
+
+export function completePhonePassword(grantId: string, password: string, confirmPassword: string) {
+  return startPhoneSession("auth/phone/password/complete", { grantId, password, confirmPassword });
 }
 
 export function revokeSession(sessionId: string) {

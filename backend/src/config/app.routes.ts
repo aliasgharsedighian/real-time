@@ -13,6 +13,8 @@ export const routesV1 = {
     deleteAccount: `auth/account`,
     requestOtp: `auth/request-otp`,
     verifyOtp: `auth/verify-otp`,
+    phonePasswordLogin: `auth/phone/password/login`,
+    phonePasswordComplete: `auth/phone/password/complete`,
     refreshToken: `auth/refresh-token`,
     logout: `auth/logout`,
     sessions: `auth/sessions`,
