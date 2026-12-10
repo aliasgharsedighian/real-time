@@ -1,11 +1,14 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
   Get,
+  ForbiddenException,
   HttpCode,
   Param,
   ParseIntPipe,
+  ParseUUIDPipe,
   Patch,
   Post,
   Put,
@@ -15,15 +18,16 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiBody, ApiConsumes, ApiProduces, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiConsumes, ApiProduces, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { Throttle } from '@nestjs/throttler';
 import { DocumentBearerAuth, DocumentEndpoint } from '../../documentation/http';
-import { object, text } from '../../documentation/schemas';
+import { array, integer, object, text, uuid } from '../../documentation/schemas';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
 import { GetUser } from '../../libs/decorators';
 import { JwtGuard } from '../../libs/guard';
+import { OtpService } from '../auth/application/otp.service';
 import { DeleteAccountService } from '../user/commands/delete-account';
 import {
   AdminAccess,
@@ -60,6 +64,7 @@ import * as schema from './admin.schemas';
 import { SupportTicketsService } from './support-tickets.service';
 
 const privateResponse = { noStore: true };
+const timestamp = { type: 'string', format: 'date-time' } as const;
 const ticketUpload = FileInterceptor('file', {
   storage: memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 3, fieldSize: 16 * 1024, parts: 5 },
@@ -80,6 +85,7 @@ export class AdminController {
     private readonly operations: AdminOperations,
     private readonly deletion: DeleteAccountService,
     private readonly support: SupportTicketsService,
+    private readonly otp: OtpService,
   ) {}
 
   @Post('sessions')
@@ -121,6 +127,30 @@ export class AdminController {
   )
   async logout(@StaffTokenHash() tokenHash: string) {
     await this.db.adminSession.deleteMany({ where: { tokenHash } });
+  }
+
+  @Get('otp')
+  @ApiQuery({ name: 'page', required: false, schema: { type: 'integer', minimum: 1, maximum: 100000 } })
+  @StaffOnly('otp.read')
+  @DocumentEndpoint('List pending phone sign-in codes', 200, object({
+    data: array(object({
+      id: uuid, phoneNumber: text, createdAt: timestamp, lastRequestedAt: timestamp, expiresAt: timestamp,
+    })),
+    total: integer,
+  }), [400, 403], privateResponse)
+  otpQueue(@Query('page', new ParseIntPipe({ optional: true })) page?: number) {
+    if (page !== undefined && (page < 1 || page > 100_000)) throw new BadRequestException('Invalid page.');
+    return this.otp.queue(page);
+  }
+
+  @Post('otp/:id/reveal')
+  @HttpCode(200)
+  @StaffOnly('otp.read')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @DocumentEndpoint('Reveal and audit a pending phone sign-in code', 200,
+    object({ code: text, expiresAt: timestamp }), [400, 403, 404, 503], privateResponse)
+  revealOtp(@Param('id', new ParseUUIDPipe({ version: '4' })) id: string, @Staff() actor: StaffIdentity) {
+    return this.otp.reveal(id, actor.id, actor.isSuperAdmin);
   }
 
   @Get('staff')
@@ -275,6 +305,7 @@ export class AdminController {
     privateResponse,
   )
   createUser(@Body() dto: CreateUserDto, @Staff() actor: StaffIdentity) {
+    if (dto.phoneNumber != null && !actor.isSuperAdmin) throw new ForbiddenException();
     return this.users.create(dto, actor.id);
   }
 
@@ -293,6 +324,7 @@ export class AdminController {
     @Body() dto: EditUserDto,
     @Staff() actor: StaffIdentity,
   ) {
+    if (dto.phoneNumber !== undefined && !actor.isSuperAdmin) throw new ForbiddenException();
     return this.users.edit(id, dto, actor.id);
   }
 

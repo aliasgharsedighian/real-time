@@ -21,7 +21,7 @@ const errors: Record<number, string> = {
   410: 'This endpoint is unavailable',
   413: 'File exceeds the allowed size or account storage quota',
   429: 'Rate limit exceeded',
-  503: 'Media processing unavailable',
+  503: 'Service unavailable',
 };
 
 function documentError(status: number) {

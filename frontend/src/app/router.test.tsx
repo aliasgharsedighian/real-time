@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { Providers } from "./providers";
 import { routes } from "./router";
-import { authenticate, getCurrentUser, revokeSession } from "@/features/auth/api";
+import { getCurrentUser, requestPhoneCode, revokeSession, verifyPhoneCode } from "@/features/auth/api";
 import { useSessionStore } from "@/features/auth/session-store";
 import { getHistory, getPinnedMessages } from "@/features/chat/api";
 import { getSocket } from "@/features/chat/socket";
@@ -18,7 +18,8 @@ vi.mock("@/features/uploads/api", () => ({
   }),
 }));
 vi.mock("@/features/auth/api", () => ({
-  authenticate: vi.fn(),
+  requestPhoneCode: vi.fn(),
+  verifyPhoneCode: vi.fn(),
   getCurrentUser: vi.fn(),
   revokeSession: vi.fn(),
 }));
@@ -66,10 +67,12 @@ describe("application routes", () => {
       email: "user@example.test",
       profile: null,
     });
-    vi.mocked(authenticate).mockImplementation(async () => {
-      const tokens = { accessToken: "access", sessionId: "test-session" };
-      useSessionStore.getState().setTokens(tokens);
-      return tokens;
+    vi.mocked(requestPhoneCode).mockResolvedValue({
+      challengeId: "otp-challenge",
+      expiresAt: new Date(Date.now() + 180_000).toISOString(),
+    });
+    vi.mocked(verifyPhoneCode).mockImplementation(async () => {
+      useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
     });
   });
 
@@ -152,9 +155,25 @@ describe("application routes", () => {
     );
     expect(await screen.findByText("Chat smarter.")).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Start Chatting Free" }),
+      screen.getByRole("link", { name: "Start Chatting Free" }),
     ).toBeTruthy();
   });
+  it.each(["Sign in", "Start Chatting Free"])("opens phone sign-in from %s", async (label) => {
+    const router = createMemoryRouter(routes, { initialEntries: ["/"] });
+    render(<Providers><RouterProvider router={router} /></Providers>);
+    fireEvent.click(await screen.findByRole("link", { name: label }));
+    expect(await screen.findByLabelText("Phone number")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/login");
+    expect(screen.queryByLabelText("Password")).toBeNull();
+  });
+
+  it("redirects the old password URL to phone sign-in", async () => {
+    const router = createMemoryRouter(routes, { initialEntries: ["/login/password"] });
+    render(<Providers><RouterProvider router={router} /></Providers>);
+    expect(await screen.findByLabelText("Phone number")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/login");
+  });
+
   it("returns to a protected deep link after signing in and validating the session", async () => {
     const router = createMemoryRouter(routes, {
       initialEntries: ["/dashboard/profile"],
@@ -164,25 +183,18 @@ describe("application routes", () => {
         <RouterProvider router={router} />
       </Providers>,
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Start Chatting Free" }),
-    );
-    fireEvent.change(await screen.findByLabelText("Email"), {
-      target: { value: "user@example.test" },
-    });
-    fireEvent.change(screen.getByLabelText("Password"), {
-      target: { value: "password123" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Signin" }));
+    const phone = "09120001237";
+    fireEvent.change(await screen.findByLabelText("Phone number"), { target: { value: phone } });
+    fireEvent.click(screen.getByRole("button", { name: "Request code" }));
+    expect(requestPhoneCode).toHaveBeenCalledWith(phone);
+    fireEvent.change(await screen.findByLabelText("Verification code"), { target: { value: "012345" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify and open chats" }));
     await waitFor(() =>
       expect(router.state.location.pathname).toBe("/dashboard/profile"),
     );
     expect(await screen.findByText("Update your profile")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Devices" }).getAttribute("href")).toBe("/dashboard/profile/devices");
-    expect(authenticate).toHaveBeenCalledWith("signin", {
-      email: "user@example.test",
-      password: "password123",
-    });
+    expect(verifyPhoneCode).toHaveBeenCalledWith(phone, "otp-challenge", "012345");
     expect(getCurrentUser).toHaveBeenCalled();
   });
 

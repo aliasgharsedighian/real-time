@@ -20,6 +20,22 @@ export function authenticate(
   });
 }
 
+export async function requestPhoneCode(mobileNumber: string) {
+  const response = await publicApi.post<ApiResponse<{ challengeId: string; expiresAt: string }>>(
+    "auth/request-otp", { mobileNumber },
+  );
+  return unwrap(response.data);
+}
+
+export function verifyPhoneCode(mobileNumber: string, challengeId: string, code: string) {
+  return withSessionLock(async () => {
+    const response = await publicApi.post<ApiResponse<Tokens>>(
+      "auth/verify-otp", { mobileNumber, challengeId, code },
+    );
+    useSessionStore.getState().setTokens(unwrap(response.data));
+  });
+}
+
 export function revokeSession(sessionId: string) {
   return withSessionLock(async () => {
     if (useSessionStore.getState().sessionId !== sessionId) return;

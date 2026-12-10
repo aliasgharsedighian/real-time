@@ -43,6 +43,7 @@ export const validateEnv = (config: Record<string, any>) => {
       then: originList.required(),
       otherwise: originList,
     }),
+    PHONE_OTP_KEY: Joi.string().pattern(/^[a-fA-F0-9]{64}$/),
     TRUST_LOOPBACK_PROXY: Joi.boolean(),
     NODE_ENV: Joi.string(),
   });

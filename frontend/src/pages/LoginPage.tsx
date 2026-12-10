@@ -1,6 +1,6 @@
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { useSession } from "@/features/auth/session-context";
-import AuthButton from "@/features/auth/components/AuthButton";
+import { PhoneLoginForm } from "@/features/auth/components/PhoneLoginForm";
 import { Button } from "@/shared/ui/button";
 import { errorMessage } from "@/shared/lib/api";
 import { useSessionStore } from "@/features/auth/session-store";
@@ -23,10 +23,10 @@ export default function LoginPage() {
           <Brand variant="vertical" className="w-56" />
         </Link>
         <h1 className="text-2xl font-bold tracking-tight">
-          Your signal starts here.
+          Sign in with your phone
         </h1>
         <p className="text-muted-foreground">
-          Sign in or create an account to continue to your chats.
+          Enter your number to continue to your chats.
         </p>
         {error ? (
           <>
@@ -40,7 +40,7 @@ export default function LoginPage() {
             </Button>
           </>
         ) : (
-          <AuthButton type="button" />
+          <PhoneLoginForm />
         )}
       </div>
     </main>

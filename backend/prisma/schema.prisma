@@ -31,10 +31,26 @@ model OTP {
   @@index([userId])
 }
 
+model PhoneLoginOtp {
+  phoneNumber     String   @id
+  id              String   @unique @db.Uuid
+  accountId       Int?
+  accountVersion  Int?
+  sealedCode      String?
+  attempts        Int      @default(0)
+  consumedAt      DateTime?
+  createdAt       DateTime
+  lastRequestedAt DateTime
+  expiresAt       DateTime
+
+  @@index([expiresAt])
+}
+
 model User {
   id          Int          @id @default(autoincrement())
   email       String?          @unique
   phoneNumber String?          @unique
+  phoneLoginVersion Int        @default(0)
   password    String?
   role        Role             @default(USER)
   profile     Profile?

@@ -26,6 +26,7 @@ export const permissions = [
   'logs.read',
   'tickets.read',
   'tickets.write',
+  'otp.read',
 ] as const;
 export type AdminPermission = (typeof permissions)[number];
 export type StaffIdentity = {

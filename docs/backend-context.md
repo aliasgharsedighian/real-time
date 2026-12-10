@@ -78,8 +78,8 @@
 | --- | --- | --- |
 | POST `auth/signup` | email, password, role | عمومی؛ `data.token.{accessToken,refreshToken}` |
 | POST `auth/signin` | email, password | عمومی؛ `data.{accessToken,refreshToken}` و cookie به نام token |
-| POST `auth/request-otp` | mobileNumber | عمومی؛ پیام و userId؛ ایجاد کاربر در صورت نبودن |
-| POST `auth/verify-otp` | userId, code | عمومی؛ `data.token` |
+| POST `auth/request-otp` | mobileNumber | درخواست نشست مرورگر؛ برمی‌گرداند `data.challengeId` و `data.expiresAt` |
+| POST `auth/verify-otp` | mobileNumber, challengeId, code | درخواست نشست مرورگر؛ توکن دسترسی، شناسهٔ نشست و refresh cookie |
 | POST `auth/refresh-token` | refreshToken | عمومی؛ خروجی مستقیم `{accessToken}` |
 | POST `auth/logout` | Bearer | JWT؛ پاک‌کردن cookie، بدون ابطال توکن |
 | GET `auth/user-info` | Bearer | JWT؛ envelope حاوی data کاربر، statusCode داخلی 202 |
@@ -134,7 +134,7 @@ payload پیام جدید شامل id، chatId، senderId، content، createdAt�
 | BE-11 | متوسط | جست‌وجوی existing direct chat و create اتمیک نیستند؛ unique برای زوج گفت‌وگوی دونفره وجود ندارد و ساخت همزمان می‌تواند چت تکراری بدهد. |
 | BE-12 | بالا | `signin-user.service.ts`: اگر user دارای email ولی password=null باشد، بررسی رمز رد می‌شود و توکن صادر می‌شود؛ شرط باید سناریوی حساب بدون رمز را صریحاً رد کند. دسترس‌پذیری چنین حسابی به داده/مسیر ویرایش وابسته است. |
 | BE-13 | متوسط | tokenها قابل ابطال نیستند؛ logout فقط cookie را پاک می‌کند؛ refresh rotation/session store نیست؛ JWT_REFRESH_SECRET در Joi اجباری نشده؛ ورودی refresh و OTP DTO کلاس‌دار ندارند. |
-| BE-14 | متوسط | OTP با Math.random ساخته، به‌صورت متن ذخیره و در console چاپ می‌شود؛ ارسال واقعی نیست؛ محدودیت تلاش اختصاصی و مصرف اتمیک کد وجود ندارد؛ cooldown از relation بدون orderBy آخرین مورد را فرض می‌کند. |
+| BE-14 | رفع‌شده | OTP ورود در `PhoneLoginOtp` رمزنگاری می‌شود و انقضا، محدودیت تلاش و مصرف اتمی دارد. تحویل به شماره فعلاً دستی است. |
 | BE-15 | متوسط | `app.module.ts` یک PrismaClient مستقل برای ChatService می‌سازد؛ PrismaService بقیهٔ مسیرها URI دیگری را override می‌کند. چند pool و رفتار تنظیماتی متفاوت؛ lifecycle صریح connect/disconnect ندارد. |
 | BE-16 | متوسط | pagination اجازهٔ page=0/limit=0 می‌دهد ولی repository با `||` آن‌ها را پیش‌فرض می‌کند؛ سقف 99999 و default 500؛ unreadها بدون pagination‌اند. |
 | BE-17 | متوسط | `update-profile.service.ts` خطا را در catch خالی می‌بلعد؛ `user.repository.ts:findById` دارای `throw error` با tagged template خالی است و خطای اصلی را به خطای دیگری تبدیل می‌کند؛ profile.update برای پروفایل موجود فرض شده است. |

@@ -1,4 +1,4 @@
-import { Activity, ClipboardList, CreditCard, FileText, Headphones, ShieldCheck, Users } from "lucide-react";
+import { Activity, ClipboardList, CreditCard, FileText, Headphones, KeyRound, ShieldCheck, Users } from "lucide-react";
 import { has, type Staff } from "./admin-api";
 
 const overview = {
@@ -8,6 +8,7 @@ const overview = {
 export const sections = [
   { id: "users", label: "Users", href: "/dashboard/users", icon: Users, permissions: ["users.read"] },
   { id: "subscriptions", label: "Subscriptions", href: "/dashboard/subscriptions", icon: CreditCard, permissions: ["subscriptions.read"] },
+  { id: "otp", label: "OTP queue", href: "/dashboard/otp", icon: KeyRound, permissions: ["otp.read"] },
   { id: "tickets", label: "Tickets", href: "/dashboard/tickets", icon: Headphones, permissions: ["tickets.read"] },
   { id: "logs", label: "Server logs", href: "/dashboard/logs", icon: FileText, permissions: ["logs.read"] },
   { id: "staff", label: "Staff and roles", href: "/dashboard/staff", icon: ShieldCheck, permissions: [] },

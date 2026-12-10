@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Outlet, useMatch, type RouteObject } from "react-router-dom";
+import { Navigate, Outlet, useMatch, type RouteObject } from "react-router-dom";
 import { ProtectedRoute } from "@/features/auth/ProtectedRoute";
 import HomePage from "@/pages/HomePage";
 import { BrandLoading } from "@/shared/components/BrandLoading";
@@ -64,6 +64,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: "/", element: <HomePage /> },
       { path: "/login", element: <LoginPage /> },
+      { path: "/login/password", element: <Navigate to="/login" replace /> },
       {
         element: <ProtectedRoute />,
         children: [

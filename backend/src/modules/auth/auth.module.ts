@@ -6,6 +6,7 @@ import { CreateUserService } from './commands/create-user/create-user.service';
 import { SignInUserHttpController } from './queries/signin-user/signin-user.http.controller';
 import { SignInUserService } from './queries/signin-user/signin-user.service';
 import { LogoutUserHttpController } from './queries/logout-user/logout-user.http.controller';
+import { OtpService } from './application/otp.service';
 import { OtpController } from './application/otp.controller';
 import { AuthRefreshController } from './refresh-token.http.controller';
 import { AuthTokenService } from './token.service';
@@ -24,10 +25,11 @@ import { SessionsHttpController } from './sessions.http.controller';
   ],
   providers: [
     AuthTokenService,
+    OtpService,
     CreateUserService,
     SignInUserService,
     JwtStrategy,
   ],
-  exports: [AuthTokenService],
+  exports: [AuthTokenService, OtpService],
 })
 export class AuthModule {}

@@ -220,6 +220,9 @@ export class AdminUsers {
             : dto.status === 'active'
               ? null
               : old.disabledAt;
+        const phoneLoginChanged =
+          (dto.phoneNumber !== undefined && dto.phoneNumber !== old.phoneNumber) ||
+          Boolean(disabledAt) !== Boolean(old.disabledAt);
         const profile = { firstname: dto.firstname, lastname: dto.lastname };
         await tx.user.update({
           where: { id },
@@ -227,6 +230,7 @@ export class AdminUsers {
             email: dto.email,
             phoneNumber: dto.phoneNumber,
             disabledAt,
+            ...(phoneLoginChanged ? { phoneLoginVersion: { increment: 1 } } : {}),
             username:
               dto.username === null ? null : dto.username?.toLowerCase(),
             ...(dto.firstname !== undefined || dto.lastname !== undefined

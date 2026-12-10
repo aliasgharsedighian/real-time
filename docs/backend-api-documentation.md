@@ -2,7 +2,7 @@
 
 Run the backend with its normal environment and open `/v1/documentations` on
 the backend origin. Sign-in sets an HttpOnly refresh cookie and returns an
-access token and session ID. Sign-in, sign-up, refresh, and logout require
+access token and session ID. OTP request, OTP verification, refresh, and logout require
 `X-Batgram-Session: 1`. The latter two read the cookie and accept an optional
 `X-Session-Id` to bind the request to a known session. Swagger UI uses the
 generated OpenAPI document, also
@@ -55,6 +55,56 @@ cookie being set, rotated, or cleared. [Session and security reference](security
 3. Reference shared OpenAPI models where the serialized shape is identical.
    Include a Socket.IO client example for new multi-step flows and verify the
    behavior with a client or the relevant integration suite.
+
+## Phone sign-in
+
+Both endpoints require `X-Batgram-Session: 1` and an allowed browser origin.
+All responses are private and non-cacheable.
+
+- `POST /api/v1/auth/request-otp` accepts `{ mobileNumber }`. It returns
+  HTTP 200 with `{ statusCode: 200, message, data: { challengeId, expiresAt } }`.
+  The UUID and UTC expiry are returned for valid numbers without exposing the
+  code, user ID, or whether the number already belongs to an account. The
+  API accepts 11-digit Iranian mobile numbers such as `09036070804`.
+  Persian and Arabic digits are supported. The database uses the existing
+  canonical `+98` representation. Requests within one minute for the same
+  unexpired number return 429. Re-requesting an unexpired challenge preserves
+  its code, expiry and attempt count. A challenge expires in three minutes.
+  Expired rows are deleted when encountered during verification and by a
+  background cleanup that runs on startup and every five seconds. After
+  successful verification, a fresh request is possible once the one-minute
+  cooldown has passed.
+- `POST /api/v1/auth/verify-otp` accepts
+  `{ mobileNumber, challengeId, code }`. Send the code as a six-character string
+  to preserve leading zeroes. A successful response is
+  `{ statusCode: 200, message, data: { accessToken, sessionId } }` with the
+  existing HttpOnly refresh cookie. It uses the numbered account if one
+  exists and creates a regular account with a profile on the first successful
+  verification of a new number. An invalid, expired or consumed code, a
+  disabled account or a changed account binding returns 401. Each challenge
+  permits at most five wrong attempts. Concurrent verification can succeed
+  only once. Both routes also impose IP request limits and return 400 for
+  malformed input, 403 for untrusted session requests, and 503 without
+  `PHONE_OTP_KEY`.
+
+Staff can read `GET /api/v1/admin/otp?page=1` with `otp.read`. The response
+is `{ data, total }` in pages of 25, newest request first. Each row has
+`id`, `phoneNumber`, `createdAt`, `lastRequestedAt` and `expiresAt`. Iranian mobile numbers are displayed in `09…` format.
+`POST /api/v1/admin/otp/:id/reveal` with the same permission returns
+`{ code, expiresAt }` and records an `otp.revealed` audit entry with the
+staff ID and challenge ID. Only a Super Admin may reveal a code for an app
+account with the `ADMIN` role. Invalid IDs return 400, unavailable codes
+return 404, and missing staff permission returns 403.
+
+Admin user creation and edits continue to require `users.write`.
+Setting a phone on creation or including `phoneNumber` in a PATCH
+additionally requires Super Admin. The field uses the same canonicalization
+as OTP, with 409 for a duplicate and 400 for invalid input. Changing or
+removing a phone or changing account availability invalidates any
+previously issued OTP for that account.
+
+The legacy `POST /api/v1/auth/signin` and `POST /api/v1/auth/signup`
+return 410 with valid session request headers. Staff sign-in uses its separate route.
 
 ## Sidebar search
 

@@ -1,5 +1,8 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { PasswordAuthDisabledGuard } from '../src/modules/auth/password-auth.guard';
+import { CreateUserService } from '../src/modules/auth/commands/create-user/create-user.service';
+import * as argon from 'argon2';
 import { JwtService } from '@nestjs/jwt';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
@@ -16,6 +19,10 @@ const authPath = '/api/v1/auth/';
 const password = 'a-long-test-password';
 const suffix = randomUUID() + '@example.invalid';
 const email = 'session-' + suffix;
+const otpMobiles = ['09120001237', '09300001237', '09300001238', '09300001239'];
+const otpPhones = otpMobiles.map((mobile) => '+98' + mobile.slice(1));
+const staffEmail = 'otp-staff-' + suffix;
+const previousOtpKey = process.env.PHONE_OTP_KEY;
 const cookieName =
   process.env.NODE_ENV === 'production'
     ? '__Secure-batgram-refresh'
@@ -38,6 +45,7 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
   let base: string;
 
   beforeAll(async () => {
+    process.env.PHONE_OTP_KEY = 'de'.repeat(32);
     const module = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -54,15 +62,23 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
     await app.listen(0, '127.0.0.1');
     base = await app.getUrl();
     prisma = app.get(PrismaService);
-    await request(base)
-      .post(authPath + 'signup')
-      .set(headers)
-      .send({ email, password })
-      .expect(201);
+    const api = request(base);
+    for (const route of ['signin', 'signup'])
+      await api.post(authPath + route).set(headers).send({ email, password }).expect(410);
+
+    // Keep regression coverage of the preserved password handlers.
+    jest.spyOn(PasswordAuthDisabledGuard.prototype, 'canActivate').mockReturnValue(true);
+    await app.get(CreateUserService).execute({ email, password });
   });
 
   afterAll(async () => {
     if (prisma) {
+      await prisma.phoneLoginOtp.deleteMany({ where: { phoneNumber: { in: otpPhones } } });
+      await prisma.adminAudit.deleteMany({ where: { staff: { email: staffEmail } } });
+      await prisma.adminSession.deleteMany({ where: { staff: { email: staffEmail } } });
+      await prisma.adminStaff.deleteMany({ where: { email: staffEmail } });
+      await prisma.profile.deleteMany({ where: { user: { phoneNumber: { in: otpPhones } } } });
+      await prisma.user.deleteMany({ where: { phoneNumber: { in: otpPhones } } });
       await prisma.profile.deleteMany({
         where: { user: { email: { endsWith: suffix } } },
       });
@@ -70,6 +86,9 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
     }
     await app?.close();
     await prisma?.$disconnect();
+    jest.restoreAllMocks();
+    if (previousOtpKey === undefined) delete process.env.PHONE_OTP_KEY;
+    else process.env.PHONE_OTP_KEY = previousOtpKey;
   });
 
   it('restricts browser origins and signup roles, and publishes the session contract', async () => {
@@ -127,14 +146,83 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
         expect.objectContaining({ name: 'X-Batgram-Session', required: true }),
       ]),
     );
-    await api
-      .post(authPath + 'request-otp')
-      .send({ mobileNumber: 'test' })
-      .expect(410);
-    await api
-      .post(authPath + 'verify-otp')
-      .send({ userId: 1, code: '000000' })
-      .expect(410);
+    expect(docs.paths[authPath + 'verify-otp'].post.responses['200'].headers['Set-Cookie']).toBeDefined();
+    expect(docs.paths['/api/v1/admin/otp/{id}/reveal'].post.security).toEqual([{ staff: [] }]);
+  });
+
+  it('issues a private OTP, binds it to a number, and creates exactly one session', async () => {
+    const api = request(base);
+
+    const staff = await prisma.adminStaff.create({
+      data: { email: staffEmail, name: 'OTP test', isSuperAdmin: true, passwordHash: await argon.hash(password) },
+    });
+    const adminPath = '/api/v1/admin/otp';
+    const admin = (await api.post('/api/v1/admin/sessions').send({ email: staffEmail, password }).expect(200)).body.token;
+    const queue = () => api.get(adminPath).auth(admin, { type: 'bearer' });
+    const reveal = (id: string) => api.post(`${adminPath}/${id}/reveal`).auth(admin, { type: 'bearer' });
+    const ask = (mobileNumber: string) => api.post(authPath + 'request-otp').set(headers).send({ mobileNumber });
+    const verify = (mobileNumber: string, challengeId: string, code: string) =>
+      api.post(authPath + 'verify-otp').set(headers).send({ mobileNumber, challengeId, code });
+
+    await api.get(adminPath).expect(401);
+    await api.post(authPath + 'request-otp').send({ mobileNumber: otpPhones[0] }).expect(403);
+    await ask('not a number').expect(400);
+    await ask(otpPhones[0]).expect(400);
+    await ask('0903607080').expect(400);
+    const existing = await prisma.user.create({
+      data: { phoneNumber: otpPhones[0], profile: { create: { firstname: 'Existing', lastname: '' } } },
+    });
+    const requestOtp = await ask('۰۹۱۲۰۰۰۱۲۳۷').expect(200);
+    expect(requestOtp.body.data).toEqual({ challengeId: expect.any(String), expiresAt: expect.any(String) });
+    const id = requestOtp.body.data.challengeId;
+    await ask(otpMobiles[0]).expect(429);
+    const pending = (await queue().expect(200)).body.data.find((row) => row.id === id);
+    expect(pending).toMatchObject({ phoneNumber: otpMobiles[0] });
+    expect(Date.parse(pending.expiresAt) - Date.parse(pending.createdAt)).toBe(180_000);
+    expect(pending).not.toHaveProperty('code');
+    const { code } = (await reveal(id).expect(200)).body;
+    expect(code).toMatch(/^\d{6}$/);
+    expect((await prisma.phoneLoginOtp.findUniqueOrThrow({ where: { id } })).sealedCode).not.toContain(code);
+    expect(await prisma.adminAudit.count({ where: { staffId: staff.id, action: 'otp.revealed', target: id } })).toBe(1);
+    await verify(otpMobiles[1], id, code).expect(401);
+    const results = await Promise.all([verify(otpMobiles[0], id, code), verify(otpMobiles[0], id, code)]);
+    expect(results.map((result) => result.status).sort()).toEqual([200, 401]);
+    const success = results.find((result) => result.status === 200)!;
+    refreshCookie(success);
+    const profile = await api.get(authPath + 'user-info').auth(success.body.data.accessToken, { type: 'bearer' }).expect(200);
+    expect(profile.body.data.id).toBe(existing.id);
+    await api.get(adminPath).auth(success.body.data.accessToken, { type: 'bearer' }).expect(401);
+    await reveal(id).expect(404);
+
+    const newId = (await ask(otpMobiles[1]).expect(200)).body.data.challengeId;
+    expect(await prisma.user.count({ where: { phoneNumber: otpPhones[1] } })).toBe(0);
+    const newCode = (await reveal(newId).expect(200)).body.code;
+    await verify(otpMobiles[1], newId, newCode).expect(200);
+    const created = await prisma.user.findUniqueOrThrow({ where: { phoneNumber: otpPhones[1] } });
+    expect(created).toMatchObject({ email: null, password: null, role: 'USER' });
+
+    const limitedId = (await ask(otpMobiles[2]).expect(200)).body.data.challengeId;
+    const limitedCode = (await reveal(limitedId).expect(200)).body.code;
+    const wrong = limitedCode === '000000' ? '000001' : '000000';
+    for (let attempt = 0; attempt < 5; attempt++)
+      await verify(otpMobiles[2], limitedId, wrong).expect(401);
+    await verify(otpMobiles[2], limitedId, limitedCode).expect(401);
+    await reveal(limitedId).expect(404);
+
+    const expiredId = (await ask(otpMobiles[3]).expect(200)).body.data.challengeId;
+    const expiredCode = (await reveal(expiredId).expect(200)).body.code;
+    await prisma.phoneLoginOtp.update({ where: { id: expiredId }, data: { expiresAt: new Date(0) } });
+    await reveal(expiredId).expect(404);
+    await verify(otpMobiles[3], expiredId, expiredCode).expect(401);
+    expect(await prisma.phoneLoginOtp.findUnique({ where: { id: expiredId } })).toBeNull();
+
+    const expiredInBackground = (await ask(otpMobiles[3]).expect(200)).body.data.challengeId;
+    await prisma.phoneLoginOtp.update({ where: { id: expiredInBackground }, data: { expiresAt: new Date(0) } });
+    const deadline = Date.now() + 8_000;
+    while (await prisma.phoneLoginOtp.findUnique({ where: { id: expiredInBackground } })) {
+      expect(Date.now()).toBeLessThan(deadline);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
   });
 
   it('rejects invalid sign-ins, rotates exactly once, and revokes only the current session', async () => {

@@ -1,9 +1,10 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Headers, HttpCode, Post, Res } from '@nestjs/common';
+import { Body, Controller, Headers, HttpCode, Post, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { DocumentEndpoint } from '../../../../documentation/http';
-import { envelope, object, ref } from '../../../../documentation/schemas';
+import { ref } from '../../../../documentation/schemas';
+import { PasswordAuthDisabledGuard } from '../../password-auth.guard';
 import { routesV1 } from '../../../../config/app.routes';
 import {
   BrowserSessionRequest,
@@ -20,13 +21,14 @@ export class CreateUserHttpController {
   @HttpCode(201)
   @Post(routesV1.auth.signup)
   @BrowserSessionRequest()
+  @UseGuards(PasswordAuthDisabledGuard)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @DocumentEndpoint(
-    'Create a regular account and start a browser session',
-    201,
-    envelope(object({ token: ref('Tokens') }), 201),
-    [400, 409, 403],
-    { noStore: true, setsCookie: true },
+    'Password sign-up is currently unavailable',
+    410,
+    ref('ErrorResponse'),
+    [403],
+    { noStore: true },
   )
   async signup(
     @Body() body: SignUpRequestDto,

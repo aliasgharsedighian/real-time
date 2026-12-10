@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { SupportTopic } from '@prisma/client';
 import {
   ArrayUnique,
@@ -19,6 +19,8 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { permissions } from './admin-access';
+
+import { canonicalPhonePattern, normalizePhoneNumber } from '../auth/application/phone-number';
 
 const WhenDefined = () => ValidateIf((_object, value) => value !== undefined);
 const accountStates = ['active', 'disabled', 'deleted'] as const;
@@ -80,7 +82,10 @@ export class UserListDto extends PageDto {
 }
 export class EditUserDto {
   @IsOptional() @IsEmail() @Length(3, 254) email?: string | null;
-  @IsOptional() @Matches(/^\+?[0-9]{7,20}$/) phoneNumber?: string | null;
+  @IsOptional()
+  @Transform(({ value }) => normalizePhoneNumber(value))
+  @Matches(canonicalPhonePattern)
+  phoneNumber?: string | null;
   @IsOptional() @Matches(/^[a-zA-Z0-9_]{3,32}$/) username?: string | null;
   @IsOptional() @IsString() @Length(0, 80) firstname?: string | null;
   @IsOptional() @IsString() @Length(0, 80) lastname?: string | null;

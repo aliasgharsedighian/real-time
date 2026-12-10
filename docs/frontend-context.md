@@ -37,7 +37,7 @@ VITE_SOCKET_URL=http://localhost:3333/chat
 
 ## مسیرها و نشست
 
-صفحه‌های `/` و `/login` عمومی هستند. `/dashboard`، `/dashboard/profile`، `/dashboard/profile/devices`، `/dashboard/settings` و `/dashboard/websocket/:chatId` زیر ProtectedRoute مشترک‌اند. URL قبلی اتاق چت برای سازگاری حفظ شده است.
+صفحه‌های `/` و `/login` عمومی هستند. `/login` شماره و کد یک‌بارمصرف می‌گیرد و نشست را پس از پاسخ سرور بررسی می‌کند. دکمه‌های صفحهٔ اصلی و مسیر قدیمی `/login/password` به `/login` می‌رسند. `/dashboard`، `/dashboard/profile`، `/dashboard/profile/devices`، `/dashboard/settings` و `/dashboard/websocket/:chatId` زیر ProtectedRoute مشترک‌اند. URL قبلی اتاق چت برای سازگاری حفظ شده است.
 
 Zustand توکن دسترسی را در حافظه نگه می‌دارد. Refresh token در کوکی HttpOnly است و شناسهٔ غیرمحرمانهٔ نشست در localStorage ذخیره می‌شود. SessionProvider پیش از ورود به مسیر خصوصی، اعتبار نشست را با user-info بررسی می‌کند. خطای موقت شبکه قابل retry است. پاسخ 401 از refresh مشترک استفاده می‌کند و خروج نشست، cache و سوکت را پاک می‌کند. [مرجع امنیت و نشست](security.md)
 

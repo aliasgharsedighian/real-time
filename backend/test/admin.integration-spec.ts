@@ -99,6 +99,7 @@ describe('admin phase one over HTTP and PostgreSQL', () => {
       'staff',
       'plans',
       'audit',
+      'otp',
     ])
       await http
         .get(prefix + route)

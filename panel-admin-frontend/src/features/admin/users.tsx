@@ -13,12 +13,12 @@ const emptyFilters = { search: "", status: "", planId: "", since: "", until: "",
 const name = (user: Account) => [user.profile?.firstname, user.profile?.lastname].filter(Boolean).join(" ") || "—";
 const exact = (amount: string) => BigInt(amount).toLocaleString() + " B";
 
-function accountFields(user?: Account) {
+function accountFields(canSetPhone: boolean, user?: Account) {
   return <div className="grid gap-3 sm:grid-cols-2">
     <Field label="First name"><input className={inputStyle} name="firstname" defaultValue={user?.profile?.firstname ?? ""} maxLength={80} /></Field>
     <Field label="Last name"><input className={inputStyle} name="lastname" defaultValue={user?.profile?.lastname ?? ""} maxLength={80} /></Field>
     <Field label="Username"><input className={inputStyle} name="username" defaultValue={user?.username ?? ""} pattern="[A-Za-z0-9_]{3,32}" /></Field>
-    <Field label="Phone"><input className={inputStyle} name="phoneNumber" type="tel" defaultValue={user?.phoneNumber ?? ""} pattern="\+?[0-9]{7,20}" /></Field>
+    {canSetPhone && <Field label="Verified phone number"><input className={inputStyle} name="phoneNumber" type="tel" autoComplete="off" defaultValue={user?.phoneNumber ?? ""} maxLength={40} placeholder="09036070804" /></Field>}
     <Field label="Email"><input className={inputStyle} name="email" type="email" defaultValue={user?.email ?? ""} required={!user} maxLength={254} /></Field>
     <Field label="Status"><select className={inputStyle} name="status" defaultValue={user?.status ?? "active"}>
       <option value="active">Active</option><option value="disabled">Disabled</option>
@@ -29,7 +29,8 @@ function accountFields(user?: Account) {
 function accountValues(data: FormData) {
   return {
     firstname: value(data, "firstname") || null, lastname: value(data, "lastname") || null,
-    username: value(data, "username") || null, phoneNumber: value(data, "phoneNumber") || null,
+    username: value(data, "username") || null,
+    ...(data.has("phoneNumber") ? { phoneNumber: value(data, "phoneNumber") || null } : {}),
     email: value(data, "email") || null, status: value(data, "status"),
   };
 }
@@ -56,7 +57,7 @@ export function UserDetail({ api, staff, id }: {
         {writable && <details className="mt-4 rounded-lg border p-3">
           <summary className="cursor-pointer font-medium">Edit account</summary>
           <div className="mt-4"><Form submit={(data) => api("users/" + id, "PATCH", accountValues(data))}>
-            {accountFields(user)}
+            {accountFields(staff.isSuperAdmin, user)}
           </Form></div>
         </details>}
       </>}
@@ -115,7 +116,7 @@ export function UsersPage({ api, staff }: { api: ApiRequest; staff: Staff }) {
       <Form reset label="Create account" submit={(data) => api("users", "POST", {
         ...accountValues(data), password: String(data.get("password") ?? ""),
       })}>
-        {accountFields()}
+        {accountFields(staff.isSuperAdmin)}
         <Field label="Initial password"><input className={inputStyle} name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required /></Field>
       </Form>
     </Panel>}

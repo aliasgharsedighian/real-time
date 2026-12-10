@@ -104,7 +104,7 @@ function AuthDialog({
       signinForm.reset();
       signupForm.reset();
       onOpenChange(false);
-      if (location.pathname !== "/login") navigate("/dashboard", { replace: true });
+      if (location.pathname !== "/login/password") navigate("/dashboard", { replace: true });
     } catch (error) {
       toast.error(errorMessage(error));
     }
