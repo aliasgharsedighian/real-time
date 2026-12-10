@@ -11,7 +11,8 @@ export interface ReadReceipt {
 export interface MessageReader extends ReadReceipt {
   user: {
     id: number;
-    email: string | null;
+    email?: string | null;
+    username?: string | null;
     deletedAt?: string | null;
     profile: {
       firstname: string | null;

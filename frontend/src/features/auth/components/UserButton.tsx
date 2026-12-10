@@ -33,7 +33,7 @@ export default function UserButton() {
           onClick={() => setOpen(false)}
         >
           <span className="font-semibold">{name}</span>
-          <span className="text-sm text-muted-foreground">{user?.email}</span>
+          <span className="text-sm text-muted-foreground">{user?.username && `@${user.username}`}</span>
           <span className="mt-2 text-sm text-brand">Edit profile</span>
         </DashboardLink>
       </PopoverContent>

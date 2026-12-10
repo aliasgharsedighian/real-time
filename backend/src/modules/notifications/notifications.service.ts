@@ -22,7 +22,7 @@ export interface SentMessage {
   attachments?: { kind: string }[];
   mentions?: { userId: number }[];
   sender?: {
-    email: string | null;
+    username: string | null;
     profile: { firstname: string | null; lastname: string | null } | null;
   };
 }
@@ -120,7 +120,7 @@ export class NotificationsService {
       [message.sender?.profile?.firstname, message.sender?.profile?.lastname]
         .filter(Boolean)
         .join(' ') ||
-      message.sender?.email ||
+      message.sender?.username ||
       'User';
     const senderName = Array.from(rawSenderName).slice(0, 100).join('');
     const body = messagePreview({

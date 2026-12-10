@@ -4,7 +4,7 @@ import { AvatarEditor } from "./AvatarEditor";
 import { useEffect, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { DashboardLink } from "@/app/dashboard-navigation";
-import { ChevronRight, LogOut, MonitorSmartphone } from "lucide-react";
+import { ChevronRight, LogOut, MonitorSmartphone, UserRound } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -39,8 +39,8 @@ import {
 } from "@/shared/ui/form";
 
 const schema = z.object({
-  firstname: z.string(),
-  lastname: z.string(),
+  firstname: z.string().trim().min(1, "Enter your first name.").max(80),
+  lastname: z.string().trim().min(1, "Enter your last name.").max(80),
   showLastSeen: z.boolean(),
 });
 type Values = z.infer<typeof schema>;
@@ -115,7 +115,7 @@ export default function ProfilePage() {
           {displayName(user)}
         </h2>
         <p className="max-w-full truncate text-sm text-muted-foreground">
-          {user?.email || user?.phoneNumber || "Your BatGram account"}
+          {user?.username ? `@${user.username}` : "Your BatGram account"}
         </p>
       </div>
       <Card className="brand-panel mx-auto max-w-xl rounded-3xl">
@@ -184,6 +184,12 @@ export default function ProfilePage() {
           </Form>
         </CardContent>
       </Card>
+      <DashboardLink to="/dashboard/complete-profile"
+        className="brand-panel mx-auto mt-5 flex max-w-xl items-center gap-3 rounded-3xl p-5 text-sm font-semibold hover:bg-muted/40">
+        <UserRound className="size-5 text-brand" aria-hidden="true" />
+        <span className="flex-1">Edit profile details</span>
+        <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
+      </DashboardLink>
       <DashboardLink
         to="/dashboard/profile/devices"
         className="brand-panel mx-auto mt-5 flex max-w-xl items-center gap-3 rounded-3xl p-5 text-sm font-semibold transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring"

@@ -37,7 +37,7 @@ VITE_SOCKET_URL=http://localhost:3333/chat
 
 ## مسیرها و نشست
 
-صفحه‌های `/` و `/login` عمومی هستند. `/login` شماره را می‌گیرد. مسیرهای `/login/password`، `/login/forgot-password`، `/login/verify` و `/login/new-password` مراحل ورود، بازیابی، تأیید کد و تعیین رمز را جدا می‌کنند. دادهٔ لازم برای ادامه در همان تب پس از رفرش می‌ماند. مجوز تغییر رمز در کوکی HttpOnly است. `/dashboard`، `/dashboard/profile`، `/dashboard/profile/devices`، `/dashboard/settings` و `/dashboard/websocket/:chatId` زیر ProtectedRoute مشترک‌اند. URL قبلی اتاق چت برای سازگاری حفظ شده است.
+صفحه‌های `/` و `/login` عمومی هستند. `/login` شماره را می‌گیرد. مسیرهای `/login/password`، `/login/forgot-password`، `/login/verify` و `/login/new-password` مراحل ورود، بازیابی، تأیید کد و تعیین رمز را جدا می‌کنند. دادهٔ لازم برای ادامه در همان تب پس از رفرش می‌ماند. مجوز تغییر رمز در کوکی HttpOnly است. `/dashboard`، `/dashboard/profile`، `/dashboard/profile/devices`، `/dashboard/settings` و `/dashboard/websocket/:chatId` زیر ProtectedRoute مشترک‌اند. URL قبلی اتاق چت برای سازگاری حفظ شده است. نشست معتبر با پروفایل ناقص ابتدا به `/dashboard/complete-profile` می‌رود و پس از ذخیره به مقصد اولیه بازمی‌گردد.
 
 Zustand توکن دسترسی را در حافظه نگه می‌دارد. Refresh token در کوکی HttpOnly است و شناسهٔ غیرمحرمانهٔ نشست در localStorage ذخیره می‌شود. SessionProvider پیش از ورود به مسیر خصوصی، اعتبار نشست را با user-info بررسی می‌کند. خطای موقت شبکه قابل retry است. پاسخ 401 از refresh مشترک استفاده می‌کند و خروج نشست، cache و سوکت را پاک می‌کند. [مرجع امنیت و نشست](security.md)
 

@@ -1,39 +1,66 @@
 import { lockActiveAccount } from '../../../gateway/chat/chat-access';
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/libs/db/prisma/prisma.service';
 import { UpdateUserRequestDto } from '../commands/update-profile/update-profile.request.dto';
+import { Prisma } from '@prisma/client';
+import { CompleteProfileDto } from '../commands/update-profile/complete-profile.dto';
 import { EditUserRequestDto } from '../commands/update-user/update-user.request.dto';
 
 @Injectable()
 export class PrismaUserRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  findById(id: number) {
-    return this.prisma.user.findUnique({
-      where: {
-        id,
-      },
-      select: {
-        id: true,
-        email: true,
-        deletedAt: true,
-        phoneNumber: true,
-        role: true,
-        createdAt: true,
-        updatedAt: true,
-        // exclude: password
-        profile: {
-          select: {
-            id: true,
-            firstname: true,
-            lastname: true,
-            address: true,
-            avatarId: true,
-            showLastSeen: true,
-          },
+  private accountSelect(includeBirthDate: boolean) {
+    return {
+      id: true,
+      username: true,
+      deletedAt: true,
+      phoneNumber: true,
+      role: true,
+      createdAt: true,
+      updatedAt: true,
+      profile: {
+        select: {
+          id: true,
+          firstname: true,
+          lastname: true,
+          address: true,
+          avatarId: true,
+          showLastSeen: true,
+          bio: true,
+          birthDate: includeBirthDate,
         },
       },
-    });
+    } as const;
+  }
+
+  findById(id: number, includeBirthDate = false) {
+    return this.prisma.user.findUnique({ where: { id }, select: this.accountSelect(includeBirthDate) });
+  }
+
+  async completeProfile(id: number, input: CompleteProfileDto) {
+    const { username, firstname, lastname, bio } = input;
+    const birthDate = input.birthDate == null ? input.birthDate : new Date(input.birthDate + 'T00:00:00.000Z');
+    if (birthDate instanceof Date && (
+      !Number.isFinite(birthDate.getTime()) || birthDate.getUTCFullYear() < 1 ||
+      birthDate.toISOString().slice(0, 10) !== input.birthDate || birthDate > new Date()
+    )) throw new BadRequestException('Enter a valid date of birth that is not in the future.');
+
+    const profile = { firstname, lastname, birthDate, bio: bio === undefined ? undefined : bio || null };
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await lockActiveAccount(tx, id);
+        return tx.user.update({
+          where: { id },
+          data: { username, profile: { upsert: { create: profile, update: profile } } },
+          select: this.accountSelect(true),
+        });
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
+        throw new ConflictException('This username is already taken.');
+      throw error;
+    }
   }
 
   async sharesConversation(userId: number, viewerId: number) {
@@ -43,18 +70,19 @@ export class PrismaUserRepository {
     }));
   }
 
-  findByEmail(email: string, currentUserId: number) {
+  findByUsername(username: string, currentUserId: number) {
     return this.prisma.user.findMany({
       where: {
         deletedAt: null,
+        disabledAt: null,
         id: { not: currentUserId },
-        email: { contains: email.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' },
+        username: { contains: username.replace(/_/g, '\\_'), mode: 'insensitive' },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 30,
       select: {
         id: true,
-        email: true,
+        username: true,
         profile: { select: { id: true, firstname: true, lastname: true, avatarId: true } },
       },
     });

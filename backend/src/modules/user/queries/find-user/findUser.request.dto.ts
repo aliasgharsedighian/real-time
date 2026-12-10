@@ -1,10 +1,8 @@
 import { Transform } from 'class-transformer';
-import { IsString, MaxLength, MinLength } from 'class-validator';
+import { Matches } from 'class-validator';
 
-export class FindUserByEmailRequestDto {
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
-  @IsString()
-  @MinLength(3)
-  @MaxLength(254)
+export class FindUserByUsernameRequestDto {
+  @Transform(({ value }) => typeof value === 'string' ? value.trim().replace(/^@/, '').toLowerCase() : value)
+  @Matches(/^[a-z0-9_]{3,32}$/i, { message: 'Enter 3–32 username characters.' })
   readonly search: string;
 }

@@ -69,11 +69,11 @@ export function ContactPicker({
         <Search className="absolute top-3.5 left-3 size-4 text-muted-foreground" />
         <Input
           autoFocus
-          aria-label="Search contacts by email"
-          placeholder="Search by email…"
+          aria-label="Search contacts by username"
+          placeholder="Search by username…"
           className="h-11 pl-9"
           value={search}
-          maxLength={254}
+          maxLength={33}
           disabled={disabled}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -84,7 +84,7 @@ export function ContactPicker({
       >
         {debounced.length < 3 && (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            Enter at least 3 characters of an email address.
+            Enter at least 3 characters of a username.
           </p>
         )}
         {(results.isFetching || search.trim() !== debounced) && (
@@ -102,7 +102,7 @@ export function ContactPicker({
           results.isSuccess &&
           contacts.length === 0 && (
             <p className="py-6 text-center text-sm text-muted-foreground">
-              No new contacts found. Try another email.
+              No new contacts found. Try another username.
             </p>
           )}
         {search.trim() === debounced &&
@@ -134,7 +134,7 @@ export function ContactPicker({
                     {displayName(contact)}
                   </span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    {contact.email}
+                    {contact.username && `@${contact.username}`}
                   </span>
                 </span>
               </label>

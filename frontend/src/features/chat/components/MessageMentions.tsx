@@ -32,11 +32,11 @@ export function useMentionPicker(
   const query = searchable(match?.[2] ?? "");
   const options = match && members && !(dismissed?.value === value && dismissed.start === start)
     ? members
-      .filter(({ userId: memberId, user }) => memberId !== userId && !user.deletedAt)
+      .filter(({ userId: memberId, user }) => memberId !== userId && !user.deletedAt && !!user.username)
       .map(({ user }) => ({
         user,
         name: displayName(user),
-        token: user.username ? "@" + user.username : "@user-" + user.id,
+        token: "@" + user.username,
       }))
       .filter(({ name, token }) =>
         searchable(name).includes(query) || searchable(token.slice(1)).includes(query),

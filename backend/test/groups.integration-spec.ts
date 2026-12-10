@@ -991,9 +991,8 @@ describe('groups with PostgreSQL, HTTP authentication and Socket.IO', () => {
       .expect(401);
     await expect(socket(ownerIndex)).rejects.toThrow('Unauthorized');
     const inbox = await peer.timeout(5000).emitWithAck('chat:list');
-    const { username, ...identity } = inbox.find((chat: any) => chat.id === direct.id).participants[0].user;
-    expect(username).toBeNull();
-    expect(identity).toMatchObject({ id: ownerId, email: null, profile: null, deletedAt: expect.any(String) });
+    const identity = inbox.find((chat: any) => chat.id === direct.id).participants[0].user;
+    expect(identity).toMatchObject({ id: ownerId, username: null, profile: null, deletedAt: expect.any(String) });
     const history = (await http(peerIndex).get(`polling/${direct.id}`).expect(200)).body.data;
     expect(history.chats.map((m: any) => m.id)).toEqual([sent.id, reply.id]);
     expect(history.chats[1].replyTo.sender).toEqual(identity);

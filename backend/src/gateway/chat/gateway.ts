@@ -643,7 +643,7 @@ export class ChatGateway implements OnGatewayInit {
         const user = await tx.user.findUniqueOrThrow({
           where: { id: userId },
           select: {
-            email: true,
+            username: true,
             profile: { select: { firstname: true, lastname: true } },
           },
         });
@@ -661,7 +661,7 @@ export class ChatGateway implements OnGatewayInit {
           [user.profile?.firstname, user.profile?.lastname]
             .filter(Boolean)
             .join(' ') ||
-          user.email ||
+          user.username ||
           'Someone';
         this.chatTyping.start(
           client.id,

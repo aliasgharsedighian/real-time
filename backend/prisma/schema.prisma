@@ -118,6 +118,8 @@ model Profile {
   firstname String?
   lastname  String?
   address   String?
+  birthDate DateTime? @db.Date
+  bio       String?
   showLastSeen Boolean @default(true)
   user      User    @relation(fields: [userId], references: [id])
   userId    Int     @unique

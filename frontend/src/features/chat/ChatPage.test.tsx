@@ -422,7 +422,7 @@ describe("chat attachments", () => {
                 senderId: 1,
                 content: "Saved copy",
                 forwarded: true,
-                forwardedFrom: { id: 2, email: "author@example.test" },
+                forwardedFrom: { id: 2, username: "author_name" },
                 savedFrom: { id: 19, chatId: 7 },
               },
             ]
@@ -437,7 +437,7 @@ describe("chat attachments", () => {
       afterId: null,
     });
     setup();
-    await screen.findByText("Forwarded from author@example.test");
+    await screen.findByText("Forwarded from author_name");
     const jump = screen.getByRole("button", { name: "Go to original message" });
     fireEvent.click(jump);
     await waitFor(() => expect(mocks.window).toHaveBeenCalledTimes(1));
@@ -1294,7 +1294,7 @@ describe("chat attachments", () => {
       senderId: 2,
       content: "Incoming",
       createdAt: "2026-11-05T08:00:00Z",
-      sender: { id: 2, email: "peer@test.invalid", profile: null },
+      sender: { id: 2, username: "peer", profile: null },
     };
     const own = { ...incoming, id: 2, senderId: 1, content: "My text" };
     mocks.history.mockResolvedValue({
@@ -1445,7 +1445,7 @@ describe("chat attachments", () => {
           content: "Forwarded message",
           createdAt: "2026-11-05T08:00:00Z",
           forwarded: true,
-          forwardedFrom: { id: 8, email: "author@test.invalid", profile: null },
+          forwardedFrom: { id: 8, username: "author", profile: null },
         },
       ],
       users: [],
@@ -1454,7 +1454,7 @@ describe("chat attachments", () => {
     mocks.chats.mockResolvedValue([]);
     mocks.profile.mockResolvedValue({
       id: 8,
-      email: "author@test.invalid",
+      username: "author",
       phoneNumber: "+123456789",
       profile: {
         firstname: "Original",
@@ -1465,14 +1465,14 @@ describe("chat attachments", () => {
     setup();
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "View profile of author@test.invalid",
+        name: "View profile of author",
       }),
     );
     await screen.findByRole("heading", { name: "Original Author" });
     expect(mocks.profile).toHaveBeenCalledWith(8, expect.any(AbortSignal));
     expect(screen.getByText("+123456789")).toBeTruthy();
     expect(screen.getByText("Profile address")).toBeTruthy();
-    expect(screen.queryByText("Username")).toBeNull();
+    expect(screen.getByText("@author")).toBeTruthy();
   });
   it("opens reply preview by swiping left and preserves the draft until it is sent", async () => {
     const text =
@@ -1485,7 +1485,7 @@ describe("chat attachments", () => {
           senderId: 2,
           content: text,
           createdAt: "2026-11-05T08:00:00Z",
-          sender: { id: 2, email: "peer@test.invalid", profile: null },
+          sender: { id: 2, username: "peer", profile: null },
         },
       ],
       users: [],
@@ -1515,7 +1515,7 @@ describe("chat attachments", () => {
     }
     expect(document.activeElement).toBe(screen.getByLabelText("Message"));
     expect(screen.getByLabelText("Reply preview").textContent).toContain(
-      "Reply to peer@test.invalid",
+      "Reply to peer",
     );
     expect(
       (screen.getByLabelText("Message") as HTMLTextAreaElement).value,
@@ -1623,7 +1623,8 @@ describe("chat attachments", () => {
   it("filters group mentions by name, inserts the selected handle and opens its profile", async () => {
     const users = [
       { userId: 2, user: { id: 2, email: null, username: "mina", profile: { firstname: "مینا" } } },
-      { userId: 3, user: { id: 3, email: null, profile: { firstname: "Reza" } } },
+      { userId: 3, user: { id: 3, username: "reza", profile: { firstname: "Reza" } } },
+      { userId: 4, user: { id: 4, profile: { firstname: "Without username" } } },
     ];
     const chat = { id: 3, isGroup: true, name: "Group", participants: users };
     mocks.chats.mockResolvedValue([chat]);
@@ -1818,9 +1819,9 @@ describe("chat attachments", () => {
             content: "React to this",
             createdAt: "2026-11-06T09:00:00Z",
             reactions: [
-              { userId: 1, emoji: "🔥", user: { email: "Alice" } },
-              { userId: 2, emoji: "🔥", user: { email: "Bob" } },
-              { userId: 3, emoji: "👍", user: { email: "Charlie" } },
+              { userId: 1, emoji: "🔥", user: { username: "alice" } },
+              { userId: 2, emoji: "🔥", user: { username: "bob" } },
+              { userId: 3, emoji: "👍", user: { username: "charlie" } },
             ],
           },
         ],
@@ -1844,9 +1845,9 @@ describe("chat attachments", () => {
         fireEvent.click(chip);
       }
       const popup = screen.getByRole("dialog", { name: "Reactions for 🔥" });
-      expect(within(popup).getByText("Alice")).toBeTruthy();
-      expect(within(popup).getByText("Bob")).toBeTruthy();
-      expect(within(popup).queryByText("Charlie")).toBeNull();
+      expect(within(popup).getByText("alice")).toBeTruthy();
+      expect(within(popup).getByText("bob")).toBeTruthy();
+      expect(within(popup).queryByText("charlie")).toBeNull();
       expect(screen.queryByRole("menu", { name: "Chat actions" })).toBeNull();
       expect(mocks.reaction).not.toHaveBeenCalled();
     },

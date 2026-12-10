@@ -282,7 +282,7 @@ function ReactionChip({
             const name =
               [user?.profile?.firstname, user?.profile?.lastname]
                 .filter(Boolean)
-                .join(" ") || user?.email || `User #${userId}`;
+                .join(" ") || user?.username || `User #${userId}`;
             return (
               <li key={userId} className="flex items-center gap-2.5 px-2 py-1.5">
                 <IdentityAvatar

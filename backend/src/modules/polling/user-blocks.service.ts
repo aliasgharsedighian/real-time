@@ -20,7 +20,7 @@ export class UserBlocksService {
         blocked: {
           select: {
             id: true,
-            email: true,
+            username: true,
             profile: { select: { firstname: true, lastname: true, avatarId: true } },
           },
         },

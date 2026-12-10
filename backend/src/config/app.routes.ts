@@ -27,6 +27,7 @@ export const routesV1 = {
   user: {
     findUserById: `${root}/user/:id`,
     updateProfile: `auth/update-profile`,
+    completeProfile: `auth/profile/details`,
     updateUser: `auth/update-user/:id`,
   },
   googleAuth: {

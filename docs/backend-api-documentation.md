@@ -113,6 +113,33 @@ previously issued OTP for that account.
 The legacy `POST /api/v1/auth/signin` and `POST /api/v1/auth/signup`
 return 410 with valid session request headers. Staff sign-in uses its separate route.
 
+## Profile completion and usernames
+
+`GET /api/v1/auth/user-info` includes the nullable `username` and boolean
+`profileComplete`. Completion requires a valid username and nonblank first
+and last names. The React dashboard checks this after session validation.
+
+`PUT /api/v1/auth/profile/details` requires the app bearer token. Send
+`{ firstname, lastname, username, birthDate?, bio? }`. Names are trimmed,
+required and limited to 80 characters. Usernames are normalized to lowercase
+and must consist of 3–32 ASCII letters, digits or underscores. The existing
+database unique index rejects duplicates atomically with 409. Birth date is
+an optional calendar date in `YYYY-MM-DD` and cannot be in the future. Bio
+is optional and accepts up to 500 characters. Omitting either optional
+field keeps it and sending null clears it. The response is HTTP 200 with
+`{ statusCode, message, data }` and the same user shape as user-info.
+The birth date is returned in the owner's profile only. Bio is displayed in
+the user profile card. Name edits through `PUT /api/v1/auth/update-profile`
+validate any supplied name with the same length and nonblank rules.
+
+`POST /api/v1/realtime/search-user` accepts `{ search }` containing a
+case-insensitive literal username fragment of 3–32 characters. An initial
+`@` is allowed. It returns up to 30 active users other than the caller in
+`data`, exposing `id`, `username` and a minimal profile. Chat, call,
+reaction, read receipt and block identities use `username` in place of
+`email`. New group mentions use `@username` case-insensitively. Stored
+mentions continue to reference their original user IDs. [Socket.IO contracts](../backend/src/documentation/socket-io.md)
+
 ## Change password from settings
 
 `PATCH /api/v1/auth/password` requires the app bearer token and accepts

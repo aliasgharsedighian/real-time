@@ -1,27 +1,23 @@
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, Length, Matches, ValidateIf } from 'class-validator';
 
 export class UpdateUserRequestDto {
   @IsOptional()
   @IsBoolean()
   showLastSeen?: boolean;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsString()
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string'
-      ? value.charAt(0).toUpperCase() + value.slice(1).toLowerCase()
-      : value,
-  )
+  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value)
+  @Length(1, 80)
+  @Matches(/^[^\x00-\x1f\x7f]+$/u)
   firstname?: string;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsString()
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string'
-      ? value.charAt(0).toUpperCase() + value.slice(1).toLowerCase()
-      : value,
-  )
+  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value)
+  @Length(1, 80)
+  @Matches(/^[^\x00-\x1f\x7f]+$/u)
   lastname?: string;
 
   @IsOptional()

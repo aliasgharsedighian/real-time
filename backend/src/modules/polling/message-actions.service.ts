@@ -231,7 +231,7 @@ export class MessageActionsService {
           user: {
             select: {
               id: true,
-              email: true,
+              username: true,
               deletedAt: true,
               profile: {
                 select: { firstname: true, lastname: true, avatarId: true },

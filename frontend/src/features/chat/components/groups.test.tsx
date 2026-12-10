@@ -59,8 +59,8 @@ vi.mock("@/features/uploads/Media", () => ({
   useFileUrl: () => ({}),
   LocalPreview: ({ file }: { file: File }) => <p>Preview: {file.name}</p>,
 }));
-const alice = { id: 2, email: "alice@example.invalid", profile: null };
-const bob = { id: 3, email: "bob@example.invalid", profile: null };
+const alice = { id: 2, username: "alice", profile: null };
+const bob = { id: 3, username: "bob", profile: null };
 const chat: ChatDetails = {
   id: 7,
   isGroup: true,
@@ -102,12 +102,12 @@ function setup(component: React.ReactNode) {
     </QueryClientProvider>,
   );
 }
-async function select(search: string, email: string) {
-  fireEvent.change(screen.getByLabelText("Search contacts by email"), {
+async function select(search: string, username: string) {
+  fireEvent.change(screen.getByLabelText("Search contacts by username"), {
     target: { value: search },
   });
   const result = await screen.findByRole("checkbox", {
-    name: new RegExp(email.replaceAll(".", "\\.")),
+    name: new RegExp(username),
   });
   fireEvent.click(result);
 }
@@ -152,7 +152,7 @@ describe("channel creation and subscriber management", () => {
     setup(<GroupInfoDialog chat={channel} />);
     fireEvent.click(screen.getByRole("button", { name: "Channel info" }));
     fireEvent.click(screen.getByRole("button", { name: "Add subscribers" }));
-    await select("bob", bob.email);
+    await select("bob", bob.username);
     fireEvent.click(screen.getByRole("button", { name: "Add subscribers" }));
     await waitFor(() => expect(mocks.add).toHaveBeenCalledWith(7, [3]));
   });
@@ -161,7 +161,7 @@ describe("channel creation and subscriber management", () => {
     setup(<GroupInfoDialog chat={channel} />);
     fireEvent.click(screen.getByRole("button", { name: "Channel info" }));
     fireEvent.click(screen.getByRole("button", { name: "2 subscribers" }));
-    const row = screen.getByText(alice.email);
+    const row = screen.getByText(alice.username);
     fireEvent.contextMenu(row);
     fireEvent.click(await screen.findByRole("button", { name: "Promote to admin" }));
     expect(mocks.setChannelAdmin).not.toHaveBeenCalled();
@@ -184,8 +184,8 @@ describe("group conversation UX", () => {
     mocks.create.mockRejectedValueOnce(new Error("Connection lost"));
     setup(<NewChatDialog open onOpenChange={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "New group" }));
-    await select("alice", alice.email);
-    await select("bob", bob.email);
+    await select("alice", alice.username);
+    await select("bob", bob.username);
     const selections = screen.getByLabelText("Selected contacts");
     expect(within(selections).getAllByRole("button")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Next · 2 selected" }));
@@ -212,7 +212,7 @@ describe("group conversation UX", () => {
   });
   it("uses an empty initial message for direct conversations", async () => {
     setup(<NewChatDialog open onOpenChange={vi.fn()} />);
-    await select("alice", alice.email);
+    await select("alice", alice.username);
     fireEvent.click(screen.getByRole("button", { name: "Start conversation" }));
     await screen.findByText("Conversation opened");
     expect(mocks.create).toHaveBeenCalledWith([2], "", undefined);
@@ -221,7 +221,7 @@ describe("group conversation UX", () => {
     setup(<GroupInfoDialog chat={chat} />);
     fireEvent.click(screen.getByRole("button", { name: "Group info" }));
     fireEvent.click(screen.getByRole("button", { name: "Add members" }));
-    await select("bob", bob.email);
+    await select("bob", bob.username);
     fireEvent.click(screen.getByRole("button", { name: "Add 1 members" }));
     await waitFor(() => expect(mocks.add).toHaveBeenCalledWith(7, [3]));
   });

@@ -122,7 +122,7 @@ export class PrsimaPollingRepository {
         sender: {
           select: {
             id: true,
-            email: true,
+            username: true,
             deletedAt: true,
           },
         },

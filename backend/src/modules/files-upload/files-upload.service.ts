@@ -312,7 +312,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
     const user = await tx.user.findUniqueOrThrow({
       where: { id: userId },
       select: {
-        email: true,
+        username: true,
         profile: { select: { firstname: true, lastname: true } },
       },
     });
@@ -320,7 +320,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
       [user.profile?.firstname, user.profile?.lastname]
         .filter(Boolean)
         .join(' ') ||
-      user.email ||
+      user.username ||
       `User #${userId}`;
     const photoLabel = chat.channelVisibility ? 'channel photo' : 'group photo';
     return tx.message.create({

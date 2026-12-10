@@ -17,7 +17,7 @@ const message = (id: number, content = "A searchable needle") => ({
   senderId: 2,
   createdAt: "2026-11-04T10:00:00Z",
   content,
-  sender: { id: 2, email: "alice@test.invalid", profile: null },
+  sender: { id: 2, username: "alice", profile: null },
 });
 function mount(onSelect = vi.fn().mockResolvedValue(undefined)) {
   const cache = new QueryClient({
@@ -64,12 +64,13 @@ describe("server message search panel", () => {
         field.parentElement?.querySelector(".lucide-loader-circle"),
       ).toBeTruthy(),
     );
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
     resolveSearch({
       messages: [
         {
           ...message(15, ""),
           senderId: 1,
-          sender: { id: 1, email: "me@test.invalid", profile: null },
+          sender: { id: 1, username: "test_user", profile: null },
           music: [{ title: "Pacific", artist: "Whitewildbear" }],
         },
       ],
@@ -123,14 +124,14 @@ describe("server message search panel", () => {
       });
     const { field, onSelect } = mount();
     fireEvent.change(field, { target: { value: "needle" } });
-    await screen.findByText("alice@test.invalid");
+    await screen.findByText("alice");
     expect(screen.getByText("needle", { selector: "mark" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Load more results" }));
     await screen.findByText("2 messages found");
     expect(search.mock.calls[1][2]).toBe(91);
     const hits = screen
       .getAllByRole("button")
-      .filter((button) => button.textContent?.includes("alice@test.invalid"));
+      .filter((button) => button.textContent?.includes("alice"));
     fireEvent.click(hits[1]);
     await waitFor(() => expect(onSelect).toHaveBeenCalledWith(12));
     expect(screen.getByText("Project group")).toBeTruthy();
@@ -143,7 +144,7 @@ describe("server message search panel", () => {
       .mockResolvedValue(undefined);
     const { field } = mount(onSelect);
     fireEvent.change(field, { target: { value: "needle" } });
-    const sender = await screen.findByText("alice@test.invalid");
+    const sender = await screen.findByText("alice");
     fireEvent.click(sender.closest("button")!);
     await screen.findByRole("alert");
     expect(screen.getByText("Message unavailable")).toBeTruthy();
@@ -158,11 +159,11 @@ describe("server message search panel", () => {
     fireEvent.change(field, { target: { value: "needle" } });
     await screen.findByText("Search offline");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await screen.findByText("alice@test.invalid");
+    await screen.findByText("alice");
     fireEvent.click(
       screen.getByRole("button", { name: "Clear message search" }),
     );
-    expect(screen.queryByText("alice@test.invalid")).toBeNull();
+    expect(screen.queryByText("alice")).toBeNull();
     expect((field as HTMLInputElement).value).toBe("");
   });
 });

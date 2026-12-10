@@ -13,6 +13,7 @@ const ChatLayout = lazy(() => import("./layouts/ChatLayout"));
 const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
 const LoginPage = lazy(() => import("@/pages/LoginPage"));
 const ProfilePage = lazy(() => import("@/features/profile/ProfilePage"));
+const CompleteProfilePage = lazy(() => import("@/features/profile/CompleteProfilePage"));
 const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
 const ChangePasswordPage = lazy(() => import("@/pages/ChangePasswordPage"));
 const StorageUsagePage = lazy(() => import("@/pages/StorageUsagePage"));
@@ -74,6 +75,7 @@ export const routes: RouteObject[] = [
       {
         element: <ProtectedRoute />,
         children: [
+          { path: "/dashboard/complete-profile", element: <CompleteProfilePage /> },
           {
             path: "/dashboard",
             element: <ChatLayout />,

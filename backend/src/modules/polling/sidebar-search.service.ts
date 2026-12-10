@@ -33,7 +33,7 @@ const chatTitle = Prisma.sql`
   CASE WHEN c."savedOwnerId" IS NOT NULL THEN 'Saved Messages'
        WHEN c."isGroup" THEN coalesce(c.name, 'Group')
        WHEN u."deletedAt" IS NOT NULL THEN 'Deleted Account'
-       ELSE coalesce(nullif(${profileName}, ''), u.email, 'User')
+       ELSE coalesce(nullif(${profileName}, ''), u.username, 'User')
   END
 `;
 const chatAvatar = Prisma.sql`CASE WHEN c."isGroup" THEN c."avatarId" ELSE p."avatarId" END`;

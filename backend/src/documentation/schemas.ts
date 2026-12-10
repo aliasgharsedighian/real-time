@@ -46,7 +46,7 @@ const profileSummary = {
   address: nullable(text),
   avatarId: nullable(uuid),
 };
-const user = { id: integer, email: nullable({ ...text, format: 'email' }) };
+const user = { id: integer, username: nullable(text) };
 const userAccount = {
   ...user,
   phoneNumber: nullable(text),
@@ -142,10 +142,12 @@ export const schemas = {
   }),
   Profile: object({
     ...profileSummary,
+    bio: nullable(text),
+    birthDate: nullable(timestamp),
     showLastSeen: boolean,
     userId: integer,
   }),
-  User: object({ ...userAccount, profile: nullable(object(profileSummary)) }),
+  User: object({ ...userAccount, email: nullable({ ...text, format: 'email' }), profile: nullable(object(profileSummary)) }, ['username']),
   ContactSearchResult: object({
     ...user,
     profile: nullable(object({
@@ -180,10 +182,16 @@ export const schemas = {
   UserWithPresenceSetting: object({
     ...userAccount,
     deletedAt,
-    profile: nullable(object({ ...profileSummary, showLastSeen: boolean })),
+    profile: nullable(object({ ...profileSummary, showLastSeen: boolean, bio: nullable(text), birthDate: nullable(timestamp) }, ['birthDate'])),
+  }),
+  CurrentUser: object({
+    ...userAccount,
+    deletedAt,
+    profileComplete: boolean,
+    profile: nullable(object({ ...profileSummary, showLastSeen: boolean, bio: nullable(text), birthDate: nullable(timestamp) })),
   }),
   ChatUser: chatUser,
-  ChatMemberUser: object({ ...chatUser.properties, username: nullable(text) }),
+  ChatMemberUser: chatUser,
   BlockedUser: object({
     ...user,
     profile: nullable(object({

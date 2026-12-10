@@ -27,7 +27,7 @@ import { routesV1 } from 'src/config/app.routes';
 import { GetUser } from 'src/libs/decorators';
 import { JwtGuard } from 'src/libs/guard';
 import { FindUserService } from './find-user.service';
-import { FindUserByEmailRequestDto } from './findUser.request.dto';
+import { FindUserByUsernameRequestDto } from './findUser.request.dto';
 
 @ApiTags('Users')
 @DocumentBearerAuth()
@@ -40,7 +40,7 @@ export class FindUserHttpController {
   @DocumentEndpoint(
     'Get the signed-in user',
     200,
-    envelope(ref('UserWithPresenceSetting'), 202),
+    envelope(ref('CurrentUser'), 202),
     [],
     { noStore: true },
   )
@@ -54,17 +54,17 @@ export class FindUserHttpController {
   @Post(routesV1.search.searchContact)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @DocumentEndpoint(
-    'Search active users by a literal email fragment of 3 to 254 characters (up to 30 matches)',
+    'Search active users by a literal username fragment of 3 to 32 characters (up to 30 matches)',
     200,
     envelope(array(ref('ContactSearchResult')), 200),
     [400],
     { noStore: true },
   )
-  async findUserByEmail(
-    @Body() body: FindUserByEmailRequestDto,
+  async findUserByUsername(
+    @Body() body: FindUserByUsernameRequestDto,
     @GetUser() user: User,
   ) {
-    const result = await this.userService.serachUserByEmail(
+    const result = await this.userService.searchUserByUsername(
       body.search,
       user.id,
     );

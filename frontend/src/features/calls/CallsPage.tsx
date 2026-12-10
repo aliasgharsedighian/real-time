@@ -10,7 +10,7 @@ import { Button } from "@/shared/ui/button";
 import { statusText } from "./CallPage";
 import type { CallRecord } from "./types";
 type HistoryCall = CallRecord & {
-  peer: (Pick<User, "id" | "email" | "deletedAt"> & { profile: Pick<Profile, "firstname" | "lastname" | "avatarId"> | null }) | null;
+  peer: (Pick<User, "id" | "username" | "deletedAt"> & { profile: Pick<Profile, "firstname" | "lastname" | "avatarId"> | null }) | null;
 };
 export default function CallsPage() {
   const { user } = useSession();

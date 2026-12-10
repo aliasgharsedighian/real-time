@@ -15,7 +15,7 @@ function readerName(reader: MessageReader) {
     [reader.user.profile?.firstname, reader.user.profile?.lastname]
       .filter(Boolean)
       .join(" ") ||
-    reader.user.email ||
+    reader.user.username ||
     `User #${reader.userId}`
   );
 }

@@ -67,8 +67,9 @@ describe("application routes", () => {
     useSessionStore.getState().clear();
     vi.mocked(getCurrentUser).mockResolvedValue({
       id: 1,
-      email: "user@example.test",
-      profile: null,
+      username: "test_user",
+      profileComplete: true,
+      profile: { id: 1, firstname: "Test", lastname: "User", address: null },
     });
     vi.mocked(requestPhoneCode).mockResolvedValue({
       step: "otp",
@@ -271,10 +272,40 @@ describe("application routes", () => {
     expect(screen.getByRole("link", { name: "Back to settings" })).toBeTruthy();
   });
 
+  it("requires profile completion before opening a protected link", async () => {
+    const unfinished = { id: 1, profileComplete: false, username: null, profile: null };
+    vi.mocked(getCurrentUser).mockResolvedValueOnce(unfinished);
+    useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
+    const save = vi.spyOn(api, "put").mockRejectedValueOnce(new Error("This username is already taken."))
+      .mockResolvedValueOnce({ data: { data: {
+        ...unfinished, profileComplete: true, username: "sara_123",
+        profile: { id: 1, firstname: "Sara", lastname: "Ahmadi", address: null },
+      } } });
+    try {
+      const router = createMemoryRouter(routes, { initialEntries: ["/dashboard/settings"] });
+      render(<Providers><RouterProvider router={router} /></Providers>);
+      await screen.findByRole("heading", { name: "Complete your profile" });
+      expect(router.state.location.pathname).toBe("/dashboard/complete-profile");
+      fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Sara" } });
+      fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Ahmadi" } });
+      fireEvent.change(screen.getByLabelText("Username"), { target: { value: "sara_123" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+      expect((await screen.findByRole("alert")).textContent).toBe("This username is already taken.");
+      expect(router.state.location.pathname).toBe("/dashboard/complete-profile");
+      fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+      await waitFor(() => expect(router.state.location.pathname).toBe("/dashboard/settings"));
+      expect(save).toHaveBeenLastCalledWith("auth/profile/details", {
+        firstname: "Sara", lastname: "Ahmadi", username: "sara_123", birthDate: null, bio: null,
+      }, { _sessionIdentity: "test-session" });
+    } finally {
+      save.mockRestore();
+    }
+  });
+
   it("previews last-seen privacy and saves the selection with Update", async () => {
     useSessionStore.getState().setTokens({ accessToken: "access", sessionId: "test-session" });
     const put = vi.spyOn(api, "put").mockResolvedValue({
-      data: { data: { firstname: "", lastname: "", showLastSeen: false } },
+      data: { data: { firstname: "Test", lastname: "User", showLastSeen: false } },
     });
     try {
       const router = createMemoryRouter(routes, { initialEntries: ["/dashboard/profile"] });
@@ -290,7 +321,7 @@ describe("application routes", () => {
       fireEvent.click(screen.getByRole("button", { name: "Update" }));
       await waitFor(() => expect(put).toHaveBeenCalledWith(
         "auth/update-profile",
-        { firstname: "", lastname: "", showLastSeen: false },
+        { firstname: "Test", lastname: "User", showLastSeen: false },
       ));
       await waitFor(() => expect(screen.queryByText(/Save with Update/)).toBeNull());
       expect(toggle.getAttribute("aria-checked")).toBe("false");
@@ -390,7 +421,7 @@ describe("application routes", () => {
   });
 
   it.each([
-    { isGroup: false, savedOwnerId: null, title: "peer@example.test", info: "View profile", call: true },
+    { isGroup: false, savedOwnerId: null, title: "peer_handle", info: "View profile", call: true },
     { isGroup: true, savedOwnerId: null, title: "Project group", info: "View group info", call: false },
     { isGroup: false, savedOwnerId: 1, title: "Saved Messages", info: "View saved messages", call: false },
   ])("shows the correct chat controls for $title", async ({ isGroup, savedOwnerId, title, info, call }) => {
@@ -399,7 +430,7 @@ describe("application routes", () => {
       id: 2,
       chatId: 3,
       userId: 2,
-      user: { id: 2, email: "peer@example.test", profile: null },
+      user: { id: 2, username: "peer_handle", profile: null },
     }];
     vi.mocked(getHistory).mockResolvedValue({
       chat: { id: 3, isGroup, savedOwnerId, name: "Project group", createdAt: "2026-12-04T00:00:00Z", participants },

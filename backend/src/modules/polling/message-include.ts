@@ -10,12 +10,12 @@ export function messageReadStatuses(viewerId?: number) {
 
 export const chatUserSelect = {
   id: true,
-  email: true,
+  username: true,
   deletedAt: true,
-  profile: true,
+  profile: { select: { id: true, userId: true, firstname: true, lastname: true, address: true, avatarId: true, showLastSeen: true } },
 } as const;
 
-export const chatMemberUserSelect = { ...chatUserSelect, username: true } as const;
+export const chatMemberUserSelect = chatUserSelect;
 export const messageMentions = { select: { token: true, userId: true } } as const;
 
 export const reactionSelect = {
@@ -24,7 +24,7 @@ export const reactionSelect = {
   user: {
     select: {
       id: true,
-      email: true,
+      username: true,
       deletedAt: true,
       profile: { select: { firstname: true, lastname: true, avatarId: true } },
     },

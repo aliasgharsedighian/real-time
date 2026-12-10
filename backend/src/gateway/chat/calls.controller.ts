@@ -22,7 +22,7 @@ export class CallsController {
     id: uuid, chatId: integer, callerId: integer, calleeId: integer, mode: text, status: text,
     createdAt: date, answeredAt: optionalDate, connectedAt: optionalDate, endedAt: optionalDate,
     peer: { ...object({
-      id: integer, email: optionalText, deletedAt: optionalDate,
+      id: integer, username: optionalText, deletedAt: optionalDate,
       profile: { ...object({ firstname: optionalText, lastname: optionalText, avatarId: { ...uuid, nullable: true } }), nullable: true },
     }), nullable: true },
   })), [], { noStore: true })

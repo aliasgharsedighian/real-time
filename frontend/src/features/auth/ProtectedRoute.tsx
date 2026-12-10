@@ -1,4 +1,4 @@
-import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { Navigate, Outlet, useLocation, useMatch } from "react-router-dom";
 import { useSession } from "./session-context";
 import { useSessionStore } from "./session-store";
 import { Button } from "@/shared/ui/button";
@@ -9,6 +9,7 @@ export function ProtectedRoute() {
   const { user, checking, error, retry } = useSession();
   const sessionId = useSessionStore((state) => state.sessionId);
   const location = useLocation();
+  const completing = useMatch("/dashboard/complete-profile");
   if (!sessionId)
     return (
       <Navigate
@@ -36,5 +37,9 @@ export function ProtectedRoute() {
         </div>
       </div>
     );
+  if (user.profileComplete === false && !completing) {
+    return <Navigate to="/dashboard/complete-profile" replace
+      state={{ from: `${location.pathname}${location.search}${location.hash}` }} />;
+  }
   return <Outlet />;
 }

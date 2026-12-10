@@ -85,7 +85,7 @@
 | GET `auth/user-info` | Bearer | JWT؛ envelope حاوی data کاربر، statusCode داخلی 202 |
 | PUT `auth/update-profile` | firstname?, lastname?, address? | JWT؛ خروجی با کلید `status` |
 | PUT `auth/update-user/:id` | role?, email?, اطلاعات پروفایل | JWT + ADMIN |
-| POST `realtime/search-user` | search | JWT؛ جست‌وجوی contains روی ایمیل، حذف خود کاربر از نتیجه |
+| POST `realtime/search-user` | search | JWT؛ جست‌وجوی عبارتی در نام کاربری حساب‌های فعال، حذف خود کاربر از نتیجه |
 | GET `realtime/user/:id` | id | JWT؛ بدون محدودیت رابطهٔ مخاطب؛ شامل اطلاعات پروفایل |
 | GET `realtime/polling` | Bearer | JWT؛ چت‌ها، آخرین پیام، participants دیگر و _count.messages |
 | POST `realtime/polling` | chatId, content | JWT و بررسی عضویت؛ ذخیرهٔ پیام بدون broadcast زنده |

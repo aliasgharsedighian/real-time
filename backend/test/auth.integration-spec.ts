@@ -529,6 +529,7 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
     const contact = await prisma.user.create({
       data: {
         email: 'contact-' + suffix,
+        username: 'contact_' + suffix.slice(0, 8),
         phoneNumber: '+' + Date.now(),
         profile: { create: { address: 'Private address' } },
       },
@@ -543,13 +544,33 @@ describe('browser session security over PostgreSQL, HTTP and Socket.IO', () => {
         .post('/api/v1/realtime/search-user')
         .auth(accessToken, { type: 'bearer' })
         .send({ search: value });
+    const info = await api.get(authPath + 'user-info').auth(accessToken, { type: 'bearer' }).expect(200);
+    expect(info.body.data.profileComplete).toBe(false);
+    const complete = (input: object) =>
+      api.put(authPath + 'profile/details').auth(accessToken, { type: 'bearer' }).send(input);
+    const details = { firstname: '  Sara ', lastname: 'Ahmadi', username: 'PROFILE_' + suffix.slice(0, 8) };
+    await complete({ ...details, firstname: '  ' }).expect(400);
+    await complete({ ...details, username: contact.username!.toUpperCase() }).expect(409);
+    await complete({ ...details, birthDate: '2000-02-30' }).expect(400);
+    const saved = await complete({ ...details, birthDate: '2000-02-29', bio: '  Hello!  ' }).expect(200);
+    expect(saved.body.data).toMatchObject({
+      username: details.username.toLowerCase(), profileComplete: true,
+      profile: { firstname: 'Sara', lastname: 'Ahmadi', birthDate: '2000-02-29T00:00:00.000Z', bio: 'Hello!' },
+    });
+    const contactToken = await app.get(AuthTokenService).signToken(contact.id);
+    const publicProfile = await api.get('/api/v1/realtime/user/' + viewer.id)
+      .auth(contactToken.accessToken, { type: 'bearer' }).expect(200);
+    expect(publicProfile.body.data.profile).not.toHaveProperty('birthDate');
+    expect(publicProfile.body.data).not.toHaveProperty('email');
+
     await search('  a  ').expect(400);
-    expect((await search('%%%').expect(200)).body.data).toEqual([]);
-    const { body } = await search('contact-' + suffix).expect(200);
+    await search('%%%').expect(400);
+    await search(contact.email!).expect(400);
+    const { body } = await search(' @CONTACT_' + suffix.slice(0, 8) + ' ').expect(200);
     expect(body.data).toEqual([
       {
         id: contact.id,
-        email: contact.email,
+        username: contact.username,
         profile: {
           id: expect.any(Number),
           firstname: null,

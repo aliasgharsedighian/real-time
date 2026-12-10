@@ -23,14 +23,14 @@ const includeMembers = {
 
 function memberName(user: {
   id: number;
-  email: string | null;
+  username: string | null;
   profile: { firstname: string | null; lastname: string | null } | null;
 }) {
   return (
     [user.profile?.firstname, user.profile?.lastname]
       .filter(Boolean)
       .join(' ') ||
-    user.email ||
+    user.username ||
     `User #${user.id}`
   );
 }

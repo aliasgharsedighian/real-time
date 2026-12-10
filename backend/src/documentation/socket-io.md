@@ -97,7 +97,7 @@ to 65,536 characters.
 
 `ChatListEntry`, `Message`, `Receipt` and `ReactionState` are shared with the
 HTTP API. See `/v1/documentations/openapi.json` under `components.schemas`.
-Members and message authors can carry a non-null `deletedAt` with null email
+Members and message authors can carry a non-null `deletedAt` with null username
 and profile. Preserve the historical messages and use the deleted identity.
 Deleting an account ends its live calls.
 
@@ -152,8 +152,9 @@ do not register views.
 
 ### Group mentions
 
-A new group message resolves standalone, case-sensitive `@username` tokens
-and `@user-<id>` handles against current active members other than the sender.
+A new group message resolves standalone `@username` tokens case-insensitively
+against current active members other than the sender. Sender, member, reader
+and reaction identities expose `username`.
 The member's nullable `user.username` is exposed in the chat roster. The
 server stores each recognized token with its target user ID and includes
 `mentions: [{ token, userId }]` in full message payloads. Plain text, historic

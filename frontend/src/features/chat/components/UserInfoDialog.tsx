@@ -5,7 +5,8 @@ import {
   Bell,
   BellOff,
   Ban,
-  Mail,
+  AtSign,
+  AlignLeft,
   MapPin,
   MessageCircle,
   MoreHorizontal,
@@ -276,12 +277,21 @@ function UserInfo({
             </div>
           </div>
         )}
-        {user.email && (
+        {user.username && (
           <div className="flex items-start gap-3">
-            <Mail className="size-4 text-muted-foreground" />
+            <AtSign className="size-4 text-muted-foreground" />
             <div className="min-w-0">
-              <dd className="break-all">{user.email}</dd>
-              <dt className="mt-1 text-xs text-muted-foreground">Email</dt>
+              <dd className="break-all" dir="ltr">@{user.username}</dd>
+              <dt className="mt-1 text-xs text-muted-foreground">Username</dt>
+            </div>
+          </div>
+        )}
+        {user.profile?.bio && (
+          <div className="flex items-start gap-3">
+            <AlignLeft className="size-4 text-muted-foreground" />
+            <div className="min-w-0">
+              <dd className="whitespace-pre-wrap break-words" dir="auto">{user.profile.bio}</dd>
+              <dt className="mt-1 text-xs text-muted-foreground">Bio</dt>
             </div>
           </div>
         )}

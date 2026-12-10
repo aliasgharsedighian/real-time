@@ -272,7 +272,7 @@ export async function getBlockedUsers(signal?: AbortSignal) {
   );
 }
 
-export type BlockedUser = Pick<User, "id" | "email"> & {
+export type BlockedUser = Pick<User, "id" | "username" | "email"> & {
   profile: Pick<NonNullable<User["profile"]>, "firstname" | "lastname" | "avatarId"> | null;
 };
 

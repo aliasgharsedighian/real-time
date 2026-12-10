@@ -21,6 +21,7 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
   let base: string;
   let directory: string;
   const ids: number[] = [];
+  const usernames: string[] = [];
   const tokens: string[] = [];
   const chatIds: number[] = [];
   const sockets: any[] = [];
@@ -46,10 +47,12 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
       const user = await prisma.user.create({
         data: {
           email: `groups-${Date.now()}-${i}@example.invalid`,
+          username: `member_${Date.now()}_${i}`,
           profile: { create: { firstname: `Member ${i}` } },
         },
       });
       ids.push(user.id);
+      usernames.push(user.username!);
       tokens.push((await app.get(AuthTokenService).signToken(user.id)).accessToken);
     }
   });
@@ -868,8 +871,8 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
       await http(index).patch(`chats/${chat.id}/mute`).send({ muted: true }).expect(200);
     await recipient.emitWithAck('notification:presence', { active: true, chatId: null });
 
-    const token = '@user-' + ids[1];
-    const outsider = '@user-' + ids[3];
+    const token = '@' + usernames[1].toUpperCase();
+    const outsider = '@' + usernames[3];
     const notice = once(recipient, 'notification:new');
     const message = await author.emitWithAck('message:send', {
       chatId: chat.id,
@@ -1055,7 +1058,7 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
       emoji,
       user: {
         id: ids[index],
-        email: expect.any(String),
+        username: usernames[index],
         deletedAt: null,
         profile: { firstname: `Member ${index}`, lastname: null, avatarId: null },
       },
