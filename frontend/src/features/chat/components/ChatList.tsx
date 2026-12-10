@@ -1,4 +1,5 @@
 import { messageSummary } from "./MessageActions";
+import { AppleEmojiText } from "./AppleEmojiText";
 import { ConversationActions } from "./ChatActions";
 import { useRef, useState } from "react";
 import { useMatch } from "react-router-dom";
@@ -239,7 +240,7 @@ export function ChatList() {
                     aria-live="polite"
                     dir="auto"
                   >
-                    {typingText ||
+                    <AppleEmojiText text={typingText ||
                       (lastMessage &&
                       (lastMessage.content || lastMessage.attachments?.length)
                         ? (chat.isGroup && lastMessage.sender?.deletedAt
@@ -249,7 +250,7 @@ export function ChatList() {
                             })
                         : chat.savedOwnerId
                           ? "Save messages and media here"
-                          : deleted ? "Read-only conversation" : "Start the conversation")}
+                          : deleted ? "Read-only conversation" : "Start the conversation")} />
                   </p>
                 </DashboardLink>
                 <div className="pointer-events-none z-10 col-start-3 row-start-2 flex min-h-6 min-w-0 items-center justify-end gap-1 self-start pr-6">

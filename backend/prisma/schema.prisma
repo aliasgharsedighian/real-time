@@ -206,6 +206,7 @@ model Message {
   id        Int   @id @default(autoincrement())
   attachments UploadFile[]
   content   String
+  animationId String?
   editedAt DateTime?
   pinnedAt DateTime?
   forwarded Boolean @default(false)

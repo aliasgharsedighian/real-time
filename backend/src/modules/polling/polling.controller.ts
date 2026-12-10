@@ -290,7 +290,7 @@ export class PollingController {
   }
   @Patch('realtime/chats/:id/messages')
   @DocumentEndpoint(
-    'Edit your message in a writable conversation and update its group mentions',
+    'Edit your text or attachment message in a writable conversation and update its group mentions',
     200,
     envelope(ref('Message')),
     [400, 403, 404],

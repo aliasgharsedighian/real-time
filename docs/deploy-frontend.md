@@ -213,7 +213,7 @@ server {
         add_header X-Content-Type-Options "nosniff" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
         add_header X-Frame-Options "DENY" always;
-        add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self'; connect-src 'self' wss://chat.example.com https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com" always;
+        add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.jsdelivr.net; media-src 'self' blob:; worker-src 'self'; connect-src 'self' wss://chat.example.com https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com" always;
         proxy_pass http://127.0.0.1:3003;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -345,6 +345,12 @@ jobs:
 ### نمایش تاریخچهٔ عکس گروه
 
 در انتشار دستی و CI/CD ابتدا نسخهٔ بک‌اند و migration تاریخچهٔ عکس گروه را طبق راهنمای بک‌اند منتشر کنید. سپس فرانت را با build و انتشار معمول فعال کنید. با دو حساب، نمایش عکس زیر رویداد، واکنش و باقی ماندن عکس پس از تعویض آواتار را بررسی کنید. برای بازگشت فرانت از مسیر rollback همین راهنما استفاده کنید و در صورت نیاز به بازگشت بک‌اند، سازگاری enum پیام‌ها را طبق راهنمای بک‌اند بررسی کنید.
+
+## انتشار استیکر و GIF چت
+
+در انتشار دستی و CI/CD، ابتدا [نسخهٔ بک‌اند و مهاجرت پیام‌ها](deploy-backend.md#انتشار-استیکر-و-gif-چت) را منتشر کنید. در `frontend/` با `npm ci --include=dev` و `npm run build` خروجی را بسازید و `dist/` را کامل منتشر کنید. فایل‌های نمونه از مسیر `/chat-animations/` با MIME مناسب (`video/webm`، `video/mp4` و `image/webp`) ارائه می‌شوند. Nginx برای ویدئوها باید درخواست `Range` را با `206 Partial Content` پاسخ دهد.
+
+در صورت فعال بودن CSP، `https://cdn.jsdelivr.net` را طبق نمونهٔ این راهنما به `img-src` اضافه کنید. پس از `nginx -t` تنظیمات Nginx را reload کنید. Safari برای شفافیت استیکر از WebP متحرک استفاده می‌کند. در Chrome و Safari با دو حساب وارد یک چت شوید. هر سه تب، ارسال هر دو نمونه، پخش تکراری بی‌صدا، نمایش پس از reload و فوروارد را بررسی کنید. اگر به بازگشت نیاز بود، خروجی قبلی فرانت را بازیابی کنید و ستون افزوده‌شده در دیتابیس را نگه دارید.
 
 ## انتشار Saved Messages
 

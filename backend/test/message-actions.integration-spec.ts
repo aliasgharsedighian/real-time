@@ -691,6 +691,38 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
       .expect(404);
   });
 
+  it('sends and forwards built-in animations as persistent chat messages', async () => {
+    const source = await create({ participant: [ids[1]] });
+    const target = await create({ participant: [ids[2]] });
+    const author = await socket(0);
+    const recipient = await socket(1);
+    await recipient.emitWithAck('chat:join', { chatId: source.id });
+    for (const [animationId, content] of [['sample-sticker', 'Sticker'], ['sample-gif', 'GIF']]) {
+      const live = once(recipient, 'message:new');
+      const sent = await author.emitWithAck('message:send', {
+        chatId: source.id,
+        content: '',
+        animationId,
+      });
+      expect(sent).toMatchObject({ animationId, content, attachments: [] });
+      expect(await live).toMatchObject({ id: sent.id, animationId });
+      const history = await http(1).get(`polling/${source.id}`).expect(200);
+      expect(history.body.data.chats).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: sent.id, animationId }),
+      ]));
+      const forward = await http().post(`chats/${source.id}/forward`)
+        .send({ messageIds: [sent.id], targetChatId: target.id }).expect(201);
+      expect(forward.body.data[0]).toMatchObject({ animationId, content });
+      await http().patch(`chats/${source.id}/messages`)
+        .send({ messageId: sent.id, content: 'Changed' }).expect(403);
+    }
+    expect(await author.emitWithAck('message:send', {
+      chatId: source.id,
+      content: '',
+      animationId: 'unknown',
+    })).toMatchObject({ message: 'Unknown chat animation.' });
+  });
+
   it('keeps the original author through chained forwards, source deletion and history reloads', async () => {
     const source = await create({ participant: [ids[1]] });
     const target = await create({ participant: [ids[2]] });

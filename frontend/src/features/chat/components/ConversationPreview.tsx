@@ -1,4 +1,7 @@
 import { MessageAttachmentList } from "./MessageAttachmentList";
+import { AppleEmojiText } from "./AppleEmojiText";
+import { ChatAnimationVideo } from "./ChatAnimationVideo";
+import { getChatAnimation } from "../chat-animations";
 import { useCallback, useMemo, type ReactNode } from "react";
 import { Content } from "@radix-ui/react-dialog";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -169,6 +172,14 @@ export function ConversationPreview({
                           {activityContent(message, !!chat.channelVisibility)}
                         </p>
                       );
+                    const animation = getChatAnimation(message.animationId);
+                    const isGif = animation?.kind === "gif";
+                    const metadata = (
+                      <>
+                        <ChannelViewCount count={viewsFor(message)} />
+                        <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
+                      </>
+                    );
                     return (
                       <div
                         key={message.id}
@@ -188,7 +199,7 @@ export function ConversationPreview({
                           className={`flex ${own ? "justify-end" : "justify-start"}`}
                         >
                           <div
-                            className={`max-w-[88%] min-w-0 space-y-1 rounded-2xl px-3 py-2 text-sm ${own ? "message-own" : "message-incoming"}`}
+                            className={`max-w-[88%] min-w-0 space-y-1 text-sm ${isGif ? "" : `rounded-2xl px-3 py-2 ${own ? "message-own" : "message-incoming"}`}`}
                           >
                             {chat.isGroup && !chat.channelVisibility && !own && (
                               <p className="text-xs font-semibold text-brand">
@@ -204,16 +215,16 @@ export function ConversationPreview({
                                 )
                               }
                             </MessageAttachmentList>
-                            <p
-                              dir="auto"
-                              className="whitespace-pre-wrap [overflow-wrap:anywhere]"
-                            >
-                              {message.content}
-                            </p>
-                            <div className="flex items-center justify-end gap-1 text-[10px] text-muted-foreground">
-                              <ChannelViewCount count={viewsFor(message)} />
-                              <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
-                            </div>
+                            {animation ? <ChatAnimationVideo animation={animation} overlay={isGif ? metadata : undefined} /> : (
+                              <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                                <AppleEmojiText text={message.content} />
+                              </p>
+                            )}
+                            {!isGif && (
+                              <div className="flex items-center justify-end gap-1 text-[10px] text-muted-foreground">
+                                {metadata}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>

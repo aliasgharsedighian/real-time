@@ -1,4 +1,7 @@
 import { MessageAttachmentList } from "./components/MessageAttachmentList";
+import { ChatAnimationVideo } from "./components/ChatAnimationVideo";
+import { AppleEmojiText, containsEmoji } from "./components/AppleEmojiText";
+import { getChatAnimation, type ChatAnimation } from "./chat-animations";
 import { renderMessageActivity } from "./components/MessageActivity";
 import { ReactionChips } from "./components/ReactionPicker";
 import { MessageReaders } from "./components/MessageReaders";
@@ -280,6 +283,13 @@ export function ChatRoom({
   const [sendError, setSendError] = useState("");
   const roomElement = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const composerMirror = useRef<HTMLDivElement>(null);
+  const [composing, setComposing] = useState(false);
+  const showComposerEmoji = !composing && containsEmoji(input);
+  useEffect(() => {
+    if (showComposerEmoji && composerMirror.current && textarea.current)
+      composerMirror.current.scrollTop = textarea.current.scrollTop;
+  }, [input, showComposerEmoji]);
   const mentionPicker = useMentionPicker(
     mentionParticipants,
     user?.id,
@@ -824,6 +834,24 @@ export function ChatRoom({
     return room.send(content, attachment, target?.message.id);
   }
 
+  async function sendAnimation(id: ChatAnimation["id"]) {
+    if (cannotCompose || pending || editing || voice.active || !room.connected) return;
+    setPending(true);
+    setSendError("");
+    setEmojiOpen(false);
+    const releaseSocket = holdSocketForOperation();
+    try {
+      await room.send("", undefined, reply?.message.id, reply?.photoId, id);
+      setReply((current) => current === reply ? undefined : current);
+      showSentMessage();
+    } catch (error) {
+      setSendError(errorMessage(error));
+    } finally {
+      releaseSocket();
+      setPending(false);
+    }
+  }
+
   async function submit() {
     if (cannotCompose) return;
     if (
@@ -1093,6 +1121,21 @@ export function ChatRoom({
                     (file) => file.kind === "IMAGE",
                   ) ?? [];
                 const originalMessage = message.savedFrom;
+                const animation = getChatAnimation(message.animationId);
+                const isGif = animation?.kind === "gif";
+                const bubbleStyle = animation
+                  ? animation.kind === "sticker" ? "p-1" : ""
+                  : `shadow-sm ${alignRight ? "message-own" : "message-incoming"} ${photos.length ? "px-1 py-1 [&>*:not([data-photo-grid])]:mx-2" : "px-4 py-3"}`;
+                const metadata = (
+                  <>
+                    {message.editedAt && <span>edited</span>}
+                    <ChannelViewCount count={viewsFor(message)} />
+                    <time dateTime={message.createdAt}>
+                      {formatMessageTime(message.createdAt)}
+                    </time>
+                    {own && showMessageReaders && <MessageReaders message={message} compact />}
+                  </>
+                );
                 const pinned = pins.data
                   ? pinnedIds.has(message.id)
                   : !!message.pinnedAt;
@@ -1153,7 +1196,7 @@ export function ChatRoom({
                               selected={selected.includes(message.id)}
                               onToggle={() => toggleSelected(message.id)}
                               onReply={cannotCompose ? undefined : () => startReply(message)}
-                              onEdit={cannotCompose ? undefined : () => {
+                              onEdit={cannotCompose || message.animationId ? undefined : () => {
                                 if (!editing) savedDraft.current = input;
                                 setReply(undefined);
                                 setEditing(message);
@@ -1170,7 +1213,7 @@ export function ChatRoom({
                               ownReaction={ownReaction}
                             >
                               <div
-                                className={`message-bubble flex flex-col gap-2 rounded-2xl text-sm leading-6 shadow-sm ${photos.length ? "px-1 py-1 [&>*:not([data-photo-grid])]:mx-2" : "px-4 py-3"} ${photos.length > 1 ? "w-[min(24.5rem,calc(70vw+0.5rem))] max-w-full" : ""} ${alignRight ? "message-own" : "message-incoming"}`}
+                                className={`message-bubble flex flex-col gap-2 rounded-2xl text-sm leading-6 ${bubbleStyle} ${photos.length > 1 ? "w-[min(24.5rem,calc(70vw+0.5rem))] max-w-full" : ""}`}
                               >
                                 {message.forwarded && (
                                   <span className="flex items-center gap-1 text-xs text-brand">
@@ -1205,7 +1248,7 @@ export function ChatRoom({
                                       className="line-clamp-2 max-w-64 whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
                                       dir="auto"
                                     >
-                                      {message.replyToPhotoId ? "Photo" : messageSummary(message.replyTo)}
+                                      <AppleEmojiText text={message.replyToPhotoId ? "Photo" : messageSummary(message.replyTo)} />
                                     </span>
                                   </button>
                                 )}
@@ -1237,7 +1280,9 @@ export function ChatRoom({
                                     )
                                   }
                                 </MessageAttachmentList>
-                                {!!message.content && (
+                                {animation ? (
+                                  <ChatAnimationVideo animation={animation} overlay={isGif ? metadata : undefined} />
+                                ) : !!message.content && (
                                   <span
                                     className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
                                     dir="auto"
@@ -1245,27 +1290,21 @@ export function ChatRoom({
                                     <MessageText message={message} currentUserId={user?.id} selecting={selected.length > 0} />
                                   </span>
                                 )}
-                                <div className="flex items-end gap-2">
-                                  <ReactionChips
-                                    reactions={message.reactions}
-                                    selected={ownReaction}
-                                    selecting={selected.length > 0}
-                                    onPick={cannotReact ? undefined : pickReaction}
-                                  />
-                                  <div className="ml-auto flex shrink-0 items-center gap-1 text-[10px] leading-4 whitespace-nowrap text-muted-foreground">
-                                    {message.editedAt && <span>edited</span>}
-                                    <ChannelViewCount count={viewsFor(message)} />
-                                    <time dateTime={message.createdAt}>
-                                      {formatMessageTime(message.createdAt)}
-                                    </time>
-                                    {own && showMessageReaders && (
-                                      <MessageReaders
-                                        message={message}
-                                        compact
-                                      />
+                                {(!isGif || !!message.reactions?.length) && (
+                                  <div className="flex items-end gap-2">
+                                    <ReactionChips
+                                      reactions={message.reactions}
+                                      selected={ownReaction}
+                                      selecting={selected.length > 0}
+                                      onPick={cannotReact ? undefined : pickReaction}
+                                    />
+                                    {!isGif && (
+                                      <div className="ml-auto flex shrink-0 items-center gap-1 text-[10px] leading-4 whitespace-nowrap text-muted-foreground">
+                                        {metadata}
+                                      </div>
                                     )}
                                   </div>
-                                </div>
+                                )}
                               </div>
                             </MessageInteraction>
                           </div>
@@ -1423,7 +1462,7 @@ export function ChatRoom({
                   className="line-clamp-2 whitespace-pre-wrap break-words text-sm leading-5 [overflow-wrap:anywhere]"
                   dir="auto"
                 >
-                  {reply?.photoId ? "Photo" : messageSummary((editing || reply?.message)!)}
+                  <AppleEmojiText text={reply?.photoId ? "Photo" : messageSummary((editing || reply?.message)!)} />
                 </p>
               </div>
               <Button
@@ -1549,37 +1588,54 @@ export function ChatRoom({
                 if (!open) mentionPicker.close();
               }}>
                 <PopoverAnchor asChild>
-                  <textarea
-                    {...mentionPicker.inputProps}
-                    ref={mountComposer}
-                    id="message-input"
-                    rows={1}
-                    maxLength={10000}
-                    aria-busy={pending}
-                    disabled={voice.active}
-                    className="block min-h-11 max-h-36 min-w-0 w-full flex-1 resize-none bg-transparent px-4 py-2.5 text-base outline-none placeholder:text-muted-foreground"
-                    dir="auto"
-                    value={input}
-                    onChange={(event) => {
-                      setInput(event.target.value);
-                      mentionPicker.track(event.currentTarget);
-                    }}
-                    onSelect={(event) => mentionPicker.track(event.currentTarget)}
-                    onBlur={mentionPicker.close}
-                    onKeyDown={(event) => {
-                      if (mentionPicker.onKeyDown(event)) return;
-                      if (
-                        event.key === "Enter" &&
-                        !event.shiftKey &&
-                        !window.matchMedia("(pointer: coarse)").matches &&
-                        !event.nativeEvent.isComposing
-                      ) {
-                        event.preventDefault();
-                        void submit();
-                      }
-                    }}
-                    placeholder={composerPlaceholder}
-                  />
+                  <div className="relative min-w-0 flex-1">
+                    {showComposerEmoji && (
+                      <div
+                        ref={composerMirror}
+                        aria-hidden="true"
+                        dir="auto"
+                        className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap px-4 py-2.5 text-base [overflow-wrap:break-word]"
+                      >
+                        <AppleEmojiText text={input + "\n"} matchNativeWidth />
+                      </div>
+                    )}
+                    <textarea
+                      {...mentionPicker.inputProps}
+                      ref={mountComposer}
+                      id="message-input"
+                      rows={1}
+                      maxLength={10000}
+                      aria-busy={pending}
+                      disabled={voice.active}
+                      className={`relative block min-h-11 max-h-36 w-full resize-none bg-transparent px-4 py-2.5 text-base outline-none placeholder:text-muted-foreground ${showComposerEmoji ? "text-transparent caret-foreground selection:bg-primary/45" : ""}`}
+                      dir="auto"
+                      value={input}
+                      onChange={(event) => {
+                        setInput(event.target.value);
+                        mentionPicker.track(event.currentTarget);
+                      }}
+                      onSelect={(event) => mentionPicker.track(event.currentTarget)}
+                      onBlur={mentionPicker.close}
+                      onCompositionStart={() => setComposing(true)}
+                      onCompositionEnd={() => setComposing(false)}
+                      onScroll={(event) => {
+                        if (composerMirror.current) composerMirror.current.scrollTop = event.currentTarget.scrollTop;
+                      }}
+                      onKeyDown={(event) => {
+                        if (mentionPicker.onKeyDown(event)) return;
+                        if (
+                          event.key === "Enter" &&
+                          !event.shiftKey &&
+                          !window.matchMedia("(pointer: coarse)").matches &&
+                          !event.nativeEvent.isComposing
+                        ) {
+                          event.preventDefault();
+                          void submit();
+                        }
+                      }}
+                      placeholder={composerPlaceholder}
+                    />
+                  </div>
                 </PopoverAnchor>
                 {mentionPicker.popup}
               </Popover>
@@ -1590,7 +1646,7 @@ export function ChatRoom({
                     variant="ghost"
                     size="icon"
                     className="size-10 shrink-0 rounded-full text-brand"
-                    aria-label="Choose emoji"
+                    aria-label="Choose emoji, sticker or GIF"
                     disabled={pending || voice.active}
                   >
                     <Smile />
@@ -1598,8 +1654,8 @@ export function ChatRoom({
                 </PopoverTrigger>
                 <PopoverContent
                   side="top"
-                  align="start"
-                  className="w-[min(350px,calc(100vw-24px))] overflow-hidden p-0"
+                  align="end"
+                  className="w-[min(24rem,calc(100vw-24px))] overflow-hidden rounded-xl p-0"
                   onCloseAutoFocus={(event) => {
                     event.preventDefault();
                     textarea.current?.focus({ preventScroll: true });
@@ -1608,12 +1664,14 @@ export function ChatRoom({
                   <Suspense
                     fallback={
                       <p role="status" className="p-4">
-                        Loading emojis…
+                        Loading picker…
                       </p>
                     }
                   >
                     {emojiOpen && (
                       <EmojiPicker
+                        animationDisabled={!!editing || pending || !room.connected}
+                        onSendAnimation={(id) => void sendAnimation(id)}
                         onSelect={(emoji) => {
                           const element = textarea.current;
                           const start = element?.selectionStart ?? input.length;

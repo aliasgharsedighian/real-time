@@ -194,7 +194,22 @@ export class ChatService {
     attachment?: string | string[],
     replyToId?: number,
     replyToPhotoId?: string,
+    animationId?: string,
   ) {
+    if (animationId !== undefined) {
+      if (content !== '' || attachment !== undefined)
+        throw new BadRequestException('An animation must be sent on its own.');
+      switch (animationId) {
+        case 'sample-sticker':
+          content = 'Sticker';
+          break;
+        case 'sample-gif':
+          content = 'GIF';
+          break;
+        default:
+          throw new BadRequestException('Unknown chat animation.');
+      }
+    }
     const attachmentIds =
       attachment === undefined
         ? []
@@ -245,7 +260,7 @@ export class ChatService {
       const mentions = await resolveGroupMentions(tx, chatId, senderId, content);
       const message = await tx.message.create({
         data: {
-          content, chatId, senderId, replyToId, replyToPhotoId, hiddenFor,
+          content, animationId, chatId, senderId, replyToId, replyToPhotoId, hiddenFor,
           channelViewCount: chat.channelVisibility ? 0 : null,
           mentions: mentions.length ? { createMany: { data: mentions } } : undefined,
         },

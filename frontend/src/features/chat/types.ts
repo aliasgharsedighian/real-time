@@ -49,6 +49,7 @@ export interface Message {
   chatId: number;
   senderId: number;
   content: string;
+  animationId?: string | null;
   editedAt?: string | null;
   forwarded?: boolean;
   forwardedFromId?: number | null;

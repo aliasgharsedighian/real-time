@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import type { Reaction } from "../types";
+import { AppleEmojiText } from "./AppleEmojiText";
 
 const quick = [
   ["👍", "Like"],
@@ -109,7 +110,7 @@ export function ReactionPicker({
             className={`grid h-10 min-w-0 place-items-center rounded-xl text-2xl leading-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring ${selected === emoji ? "bg-primary/15" : ""}`}
             onClick={() => onPick(emoji)}
           >
-            {emoji}
+            <AppleEmojiText text={emoji} />
           </button>
         ))}
       </div>
@@ -261,7 +262,7 @@ function ReactionChip({
             } else setOpen(true);
           }}
         >
-          <span className="text-base leading-none">{emoji}</span>
+          <span className="text-base leading-none"><AppleEmojiText text={emoji} /></span>
           {count}
         </button>
       </PopoverTrigger>
@@ -297,7 +298,7 @@ function ReactionChip({
                 >
                   {name}
                 </span>
-                <span aria-hidden="true">{emoji}</span>
+                <span aria-hidden="true"><AppleEmojiText text={emoji} /></span>
               </li>
             );
           })}

@@ -4,6 +4,7 @@ import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { displayName } from "@/shared/lib/types";
 import type { Message, Participant } from "../types";
 import { UserInfoDialog } from "./UserInfoDialog";
+import { AppleEmojiText } from "./AppleEmojiText";
 
 function searchable(value: string) {
   return value
@@ -142,7 +143,7 @@ export function MessageText({
   currentUserId?: number;
   selecting: boolean;
 }) {
-  if (!message.mentions?.length) return message.content;
+  if (!message.mentions?.length) return <AppleEmojiText text={message.content} />;
   const mentions = new Map(message.mentions.map(({ token, userId }) => [token, userId]));
   const parts = [];
   let start = 0;
@@ -154,7 +155,7 @@ export function MessageText({
     const ownMention = userId === currentUserId ? " rounded-sm bg-teal-500/15" : "";
     parts.push(
       <Fragment key={match.index}>
-        {message.content.slice(start, match.index)}
+        <AppleEmojiText text={message.content.slice(start, match.index)} />
         {selecting ? (
           <span className={color + ownMention}>{token}</span>
         ) : (
@@ -171,5 +172,5 @@ export function MessageText({
     );
     start = match.index + token.length;
   }
-  return <>{parts}{message.content.slice(start)}</>;
+  return <>{parts}<AppleEmojiText text={message.content.slice(start)} /></>;
 }

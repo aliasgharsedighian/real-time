@@ -51,7 +51,8 @@ function batgramPwa(): Plugin {
         .sort()) {
         const url = `/${file.slice(publicDir.length + 1).replaceAll("\\", "/")}`;
         hash.update(url).update(readFileSync(file));
-        urls.push(url);
+        // Let the browser request byte ranges from the server for video playback.
+        if (!url.startsWith("/chat-animations/")) urls.push(url);
       }
       hash.update(pushWorker);
       const version = hash.digest("hex").slice(0, 16);

@@ -248,6 +248,16 @@ pins, reply previews and media downloads. Unblocking preserves earlier
 visibility decisions. Group membership and administrative activity events
 continue independently of message blocks.
 
+## Built-in chat animations
+
+Send a built-in sticker or GIF through Socket.IO using
+[`message:send`](../backend/src/documentation/socket-io.md#built-in-chat-animations).
+Full message responses and embedded reply previews include nullable
+`animationId`. The existing forward endpoint preserves it when forwarding a
+whole message. `PATCH /api/v1/realtime/chats/:id/messages` returns 403 when
+editing an animation. History, search and previews can use the generated
+`Sticker` or `GIF` content label.
+
 ## Attachment retention
 
 The media cleanup job runs at startup and hourly. Accounts without a

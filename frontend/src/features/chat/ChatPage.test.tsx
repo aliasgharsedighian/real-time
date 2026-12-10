@@ -113,8 +113,14 @@ vi.mock("@/features/uploads/Media", () => ({
   Media: () => <p>Sent attachment</p>,
 }));
 vi.mock("./components/ChatEmojiPicker", () => ({
-  default: ({ onSelect }: { onSelect: (emoji: string) => void }) => (
-    <button onClick={() => onSelect("😀")}>Pick smile</button>
+  default: ({ onSelect, onSendAnimation }: {
+    onSelect: (emoji: string) => void;
+    onSendAnimation: (id: string) => void;
+  }) => (
+    <>
+      <button onClick={() => onSelect("😀")}>Pick smile</button>
+      <button onClick={() => onSendAnimation("sample-gif")}>Send sample GIF</button>
+    </>
   ),
 }));
 function SearchOpener() {
@@ -773,7 +779,7 @@ describe("chat attachments", () => {
   });
   it("keeps the emoji picker open for repeated insertions at the caret", async () => {
     setup();
-    const trigger = await screen.findByRole("button", { name: "Choose emoji" });
+    const trigger = await screen.findByRole("button", { name: "Choose emoji, sticker or GIF" });
     const composer = screen.getByLabelText<HTMLTextAreaElement>("Message");
     fireEvent.change(composer, { target: { value: "ab" } });
     composer.setSelectionRange(1, 1);
@@ -792,7 +798,45 @@ describe("chat attachments", () => {
       fireEvent.click(emoji);
     }
     expect(composer.value).toBe(`a${"😀".repeat(6)}b`);
+    expect(screen.getAllByAltText("😀")).toHaveLength(6);
     expect(mocks.send).not.toHaveBeenCalled();
+  });
+  it("sends a catalog GIF on its own and leaves the draft in the composer", async () => {
+    setup();
+    const composer = await screen.findByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.change(composer, { target: { value: "Keep my draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Choose emoji, sticker or GIF" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Send sample GIF" }));
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledWith(
+      "", undefined, undefined, undefined, "sample-gif",
+    ));
+    expect(composer.value).toBe("Keep my draft");
+  });
+  it("places the GIF timestamp and read receipt over the video", async () => {
+    const createdAt = "2026-12-10T08:00:00Z";
+    mocks.history.mockResolvedValue({
+      chat: { id: 3, isGroup: false },
+      messages: [
+        {
+          id: 42, chatId: 3, senderId: 1, content: "GIF", animationId: "sample-gif",
+          createdAt, readStatuses: [{ userId: 2 }],
+        },
+      ],
+      users: [],
+      unreadIds: [],
+    });
+    setup();
+
+    const video = await screen.findByLabelText("Sample GIF");
+    const receipt = screen.getByRole("button", { name: "Seen details for message 42" });
+    expect(video.closest(".message-own")).toBeNull();
+    expect(receipt.querySelector(".lucide-check-check")).toBeTruthy();
+    const overlay = receipt.parentElement;
+    expect(overlay?.classList.contains("absolute")).toBe(true);
+    expect(overlay?.querySelector("time")?.dateTime).toBe(createdAt);
+    expect(overlay?.parentElement).toBe(video.parentElement);
+    fireEvent.click(receipt);
+    expect(await screen.findByRole("region", { name: "Message readers" })).toBeTruthy();
   });
   it("previews a held recording on release and uploads only after confirmation", async () => {
     vi.stubGlobal("PointerEvent", MouseEvent);

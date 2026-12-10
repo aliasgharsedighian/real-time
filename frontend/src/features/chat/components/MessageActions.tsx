@@ -256,7 +256,7 @@ export function MessageInteraction({
                   },
                 ]
               : []),
-            ...(message.content
+            ...(message.content && !message.animationId
               ? [
                   {
                     label: "Copy text",

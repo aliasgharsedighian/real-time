@@ -45,7 +45,7 @@ Chat IDs and message IDs are positive integers. Call and attachment IDs are UUID
 | `typing:list` | None | `TypingEntry[]` for the user's chats. Also emits `typing:list` to the requester. A blocked direct conversation contributes no entries. |
 | `typing:start` | `{ chatId }` | `{ ok: true }` when applied. Requires membership, a joined room and a writable conversation. A block in either direction in a direct conversation returns `{ ok: false }` without broadcasting typing. Acknowledgement may be skipped if the socket has left or a newer update supersedes it. The server derives the display name. |
 | `typing:stop` | `{ chatId }` | Requires membership and a joined room. An acknowledgement can be skipped if the socket left or a newer update superseded it. |
-| `message:send` | `{ chatId, content, attachmentId?, attachmentIds?, replyToId?, replyToPhotoId? }` | `Message`. Requires membership and a writable conversation. A direct block returns `{ message }` and emits `error` to the sender. The message is `This user has blocked you.` if the peer blocked the sender, or `You blocked this user. Unblock them to send messages.` for a block initiated by the sender alone. Group sends succeed for eligible recipients. Send text or a draft attachment. `content` is a string of at most 10,000 characters. Use only one attachment field. Multiple attachments must be images, up to 10. Documents uploaded via REST use the single attachment field. To reply to one photo, supply its attachment UUID as `replyToPhotoId` along with `replyToId`. The reply target must be visible to the sender in the same chat. The photo must belong to that message. Standalone group handles are resolved to current active members. See group mentions below. |
+| `message:send` | `{ chatId, content, attachmentId?, attachmentIds?, replyToId?, replyToPhotoId?, animationId? }` | `Message`. Requires membership and a writable conversation. A direct block returns `{ message }` and emits `error` to the sender. The message is `This user has blocked you.` if the peer blocked the sender, or `You blocked this user. Unblock them to send messages.` for a block initiated by the sender alone. Group sends succeed for eligible recipients. Send text, a draft attachment or a built-in chat animation. `content` is a string of at most 10,000 characters. Use only one attachment field. Multiple attachments must be images, up to 10. Documents uploaded via REST use the single attachment field. To reply to one photo, supply its attachment UUID as `replyToPhotoId` along with `replyToId`. The reply target must be visible to the sender in the same chat. The photo must belong to that message. Standalone group handles are resolved to current active members. See built-in chat animations and group mentions below. |
 | `message:read` | `{ chatId, messageIds }` | `Receipt[]`. Requires membership. Up to 1,000 message IDs. Messages hidden for the reader are skipped. |
 | `message:read-through` | `{ chatId, throughMessageId }` | `{ unreadCount: number }`. Requires membership. The cursor identifies a visible message in the chat. Hidden messages are excluded from the updated receipts and unread count. |
 | `notification:presence` | `{ active: boolean, chatId: number \| null }` | `{ ok: true }`, or `{ ok: false }` on failure. An invalid `active` is ignored without acknowledgement. The web client reports a visible dashboard as active, including an unfocused visible window. A chat counts as open only when the socket has joined its room. |
@@ -149,6 +149,27 @@ one-view-per-account rule. The web client polls in active conversations
 and conversation previews via HTTP. This replaces the former `message:view`
 and `message:views` events. Bulk read-through, downloads and loading history
 do not register views.
+
+### Built-in chat animations
+
+Send `sample-sticker` or `sample-gif` as `animationId` with `content: ""`.
+Omit attachment fields. Reply fields and normal membership, block and write
+rules apply. An unsupported ID, a nonempty caption or an attachment with an
+animation is rejected with a `{ message }` acknowledgement and an `error` event
+for the sender.
+
+```js
+const message = await socket.emitWithAck('message:send', {
+  chatId: 42,
+  content: '',
+  animationId: 'sample-sticker',
+});
+```
+
+The acknowledgement and `message:new` include `animationId` and the generated
+`content` label (`Sticker` or `GIF`). Full messages and their reply previews
+include a nullable `animationId`. Whole-message forwards, including Saved
+Messages, retain the ID. Chat list and push previews use the content label.
 
 ### Group mentions
 

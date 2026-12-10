@@ -9,6 +9,7 @@ import {
 } from "@/shared/lib/date";
 import { displayName } from "@/shared/lib/types";
 import { messageSummary } from "./MessageActions";
+import { AppleEmojiText } from "./AppleEmojiText";
 import type { PinnedMessage } from "../types";
 
 export function PinnedMessageBar({
@@ -39,7 +40,7 @@ export function PinnedMessageBar({
           dir="auto"
           className="block truncate text-sm text-muted-foreground"
         >
-          {messageSummary(message)}
+          <AppleEmojiText text={messageSummary(message)} />
         </span>
       </button>
       <Button
@@ -126,7 +127,7 @@ export function PinnedMessagesView({
                       dir="auto"
                       className="line-clamp-4 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]"
                     >
-                      {messageSummary(message)}
+                      <AppleEmojiText text={messageSummary(message)} />
                     </p>
                     <time
                       dateTime={message.createdAt}

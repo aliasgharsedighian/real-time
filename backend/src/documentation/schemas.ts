@@ -88,6 +88,7 @@ const message = {
   chatId: integer,
   senderId: integer,
   content: { ...text, example: 'Hello' },
+  animationId: { ...nullable(text), description: 'Built-in chat animation identifier, or null.' },
   createdAt: timestamp,
   editedAt: nullable(timestamp),
   pinnedAt: nullable(timestamp),
