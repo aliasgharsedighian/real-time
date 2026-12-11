@@ -11,6 +11,8 @@ import { validateEnv } from './config/env.validation';
 import { UserModule } from './modules/user/user.module';
 import { OperationalLogsModule } from './libs/operational-logs/operational-logs.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { ChatAnimationsController } from './modules/chat-animations/chat-animations.controller';
+import { ChatAnimationsService } from './modules/chat-animations/chat-animations.service';
 
 const modules = [AuthModule, PollingModule, UserModule];
 
@@ -33,8 +35,9 @@ const prismaModule = [PrismaModule];
     ChatModule,
     ...prismaModule,
   ],
-  controllers: [],
+  controllers: [ChatAnimationsController],
   providers: [
+    ChatAnimationsService,
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,

@@ -248,15 +248,36 @@ pins, reply previews and media downloads. Unblocking preserves earlier
 visibility decisions. Group membership and administrative activity events
 continue independently of message blocks.
 
-## Built-in chat animations
+## Chat animations
 
-Send a built-in sticker or GIF through Socket.IO using
-[`message:send`](../backend/src/documentation/socket-io.md#built-in-chat-animations).
-Full message responses and embedded reply previews include nullable
-`animationId`. The existing forward endpoint preserves it when forwarding a
-whole message. `PATCH /api/v1/realtime/chats/:id/messages` returns 403 when
-editing an animation. History, search and previews can use the generated
-`Sticker` or `GIF` content label.
+All routes below are under `/api/v1/realtime/animations` and require the app
+bearer token. Descriptors are `{ id, kind }`, where `kind` is `STICKER` or `GIF`.
+
+- `GET /` returns the caller's saved descriptors, newest first. Clients merge
+  these with their built-in catalog.
+- `POST /upload/:kind` accepts a single multipart `file` and returns a descriptor
+  with HTTP 201. For stickers, use a vector-only TGS, a VP8/VP9 WebM or a WebP.
+  Stickers support up to six seconds. TGS must fit 512×512 and 256 KiB compressed.
+  For GIFs, use GIF, MP4 or WebM up to 15 seconds. The input file limit is 8 MiB.
+  The server converts GIFs and video to silent MP4 or transparent WebP as
+  appropriate. It keeps validated TGS as vector data. The uploader can send a
+  new upload immediately. HTTP 400 covers invalid media and 413 covers file
+  or upload storage limits. The custom upload budget is 64 MiB per uploader.
+- `PUT /messages/:messageId` saves a custom animation from a visible message
+  and returns its descriptor with HTTP 200. It is safe to repeat and returns
+  404 for an unavailable source, or 413 when the library holds 200 animations.
+- `DELETE /:id` removes the caller's saved entry and returns HTTP 204, including
+  when the entry is already absent. Other libraries and chat messages retain
+  their references.
+- `GET /:id/content` returns private binary data in `application/x-tgsticker`,
+  `image/webp` or `video/mp4` to an uploader, an account that saved the asset,
+  or a member who can see a message containing it. Other requests return 404.
+
+Uploads with no saved entries or messages are eligible for cleanup after 24
+hours. Full message and reply responses include nullable `animationId` and
+`customAnimationId`. Whole-message forwards preserve either identifier.
+`PATCH /api/v1/realtime/chats/:id/messages` returns 403 for edits to animation
+messages. Send using [`message:send`](../backend/src/documentation/socket-io.md#chat-animations).
 
 ## Attachment retention
 

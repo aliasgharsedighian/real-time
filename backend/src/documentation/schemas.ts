@@ -89,6 +89,7 @@ const message = {
   senderId: integer,
   content: { ...text, example: 'Hello' },
   animationId: { ...nullable(text), description: 'Built-in chat animation identifier, or null.' },
+  customAnimationId: { ...nullable(uuid), description: 'Custom sticker or GIF asset ID, or null. Use the content label to distinguish Sticker from GIF.' },
   createdAt: timestamp,
   editedAt: nullable(timestamp),
   pinnedAt: nullable(timestamp),
@@ -122,6 +123,7 @@ const component = (name: string): ReferenceObject => ({
 });
 
 export const schemas = {
+  ChatAnimation: object({ id: uuid, kind: { type: 'string', enum: ['STICKER', 'GIF'] } }),
   ErrorResponse: object(
     {
       statusCode: { ...integer, example: 400 },

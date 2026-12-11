@@ -346,8 +346,8 @@ export class MessageActionsService {
       });
       if (!old)
         throw new ForbiddenException('You can only edit your own messages.');
-      if (old.animationId)
-        throw new ForbiddenException('Built-in animations cannot be edited.');
+      if (old.animationId || old.customAnimationId)
+        throw new ForbiddenException('Animation messages cannot be edited.');
       if (!content.trim() && !old.attachments.length)
         throw new BadRequestException('Message cannot be empty.');
       const mentions = chat.isGroup
@@ -487,6 +487,7 @@ export class MessageActionsService {
                 senderId: userId,
                 content: photoId === undefined ? message.content : '',
                 animationId: photoId === undefined ? message.animationId : null,
+                customAnimationId: photoId === undefined ? message.customAnimationId : null,
                 forwarded: true,
                 savedFromId: saving ? message.id : null,
                 channelPostId,

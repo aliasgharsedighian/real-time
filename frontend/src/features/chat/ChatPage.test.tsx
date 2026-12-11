@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => ({
   readMentions: vi.fn(),
   pins: vi.fn(),
   setPin: vi.fn(),
+  saveAnimation: vi.fn(),
 }));
 vi.mock("@/features/auth/session-context", () => ({
   useSession: () => ({
@@ -77,6 +78,12 @@ vi.mock("./api", () => ({
   getMessageDays: (...args: unknown[]) => mocks.days(...args),
 }));
 vi.mock("./hooks/use-inbox-typing", () => ({ useInboxTyping: () => [] }));
+vi.mock("./animation-api", () => ({
+  animationLibraryKey: (identity?: string) => ["saved-animations", identity],
+  useSavedAnimations: () => ({ data: [], isError: false, refetch: vi.fn() }),
+  useAnimationContent: () => ({ isError: false }),
+  saveAnimation: (...args: unknown[]) => mocks.saveAnimation(...args),
+}));
 vi.mock("./hooks/use-socket-connected", () => ({ useSocketConnected: () => true }));
 vi.mock("./hooks/use-chat-room", () => ({
   useChatRoom: () => ({
@@ -837,6 +844,35 @@ describe("chat attachments", () => {
     expect(overlay?.parentElement).toBe(video.parentElement);
     fireEvent.click(receipt);
     expect(await screen.findByRole("region", { name: "Message readers" })).toBeTruthy();
+  });
+  it.each(["right click", "touch hold"])("saves a received custom GIF after %s", async (gesture) => {
+    mocks.saveAnimation.mockResolvedValue(undefined);
+    mocks.history.mockResolvedValue({
+      chat: { id: 3, isGroup: false },
+      messages: [{
+        id: 43, chatId: 3, senderId: 2, content: "GIF",
+        customAnimationId: "12345678-0000-4000-8000-000000000043",
+        createdAt: "2026-12-10T08:03:00Z",
+      }],
+      users: [],
+      unreadIds: [],
+    });
+    setup();
+
+    await waitFor(() => expect(document.querySelector('[data-message-id="43"]')).toBeTruthy());
+    const bubble = document.querySelector('[data-message-id="43"] .message-bubble')!;
+    if (gesture === "touch hold") {
+      vi.useFakeTimers();
+      const event = new Event("pointerdown", { bubbles: true });
+      Object.assign(event, { pointerType: "touch", clientX: 100, clientY: 100 });
+      fireEvent(bubble, event);
+      act(() => vi.advanceTimersByTime(1000));
+      vi.useRealTimers();
+    } else {
+      fireEvent.contextMenu(bubble);
+    }
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Save GIF" }));
+    await waitFor(() => expect(mocks.saveAnimation).toHaveBeenCalledWith(43));
   });
   it("previews a held recording on release and uploads only after confirmation", async () => {
     vi.stubGlobal("PointerEvent", MouseEvent);

@@ -89,6 +89,8 @@ model User {
   pushSubscriptions PushSubscription[]
 
   uploadedFiles UploadFile[]
+  uploadedAnimations ChatAnimation[]
+  savedAnimations SavedChatAnimation[]
 
   otps OTP[] @relation("UserOTPs")
   authSessions AuthSession[]
@@ -207,6 +209,8 @@ model Message {
   attachments UploadFile[]
   content   String
   animationId String?
+  customAnimationId String? @db.Uuid
+  customAnimation ChatAnimation? @relation(fields: [customAnimationId], references: [id], onDelete: Restrict)
   editedAt DateTime?
   pinnedAt DateTime?
   forwarded Boolean @default(false)
@@ -237,10 +241,43 @@ model Message {
   reactionVersion Int @default(0)
 
   @@index([replyToId])
+  @@index([customAnimationId])
   @@index([savedFromId])
   @@index([channelPostId])
   @@index([chatId, id])
   @@index([chatId, createdAt, id])
+}
+
+enum ChatAnimationKind {
+  STICKER
+  GIF
+}
+
+model ChatAnimation {
+  id String @id @default(uuid()) @db.Uuid
+  ownerId Int?
+  owner User? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  kind ChatAnimationKind
+  mimeType String
+  byteSize Int
+  data Bytes
+  createdAt DateTime @default(now())
+  messages Message[]
+  savedBy SavedChatAnimation[]
+
+  @@index([ownerId])
+  @@index([createdAt])
+}
+
+model SavedChatAnimation {
+  userId Int
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  animationId String @db.Uuid
+  animation ChatAnimation @relation(fields: [animationId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now())
+
+  @@id([userId, animationId])
+  @@index([animationId])
 }
 
 model ChannelPostView {

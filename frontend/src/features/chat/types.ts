@@ -50,6 +50,7 @@ export interface Message {
   senderId: number;
   content: string;
   animationId?: string | null;
+  customAnimationId?: string | null;
   editedAt?: string | null;
   forwarded?: boolean;
   forwardedFromId?: number | null;

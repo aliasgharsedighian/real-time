@@ -11,6 +11,7 @@ import {
   Copy,
   Pin,
   PinOff,
+  Bookmark,
 } from "lucide-react";
 import { toast } from "sonner";
 import { MessageReaders } from "./MessageReaders";
@@ -61,6 +62,7 @@ export function MessageInteraction({
   onDelete,
   onForward,
   onPin,
+  animationAction,
   pinned,
   onReact,
   ownReaction,
@@ -78,6 +80,7 @@ export function MessageInteraction({
   onDelete?: (anchor: HTMLElement) => void;
   onForward?: () => void;
   onPin?: () => void;
+  animationAction?: { label: string; run: () => void };
   pinned?: boolean;
   onReact?: (emoji: string) => void;
   ownReaction?: string;
@@ -256,7 +259,7 @@ export function MessageInteraction({
                   },
                 ]
               : []),
-            ...(message.content && !message.animationId
+            ...(message.content && !message.animationId && !message.customAnimationId
               ? [
                   {
                     label: "Copy text",
@@ -268,6 +271,9 @@ export function MessageInteraction({
                     },
                   },
                 ]
+              : []),
+            ...(animationAction
+              ? [{ ...animationAction, icon: <Bookmark className="size-4" /> }]
               : []),
             ...(onForward
               ? [

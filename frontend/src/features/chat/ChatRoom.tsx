@@ -1,7 +1,8 @@
 import { MessageAttachmentList } from "./components/MessageAttachmentList";
 import { ChatAnimationVideo } from "./components/ChatAnimationVideo";
 import { AppleEmojiText, containsEmoji } from "./components/AppleEmojiText";
-import { getChatAnimation, type ChatAnimation } from "./chat-animations";
+import { getMessageAnimation, type AnimationKind } from "./chat-animations";
+import { animationLibraryKey, removeSavedAnimation, saveAnimation, uploadAnimation, useSavedAnimations } from "./animation-api";
 import { renderMessageActivity } from "./components/MessageActivity";
 import { ReactionChips } from "./components/ReactionPicker";
 import { MessageReaders } from "./components/MessageReaders";
@@ -328,8 +329,13 @@ export function ChatRoom({
     [],
   );
   const [pending, setPending] = useState(false);
+  const [uploadingAnimation, setUploadingAnimation] = useState(false);
   const attachmentDisabled = pending || voice.active || !!editing || !policy.data;
   const messages = history.data?.messages;
+  const savedAnimations = useSavedAnimations(
+    identity,
+    emojiOpen || !!messages?.some((message) => message.customAnimationId),
+  );
   const [unreadBoundary, setUnreadBoundary] = useState<{ id?: number }>();
   // Capture the divider once for this room visit, independently of live receipts.
   if (messages && !unreadBoundary) {
@@ -834,21 +840,44 @@ export function ChatRoom({
     return room.send(content, attachment, target?.message.id);
   }
 
-  async function sendAnimation(id: ChatAnimation["id"]) {
+  async function sendAnimation(source: string | { file: File; kind: AnimationKind }) {
     if (cannotCompose || pending || editing || voice.active || !room.connected) return;
     setPending(true);
     setSendError("");
     setEmojiOpen(false);
+    const request = new AbortController();
+    uploadController.current = request;
     const releaseSocket = holdSocketForOperation();
     try {
+      let id: string;
+      if (typeof source === "string") {
+        id = source;
+      } else {
+        setUploadingAnimation(true);
+        const uploaded = await uploadAnimation(source.file, source.kind, request.signal);
+        id = uploaded.id;
+        if (request.signal.aborted) return;
+      }
       await room.send("", undefined, reply?.message.id, reply?.photoId, id);
       setReply((current) => current === reply ? undefined : current);
       showSentMessage();
     } catch (error) {
-      setSendError(errorMessage(error));
+      if (!request.signal.aborted) setSendError(errorMessage(error));
     } finally {
       releaseSocket();
+      if (uploadController.current === request) uploadController.current = null;
+      setUploadingAnimation(false);
       setPending(false);
+    }
+  }
+
+  async function changeSavedAnimation(label: string, action: () => Promise<unknown>) {
+    try {
+      await action();
+      void cache.invalidateQueries({ queryKey: animationLibraryKey(identity) });
+      toast.success(label);
+    } catch (error) {
+      toast.error(errorMessage(error));
     }
   }
 
@@ -1121,8 +1150,10 @@ export function ChatRoom({
                     (file) => file.kind === "IMAGE",
                   ) ?? [];
                 const originalMessage = message.savedFrom;
-                const animation = getChatAnimation(message.animationId);
+                const animation = getMessageAnimation(message);
                 const isGif = animation?.kind === "gif";
+                const isSavedAnimation = savedAnimations.data?.some(({ id }) => id === message.customAnimationId);
+                const animationLabel = isGif ? "GIF" : "sticker";
                 const bubbleStyle = animation
                   ? animation.kind === "sticker" ? "p-1" : ""
                   : `shadow-sm ${alignRight ? "message-own" : "message-incoming"} ${photos.length ? "px-1 py-1 [&>*:not([data-photo-grid])]:mx-2" : "px-4 py-3"}`;
@@ -1196,7 +1227,7 @@ export function ChatRoom({
                               selected={selected.includes(message.id)}
                               onToggle={() => toggleSelected(message.id)}
                               onReply={cannotCompose ? undefined : () => startReply(message)}
-                              onEdit={cannotCompose || message.animationId ? undefined : () => {
+                              onEdit={cannotCompose || message.animationId || message.customAnimationId ? undefined : () => {
                                 if (!editing) savedDraft.current = input;
                                 setReply(undefined);
                                 setEditing(message);
@@ -1209,6 +1240,13 @@ export function ChatRoom({
                               onForward={() => setForwarding({ ids: [message.id] })}
                               pinned={pinned}
                               onPin={readOnly ? undefined : () => void togglePin(message.id, pinned)}
+                              animationAction={animation?.source === "custom" ? {
+                                label: isSavedAnimation ? `Remove saved ${animationLabel}` : `Save ${animationLabel}`,
+                                run: () => void changeSavedAnimation(
+                                  isSavedAnimation ? `Removed from saved ${animationLabel}s` : `Saved to your ${animationLabel}s`,
+                                  () => isSavedAnimation ? removeSavedAnimation(animation.id) : saveAnimation(message.id),
+                                ),
+                              } : undefined}
                               onReact={cannotReact ? undefined : pickReaction}
                               ownReaction={ownReaction}
                             >
@@ -1672,6 +1710,14 @@ export function ChatRoom({
                       <EmojiPicker
                         animationDisabled={!!editing || pending || !room.connected}
                         onSendAnimation={(id) => void sendAnimation(id)}
+                        onUpload={(file, kind) => void sendAnimation({ file, kind })}
+                        saved={savedAnimations.data ?? []}
+                        savedError={savedAnimations.isError}
+                        reloadSaved={() => void savedAnimations.refetch()}
+                        onRemoveSaved={(animation) => void changeSavedAnimation(
+                          animation.kind === "sticker" ? "Removed from saved stickers" : "Removed from saved GIFs",
+                          () => removeSavedAnimation(animation.id),
+                        )}
                         onSelect={(emoji) => {
                           const element = textarea.current;
                           const start = element?.selectionStart ?? input.length;
@@ -1768,6 +1814,9 @@ export function ChatRoom({
             >
               Retry upload settings
             </Button>
+          )}
+          {uploadingAnimation && (
+            <p role="status" className="mt-1 px-2 text-sm text-muted-foreground">Uploading animation…</p>
           )}
           {sendError && (
             <p role="alert" className="px-1 pt-2 text-sm text-destructive">

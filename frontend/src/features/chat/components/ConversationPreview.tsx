@@ -1,7 +1,7 @@
 import { MessageAttachmentList } from "./MessageAttachmentList";
 import { AppleEmojiText } from "./AppleEmojiText";
 import { ChatAnimationVideo } from "./ChatAnimationVideo";
-import { getChatAnimation } from "../chat-animations";
+import { getMessageAnimation } from "../chat-animations";
 import { useCallback, useMemo, type ReactNode } from "react";
 import { Content } from "@radix-ui/react-dialog";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -172,7 +172,7 @@ export function ConversationPreview({
                           {activityContent(message, !!chat.channelVisibility)}
                         </p>
                       );
-                    const animation = getChatAnimation(message.animationId);
+                    const animation = getMessageAnimation(message);
                     const isGif = animation?.kind === "gif";
                     const metadata = (
                       <>

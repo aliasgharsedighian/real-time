@@ -196,20 +196,8 @@ export class ChatService {
     replyToPhotoId?: string,
     animationId?: string,
   ) {
-    if (animationId !== undefined) {
-      if (content !== '' || attachment !== undefined)
-        throw new BadRequestException('An animation must be sent on its own.');
-      switch (animationId) {
-        case 'sample-sticker':
-          content = 'Sticker';
-          break;
-        case 'sample-gif':
-          content = 'GIF';
-          break;
-        default:
-          throw new BadRequestException('Unknown chat animation.');
-      }
-    }
+    if (animationId !== undefined && (content !== '' || attachment !== undefined))
+      throw new BadRequestException('An animation must be sent on its own.');
     const attachmentIds =
       attachment === undefined
         ? []
@@ -228,7 +216,7 @@ export class ChatService {
     if (
       typeof content !== 'string' ||
       content.length > 10000 ||
-      (!content.trim() && !attachmentIds.length)
+      (!content.trim() && !attachmentIds.length && animationId === undefined)
     )
       throw new BadRequestException(
         'A message needs text or an attachment (maximum 10000 characters).',
@@ -237,6 +225,9 @@ export class ChatService {
       await lockActiveAccount(tx, senderId);
       await tx.$queryRaw`SELECT id FROM "Chat" WHERE id = ${chatId} FOR UPDATE`;
       const chat = await requireWritableChat(tx, chatId, senderId);
+      const animation = animationId === undefined
+        ? undefined
+        : await resolveAnimation(tx, animationId, senderId);
       const hiddenFor = await messageVisibilityForSend(tx, chatId, senderId);
       if (
         replyToId !== undefined &&
@@ -260,7 +251,7 @@ export class ChatService {
       const mentions = await resolveGroupMentions(tx, chatId, senderId, content);
       const message = await tx.message.create({
         data: {
-          content, animationId, chatId, senderId, replyToId, replyToPhotoId, hiddenFor,
+          content, ...animation, chatId, senderId, replyToId, replyToPhotoId, hiddenFor,
           channelViewCount: chat.channelVisibility ? 0 : null,
           mentions: mentions.length ? { createMany: { data: mentions } } : undefined,
         },
@@ -470,3 +461,4 @@ export class ChatService {
     });
   }
 }
+import { resolveAnimation } from '../../modules/chat-animations/animation-access';

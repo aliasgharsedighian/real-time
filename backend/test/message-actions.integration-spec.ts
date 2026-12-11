@@ -68,6 +68,8 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
         where: { chatId: { in: chatIds } },
       });
       await prisma.message.deleteMany({ where: { chatId: { in: chatIds } } });
+      await prisma.savedChatAnimation.deleteMany({ where: { userId: { in: ids } } });
+      await prisma.chatAnimation.deleteMany({ where: { ownerId: { in: ids } } });
       await prisma.chatParticipant.deleteMany({
         where: { chatId: { in: chatIds } },
       });
@@ -89,6 +91,10 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
       post: (path: string) =>
         request(base)
           .post(`/api/v1/realtime/${path}`)
+          .auth(tokens[index], { type: 'bearer' }),
+      put: (path: string) =>
+        request(base)
+          .put(`/api/v1/realtime/${path}`)
           .auth(tokens[index], { type: 'bearer' }),
       patch: (path: string) =>
         request(base)
@@ -697,7 +703,7 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
     const author = await socket(0);
     const recipient = await socket(1);
     await recipient.emitWithAck('chat:join', { chatId: source.id });
-    for (const [animationId, content] of [['sample-sticker', 'Sticker'], ['sample-gif', 'GIF']]) {
+    for (const [animationId, content] of [['mac-sticker-1', 'Sticker'], ['sample-gif', 'GIF']]) {
       const live = once(recipient, 'message:new');
       const sent = await author.emitWithAck('message:send', {
         chatId: source.id,
@@ -721,6 +727,53 @@ describe('message actions with PostgreSQL, HTTP authentication and Socket.IO', (
       content: '',
       animationId: 'unknown',
     })).toMatchObject({ message: 'Unknown chat animation.' });
+  });
+
+  it('uploads, privately saves and resends custom animations after the original message is deleted', async () => {
+    const source = await create({ participant: [ids[1]] });
+    const target = await create({ participant: [ids[2]] });
+    const author = await socket(0);
+    const recipient = await socket(1);
+    const files = join(__dirname, '../../frontend/public');
+    const route = 'animations';
+    const [sticker, gif] = await Promise.all([
+      http().post(`${route}/upload/STICKER`)
+        .attach('file', join(files, 'animated-stickers/AnimatedSticker2.tgs')).expect(201),
+      http().post(`${route}/upload/GIF`)
+        .attach('file', join(files, 'chat-animations/sample-gif.mp4')).expect(201),
+    ]);
+    expect(sticker.body.kind).toBe('STICKER');
+    expect(gif.body.kind).toBe('GIF');
+    for (const asset of [sticker.body, gif.body]) {
+      const { id } = asset;
+      const payload = { chatId: source.id, content: '', animationId: id };
+      await http(1).get(`${route}/${id}/content`).expect(404);
+      expect(await recipient.emitWithAck('message:send', payload))
+        .toMatchObject({ message: 'Unknown chat animation.' });
+      const message = await author.emitWithAck('message:send', payload);
+      expect(message).toMatchObject({ customAnimationId: id, animationId: null });
+      await http(1).get(`${route}/${id}/content`).expect(200);
+      await http(2).get(`${route}/${id}/content`).expect(404);
+      await http(2).put(`${route}/messages/${message.id}`).expect(404);
+      for (let attempt = 0; attempt < 2; attempt++)
+        expect((await http(1).put(`${route}/messages/${message.id}`).expect(200)).body).toEqual(asset);
+      expect((await http(1).get(route).expect(200)).body).toEqual([asset]);
+      expect((await http(2).get(route).expect(200)).body).toEqual([]);
+
+      const forwarded = await http().post(`chats/${source.id}/forward`)
+        .send({ messageIds: [message.id], targetChatId: target.id }).expect(201);
+      expect(forwarded.body.data[0].customAnimationId).toBe(id);
+      await http().delete(`chats/${source.id}/messages`)
+        .send({ messageIds: [message.id], scope: 'everyone' }).expect(200);
+      await http(1).get(`${route}/${id}/content`).expect(200);
+      const resent = await recipient.emitWithAck('message:send', payload);
+      expect(resent.customAnimationId).toBe(id);
+      await http(1).delete(`${route}/${id}`).expect(204);
+      expect(await recipient.emitWithAck('message:send', payload))
+        .toMatchObject({ message: 'Unknown chat animation.' });
+    }
+    expect((await http(0).get(route).expect(200)).body).toEqual([]);
+    expect((await http(1).get(route).expect(200)).body).toEqual([]);
   });
 
   it('keeps the original author through chained forwards, source deletion and history reloads', async () => {
