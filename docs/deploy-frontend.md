@@ -213,7 +213,7 @@ server {
         add_header X-Content-Type-Options "nosniff" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
         add_header X-Frame-Options "DENY" always;
-        add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.jsdelivr.net; media-src 'self' blob:; worker-src 'self'; connect-src 'self' wss://chat.example.com https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com" always;
+        add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.jsdelivr.net https://tile.openstreetmap.org; media-src 'self' blob:; worker-src 'self'; connect-src 'self' wss://chat.example.com https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com" always;
         proxy_pass http://127.0.0.1:3003;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -431,3 +431,9 @@ location / {
 ## حذف Seen از کانال‌ها
 
 بعد از انتشار بک‌اند، build معمول فرانت را در استقرار دستی و CI/CD منتشر کنید. در کانال، منوی پست و کنار ساعت آن را با حساب منتشرکننده بررسی کنید. شمارندهٔ بازدید باید نمایش داده شود. برای بازیابی فرانت از فرایند rollback همین راهنما استفاده کنید.
+
+## نقشه چت
+
+در انتشار دستی و CI/CD، وابستگی‌های lockfile را با `npm ci` در frontend نصب و با `npm run build` خروجی dist را منتشر کنید. در CSP سرور یا CDN، دامنهٔ `https://tile.openstreetmap.org` باید مطابق نمونهٔ Nginx در img-src مجاز باشد. تنظیم strict-origin-when-cross-origin برای Referrer-Policy مناسب است. سایت را با HTTPS ارائه کنید و اگر Permissions-Policy تعریف شده، دسترسی geolocation برای self را مجاز کنید.
+
+پس از تغییر تنظیمات Nginx، `sudo nginx -t && sudo systemctl reload nginx` را اجرا کنید. در یک گفت‌وگو، نقشه را با مجوز روشن و سپس مسدود باز کنید. بارگذاری تصویرها، انتخاب نقطه و کارت دریافتی را پس از reload بررسی کنید. اگر کاشی‌ها خالی بودند، خطای CSP یا پاسخ دامنهٔ کاشی را در Network مرورگر بررسی کنید. برای بازیابی انتشار، dist و تنظیمات وب‌سرور نسخهٔ قبلی را بازگردانید و پس از آزمون Nginx آن را reload کنید. پیام‌های موقعیت همچنان به شکل لینک خوانا در تاریخچه باقی می‌مانند. [راهنمای راه‌اندازی و تعویض سرویس](chat-location.md)

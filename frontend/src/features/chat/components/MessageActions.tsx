@@ -1,3 +1,4 @@
+import { readLocation } from "../location/coordinates";
 import { ReactionPicker } from "./ReactionPicker";
 import { useHorizontalSwipe } from "../hooks/use-horizontal-swipe";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -34,7 +35,7 @@ import type { Message } from "../types";
 export function messageSummary(
   message: Pick<Message, "content" | "attachments">,
 ) {
-  if (message.content) return message.content;
+  if (message.content) return readLocation(message.content) ? "📍 Location" : message.content;
   const file = message.attachments?.[0];
   switch (file?.kind) {
     case "DOCUMENT":

@@ -923,12 +923,73 @@ describe("chat attachments", () => {
     expect(mocks.upload.mock.calls[0][0]).toBe("files/chats/3");
     expect(mocks.upload.mock.calls[0][1].type).toBe("audio/webm");
   });
-  it("offers three attachment options and sends a document through its own upload route", async () => {
+  it("sends the selected location from the attachment sheet without clearing the draft", async () => {
+    setup();
+    const composer = await screen.findByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.change(composer, { target: { value: "Keep my draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Attach to message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Location" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Send Location" }));
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledWith(
+      "📍 Location\nhttps://www.openstreetmap.org/?mlat=35.689200&mlon=51.389000", undefined, undefined,
+    ));
+    expect(composer.value).toBe("Keep my draft");
+  });
+  it("opens a location from history and keeps directions anchored to its saved coordinates", async () => {
+    mocks.history.mockResolvedValue({
+      chat: { id: 3, isGroup: false }, users: [], unreadIds: [],
+      messages: [{ id: 39, chatId: 3, senderId: 1, createdAt: "2026-12-10T08:03:00Z",
+        content: "📍 Location\nhttps://www.openstreetmap.org/?mlat=30.123456&mlon=49.222222",
+        readStatuses: [{ userId: 2 }] }],
+    });
+    setup();
+    const card = await screen.findByRole("button", { name: "Open shared location" });
+    const receipt = screen.getByRole("button", { name: "Seen details for message 39" });
+    expect(card.closest(".message-own")).toBeNull();
+    expect(receipt.parentElement?.parentElement).toBe(card.parentElement);
+    expect(receipt.parentElement?.querySelector("time")?.dateTime).toBe("2026-12-10T08:03:00Z");
+    fireEvent.click(card);
+    fireEvent.click(await screen.findByRole("button", { name: "Get Directions" }));
+    expect(screen.getByRole("link", { name: "Google Maps" }).getAttribute("href"))
+      .toContain("30.123456%2C49.222222");
+  });
+  it("dismisses the map with the close button and with a downward drag on its handle", async () => {
+    setup();
+    await screen.findByLabelText("Message");
+    async function openLocation() {
+      fireEvent.click(screen.getByRole("button", { name: "Attach to message" }));
+      fireEvent.click(screen.getByRole("button", { name: "Location" }));
+      return screen.findByRole("dialog", { name: "Location" });
+    }
+
+    let panel = await openLocation();
+    fireEvent.click(within(panel).getByRole("button", { name: "Close location" }));
+    await waitFor(() => expect(panel.isConnected).toBe(false));
+
+    panel = await openLocation();
+    const handle = within(panel).getByRole("button", { name: "Drag down to close location" });
+    function pointer(type: string, clientY: number) {
+      const event = new MouseEvent(type, { bubbles: true, clientY });
+      Object.assign(event, { pointerId: 1 });
+      fireEvent(handle, event);
+    }
+    pointer("pointerdown", 50);
+    pointer("pointermove", 100);
+    expect(panel.style.translate).toBe("0 50px");
+    pointer("pointerup", 100);
+    expect(panel.style.translate).toBe("0 0px");
+
+    pointer("pointerdown", 50);
+    pointer("pointermove", 175);
+    pointer("pointerup", 175);
+    await waitFor(() => expect(panel.isConnected).toBe(false));
+  });
+  it("offers four attachment options and sends a document through its own upload route", async () => {
     setup();
     fireEvent.click(await screen.findByRole("button", { name: "Attach to message" }));
     const menu = screen.getByRole("dialog", { name: "Attachments" });
     expect(within(menu).getAllByRole("button").map((button) => button.textContent))
-      .toEqual(["Photo or video", "Document", "Music"]);
+      .toEqual(["Photo or video", "Document", "Location", "Music"]);
 
     const picker = screen.getByLabelText("Choose chat document");
     const openPicker = vi.spyOn(picker, "click");

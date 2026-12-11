@@ -1,3 +1,5 @@
+import { LocationCard } from "./location/LocationCard";
+import { locationMessage, readLocation, type Point } from "./location/coordinates";
 import { MessageAttachmentList } from "./components/MessageAttachmentList";
 import { ChatAnimationVideo } from "./components/ChatAnimationVideo";
 import { AppleEmojiText, containsEmoji } from "./components/AppleEmojiText";
@@ -71,7 +73,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useLocation } from "react-router-dom";
-import { SendIcon, Paperclip, X, Mic, Smile, ChevronDown, Image, FileText, Music } from "lucide-react";
+import { SendIcon, Paperclip, X, Mic, Smile, ChevronDown, Image, FileText, Music, MapPin } from "lucide-react";
 import { useSession } from "@/features/auth/session-context";
 import { Button } from "@/shared/ui/button";
 import { ChatMessageSkeleton } from "./components/ChatLoading";
@@ -98,6 +100,7 @@ import { useChatFileInput } from "./hooks/use-chat-file-input";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { useVoiceRecorder } from "./hooks/use-voice-recorder";
 const EmojiPicker = lazy(() => import("./components/ChatEmojiPicker"));
+const LocationSheet = lazy(() => import("./location/LocationSheet"));
 
 type PhotoBatch = {
   photos: Map<number, SelectedPhoto>;
@@ -320,6 +323,10 @@ export function ChatRoom({
   const documentPicker = useRef<HTMLInputElement>(null);
   const documentFile = useRef<File>(undefined);
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
+  const [locationSheet, setLocationSheet] = useState<{ target: "compose" | Point; open: boolean }>();
+  function closeLocation() {
+    setLocationSheet(current => current && { ...current, open: false });
+  }
   const uploadController = useRef<AbortController | null>(null);
   useEffect(
     () => () => {
@@ -962,6 +969,11 @@ export function ChatRoom({
       accept: policy.data?.documentExtensions ?? [],
     },
     {
+      kind: "location",
+      label: "Location",
+      icon: MapPin,
+    },
+    {
       kind: "music",
       label: "Music",
       icon: Music,
@@ -970,6 +982,21 @@ export function ChatRoom({
     },
   ] as const;
   const latestPin = pins.data?.[0];
+  const canSendLocation = !cannotCompose && !room.peerBlocked && room.connected && !editing && !voice.active;
+  async function sendLocation(point: Point) {
+    if (!canSendLocation || pending) return;
+    setPending(true);
+    const release = holdSocketForOperation();
+    try {
+      await sendWithReply(locationMessage(point), undefined, reply);
+      setReply(current => current === reply ? undefined : current);
+      closeLocation();
+      showSentMessage();
+    } finally {
+      release();
+      setPending(false);
+    }
+  }
   const pinnedIds = new Set(pins.data?.map((message) => message.id));
   return (
     <div ref={roomElement} className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -1129,6 +1156,7 @@ export function ChatRoom({
                     </Fragment>
                   );
                 const own = message.senderId === user?.id;
+                const sharedPoint = readLocation(message.content);
                 const alignRight = own && !channel;
                 const sender = own
                   ? user
@@ -1152,10 +1180,11 @@ export function ChatRoom({
                 const originalMessage = message.savedFrom;
                 const animation = getMessageAnimation(message);
                 const isGif = animation?.kind === "gif";
+                const hasMetadataOverlay = isGif || !!sharedPoint;
                 const isSavedAnimation = savedAnimations.data?.some(({ id }) => id === message.customAnimationId);
                 const animationLabel = isGif ? "GIF" : "sticker";
-                const bubbleStyle = animation
-                  ? animation.kind === "sticker" ? "p-1" : ""
+                const bubbleStyle = animation || sharedPoint
+                  ? animation?.kind === "sticker" ? "p-1" : ""
                   : `shadow-sm ${alignRight ? "message-own" : "message-incoming"} ${photos.length ? "px-1 py-1 [&>*:not([data-photo-grid])]:mx-2" : "px-4 py-3"}`;
                 const metadata = (
                   <>
@@ -1227,7 +1256,7 @@ export function ChatRoom({
                               selected={selected.includes(message.id)}
                               onToggle={() => toggleSelected(message.id)}
                               onReply={cannotCompose ? undefined : () => startReply(message)}
-                              onEdit={cannotCompose || message.animationId || message.customAnimationId ? undefined : () => {
+                              onEdit={cannotCompose || sharedPoint || message.animationId || message.customAnimationId ? undefined : () => {
                                 if (!editing) savedDraft.current = input;
                                 setReply(undefined);
                                 setEditing(message);
@@ -1320,6 +1349,9 @@ export function ChatRoom({
                                 </MessageAttachmentList>
                                 {animation ? (
                                   <ChatAnimationVideo animation={animation} overlay={isGif ? metadata : undefined} />
+                                ) : sharedPoint ? (
+                                  <LocationCard point={sharedPoint} overlay={metadata}
+                                    open={() => setLocationSheet({ target: sharedPoint, open: true })} />
                                 ) : !!message.content && (
                                   <span
                                     className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
@@ -1328,7 +1360,7 @@ export function ChatRoom({
                                     <MessageText message={message} currentUserId={user?.id} selecting={selected.length > 0} />
                                   </span>
                                 )}
-                                {(!isGif || !!message.reactions?.length) && (
+                                {(!hasMetadataOverlay || !!message.reactions?.length) && (
                                   <div className="flex items-end gap-2">
                                     <ReactionChips
                                       reactions={message.reactions}
@@ -1336,7 +1368,7 @@ export function ChatRoom({
                                       selecting={selected.length > 0}
                                       onPick={cannotReact ? undefined : pickReaction}
                                     />
-                                    {!isGif && (
+                                    {!hasMetadataOverlay && (
                                       <div className="ml-auto flex shrink-0 items-center gap-1 text-[10px] leading-4 whitespace-nowrap text-muted-foreground">
                                         {metadata}
                                       </div>
@@ -1550,7 +1582,7 @@ export function ChatRoom({
               </Button>
             </div>
           )}
-          {attachmentOptions.map(({ kind, label, picker, accept }) => (
+          {attachmentOptions.filter(option => option.kind !== "location").map(({ kind, label, picker, accept }) => (
             <input
               key={kind}
               ref={picker}
@@ -1597,26 +1629,27 @@ export function ChatRoom({
                   size="icon"
                   className="size-11 shrink-0 rounded-full border border-input bg-background/80 text-brand"
                   aria-label="Attach to message"
-                  disabled={attachmentDisabled}
+                  disabled={pending || voice.active || !!editing}
                 >
                   <Paperclip />
                 </Button>
               </PopoverTrigger>
               <PopoverContent side="top" align="start" className="w-44 p-1" aria-label="Attachments">
-                {attachmentOptions.map(({ kind, label, icon: Icon, picker, accept }) => (
+                {attachmentOptions.map(({ icon: Icon, ...option }) => (
                   <Button
-                    key={kind}
+                    key={option.kind}
                     type="button"
                     variant="ghost"
-                    disabled={attachmentDisabled || !accept.length}
+                    disabled={option.kind !== "location" && (attachmentDisabled || !option.accept.length)}
                     className="w-full justify-start gap-3 px-3"
                     onClick={() => {
-                      picker.current?.click();
+                      if (option.kind === "location") setLocationSheet({ target: "compose", open: true });
+                      else option.picker.current?.click();
                       setAttachmentsOpen(false);
                     }}
                   >
                     <Icon />
-                    {label}
+                    {option.label}
                   </Button>
                 ))}
               </PopoverContent>
@@ -1825,6 +1858,11 @@ export function ChatRoom({
           )}
         </form>
       </section>
+      {locationSheet && <Suspense fallback={<div role="status" className="absolute inset-x-0 bottom-0 z-50 bg-card p-4">Opening map…</div>}>
+        <LocationSheet open={locationSheet.open} shared={locationSheet.target === "compose" ? undefined : locationSheet.target}
+          avatarId={user?.profile?.avatarId} busy={pending} canSend={canSendLocation}
+          close={closeLocation} send={sendLocation} />
+      </Suspense>}
       {!cannotCompose && photoPreview && photos.length > 0 && (
         <PhotoPreview
           photos={photos}
