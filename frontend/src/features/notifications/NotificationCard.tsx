@@ -51,7 +51,7 @@ export function NotificationCard({
         </span>
         <span
           dir="auto"
-          className="mt-1 line-clamp-2 block break-words text-xs leading-relaxed text-muted-foreground"
+          className="mt-1 line-clamp-2 break-words text-xs leading-relaxed text-muted-foreground"
         >
           <AppleEmojiText text={notification.body} />
         </span>
