@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Download,
@@ -36,6 +36,13 @@ import {
 
 const trackTitle = (file: MediaFile) => file.title || "Music";
 const trackArtist = (file: MediaFile) => file.artist || "Unknown artist";
+const previousTrackThreshold = 5;
+const nextRepeatMode = { off: "all", all: "one", one: "off" } as const;
+const repeatLabels = {
+  off: "Repeat off",
+  all: "Repeat playlist",
+  one: "Repeat current track",
+};
 
 async function getPlaylist(chatId: number, signal: AbortSignal) {
   const tracks = new Map<string, MediaFile>();
@@ -217,9 +224,10 @@ function MusicPlayer({
     setDragOffset(0);
   }
 
-  const [repeatAll, setRepeatAll] = useState(false);
+  const [repeatMode, setRepeatMode] = useState<keyof typeof nextRepeatMode>("off");
   const [shuffle, setShuffle] = useState<{ seed: number; first: string }>();
-  const { current, toggle, stop, startMusic, seek, acknowledgeEnd } = playback;
+  const { current, toggle, stop, startMusic, seek, restartMusic, acknowledgeEnd } =
+    playback;
   useEffect(() => {
     if (!realtime) return;
     const socket = getSocket();
@@ -249,6 +257,7 @@ function MusicPlayer({
     });
   }, [playlist.data, shuffle]);
   const index = queue.findIndex((track) => track.id === file.id);
+  const repeatAll = repeatMode === "all";
   const previous =
     index > 0
       ? queue[index - 1]
@@ -262,9 +271,9 @@ function MusicPlayer({
   const ended = current?.ended;
 
   useEffect(() => {
-    if (!ended || playlist.isPending) return;
+    if (!ended || (repeatMode !== "one" && playlist.isPending)) return;
     acknowledgeEnd();
-    if (next?.id === file.id) toggle();
+    if (repeatMode === "one" || next?.id === file.id) restartMusic();
     else if (next) startMusic(chatId, next);
   }, [
     acknowledgeEnd,
@@ -273,8 +282,9 @@ function MusicPlayer({
     file.id,
     next,
     playlist.isPending,
+    repeatMode,
+    restartMusic,
     startMusic,
-    toggle,
   ]);
 
   const Icon = current?.loading
@@ -284,7 +294,6 @@ function MusicPlayer({
       : Play;
   const playLabel = current?.playing ? "Pause music" : "Play music";
   const elapsed = current?.elapsed ?? 0;
-  const duration = current?.duration ?? 0;
   const progress = playbackProgress(current);
 
   return (
@@ -466,37 +475,13 @@ function MusicPlayer({
             </div>
             <MusicDownload file={file} key={file.id} />
           </div>
-          <div className="relative mt-3 flex h-7 items-center">
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-muted"
-            >
-              <MusicProgress progress={progress} />
-            </span>
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute size-3 -translate-x-1/2 rounded-full bg-brand motion-safe:transition-[left] motion-safe:duration-250 motion-safe:ease-linear"
-              style={{ left: `${progress * 100}%` }}
-            />
-            <input
-              type="range"
-              aria-label="Seek in music"
-              aria-valuetext={formatPlaybackTime(elapsed)}
-              min={0}
-              max={duration || 1}
-              step={0.1}
-              value={Math.min(elapsed, duration)}
-              disabled={current?.loading || !duration}
-              onChange={(event) => seek(event.currentTarget.valueAsNumber)}
-              className="relative h-full w-full cursor-pointer appearance-none bg-transparent focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-transparent [&::-moz-range-thumb]:size-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-transparent"
-            />
-          </div>
-          <div className="flex justify-between text-xs tabular-nums text-muted-foreground">
-            <span aria-label="Elapsed">{formatPlaybackTime(elapsed)}</span>
-            <span aria-label="Remaining">
-              −{formatPlaybackTime(Math.max(0, duration - elapsed))}
-            </span>
-          </div>
+          <MusicSeekBar
+            key={file.id}
+            elapsed={elapsed}
+            duration={current?.duration ?? 0}
+            loading={current?.loading}
+            seek={seek}
+          />
           <div className="mt-2 flex items-center justify-between gap-1">
             <Button
               variant="ghost"
@@ -518,8 +503,11 @@ function MusicPlayer({
               variant="ghost"
               size="icon"
               aria-label="Previous track"
-              disabled={!previous}
-              onClick={() => previous && startMusic(chatId, previous)}
+              disabled={!previous && elapsed <= previousTrackThreshold}
+              onClick={() => {
+                if (!restartMusic(previousTrackThreshold) && previous)
+                  startMusic(chatId, previous);
+              }}
             >
               <SkipBack className="fill-current" />
             </Button>
@@ -546,12 +534,16 @@ function MusicPlayer({
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Repeat playlist"
-              aria-pressed={repeatAll}
-              className={repeatAll ? "text-brand" : ""}
-              onClick={() => setRepeatAll(!repeatAll)}
+              aria-label={repeatLabels[repeatMode]}
+              title={repeatLabels[repeatMode]}
+              aria-pressed={repeatMode !== "off"}
+              className={repeatMode === "off" ? "" : "gap-0.5 text-brand"}
+              onClick={() => setRepeatMode((mode) => nextRepeatMode[mode])}
             >
               <Repeat />
+              {repeatMode === "one" && (
+                <span aria-hidden="true" className="text-xs font-semibold">1</span>
+              )}
             </Button>
           </div>
         </div>
@@ -560,10 +552,98 @@ function MusicPlayer({
   );
 }
 
-function MusicProgress({ progress }: { progress: number }) {
+function MusicSeekBar({
+  elapsed,
+  duration,
+  loading,
+  seek,
+}: {
+  elapsed: number;
+  duration: number;
+  loading?: boolean;
+  seek: (seconds: number) => void;
+}) {
+  const pointer = useRef<number | null>(null);
+  const [preview, setPreview] = useState<number | null>(null);
+  const position = Math.min(preview ?? elapsed, duration);
+  const progress = duration ? position / duration : 0;
+  const disabled = loading || !duration;
+
+  function pointerPosition(event: PointerEvent<HTMLInputElement>) {
+    const { left, width } = event.currentTarget.getBoundingClientRect();
+    if (!width) return position;
+    const fraction = Math.min(1, Math.max(0, (event.clientX - left) / width));
+    return fraction * duration;
+  }
+
+  function clearPreview(pointerId: number) {
+    if (pointer.current !== pointerId) return;
+    pointer.current = null;
+    setPreview(null);
+  }
+
+  return (
+    <>
+      <div className="relative mt-3 flex h-7 items-center">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-muted"
+        >
+          <MusicProgress progress={progress} smooth={preview === null} />
+        </span>
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute size-3 -translate-x-1/2 rounded-full bg-brand ${preview === null ? "motion-safe:transition-[left] motion-safe:duration-250 motion-safe:ease-linear" : ""}`}
+          style={{ left: `${progress * 100}%` }}
+        />
+        <input
+          type="range"
+          dir="ltr"
+          aria-label="Seek in music"
+          aria-valuetext={formatPlaybackTime(position)}
+          min={0}
+          max={duration || 1}
+          step={0.1}
+          value={position}
+          disabled={disabled}
+          onChange={(event) => {
+            if (pointer.current === null) seek(event.currentTarget.valueAsNumber);
+          }}
+          onPointerDown={(event) => {
+            if (disabled || event.button !== 0 || pointer.current !== null) return;
+            event.preventDefault();
+            event.currentTarget.focus({ preventScroll: true });
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+            pointer.current = event.pointerId;
+            setPreview(pointerPosition(event));
+          }}
+          onPointerMove={(event) => {
+            if (pointer.current === event.pointerId) setPreview(pointerPosition(event));
+          }}
+          onPointerUp={(event) => {
+            if (pointer.current !== event.pointerId) return;
+            if (!disabled) seek(pointerPosition(event));
+            clearPreview(event.pointerId);
+          }}
+          onPointerCancel={(event) => clearPreview(event.pointerId)}
+          onLostPointerCapture={(event) => clearPreview(event.pointerId)}
+          className="relative h-full w-full cursor-pointer touch-none appearance-none bg-transparent focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-transparent [&::-moz-range-thumb]:size-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-transparent"
+        />
+      </div>
+      <div className="flex justify-between text-xs tabular-nums text-muted-foreground">
+        <span aria-label="Elapsed">{formatPlaybackTime(position)}</span>
+        <span aria-label="Remaining">
+          −{formatPlaybackTime(Math.max(0, duration - position))}
+        </span>
+      </div>
+    </>
+  );
+}
+
+function MusicProgress({ progress, smooth = true }: { progress: number; smooth?: boolean }) {
   return (
     <span
-      className="absolute inset-0 origin-left bg-brand motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-linear"
+      className={`absolute inset-0 origin-left bg-brand ${smooth ? "motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-linear" : ""}`}
       style={{ transform: `scaleX(${progress})` }}
     />
   );

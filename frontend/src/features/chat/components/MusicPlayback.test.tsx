@@ -152,9 +152,44 @@ it("plays adjacent music from the source chat across pages and keeps playing whe
   expect((sheet.getByRole("button", { name: "Next track" }) as HTMLButtonElement).disabled).toBe(true);
   expect(players).toHaveLength(2);
 
+  vi.stubGlobal(
+    "PointerEvent",
+    class extends MouseEvent {
+      pointerId = 1;
+    },
+  );
+  const seek = sheet.getByRole("slider", { name: "Seek in music" });
+  vi.spyOn(seek, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 0, 300, 28));
+  fireEvent.pointerDown(seek, { button: 0, clientX: 110 });
+  fireEvent.pointerMove(seek, { clientX: 210 });
+  expect(seek.getAttribute("aria-valuetext")).toBe("0:20");
+  expect(players[1].currentTime).toBe(0);
+  expect(players[1].paused).toBe(true);
+  fireEvent.pointerCancel(seek);
+  expect(seek.getAttribute("aria-valuetext")).toBe("0:00");
+
+  fireEvent.click(sheet.getByRole("button", { name: "Play music" }));
+  await sheet.findByRole("button", { name: "Pause music" });
+  fireEvent.pointerDown(seek, { button: 0, clientX: 110 });
+  fireEvent.pointerMove(seek, { clientX: 210 });
+  expect(players[1].currentTime).toBe(0);
+  expect(players[1].paused).toBe(false);
+  fireEvent.pointerUp(seek, { clientX: 160 });
+  expect(players[1].currentTime).toBe(15);
+  expect(seek.getAttribute("aria-valuetext")).toBe("0:15");
+  expect(players[1].paused).toBe(false);
+
+  const previous = sheet.getByRole("button", { name: "Previous track" });
+  fireEvent.click(previous);
+  expect(players[1].currentTime).toBe(0);
+  expect(players).toHaveLength(2);
+  expect(sheet.getByRole("button", { name: "Pause Third song" })).toBeTruthy();
+
   online = false;
   act(() => window.dispatchEvent(new Event("offline")));
-  fireEvent.click(sheet.getByRole("button", { name: "Previous track" }));
+  fireEvent.change(seek, { target: { value: "5" } });
+  expect(players[1].currentTime).toBe(5);
+  fireEvent.click(previous);
   await sheet.findByRole("button", { name: "Pause Second song" });
   fireEvent.click(sheet.getByRole("button", { name: "Next track" }));
   await sheet.findByRole("button", { name: "Pause Third song" });
@@ -162,13 +197,31 @@ it("plays adjacent music from the source chat across pages and keeps playing whe
   online = true;
   await act(async () => window.dispatchEvent(new Event("online")));
 
-  const repeat = sheet.getByRole("button", { name: "Repeat playlist" });
-  expect(repeat.getAttribute("aria-pressed")).toBe("false");
-  fireEvent.click(repeat);
-  expect(repeat.getAttribute("aria-pressed")).toBe("true");
+  const repeatOff = sheet.getByRole("button", { name: "Repeat off" });
+  expect(repeatOff.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(repeatOff);
+  const repeatAll = sheet.getByRole("button", { name: "Repeat playlist" });
+  expect(repeatAll.getAttribute("aria-pressed")).toBe("true");
   finishTrack(players[3]);
   await sheet.findByRole("button", { name: "Pause First song" });
   const playing = players[4];
+  fireEvent.click(repeatAll);
+  const repeatOne = sheet.getByRole("button", { name: "Repeat current track" });
+  expect(repeatOne.getAttribute("aria-pressed")).toBe("true");
+  expect(within(repeatOne).getByText("1")).toBeTruthy();
+  playing.currentTime = playing.duration;
+  finishTrack(playing);
+  expect(playing.currentTime).toBe(0);
+  expect(playing.paused).toBe(false);
+  expect(players).toHaveLength(5);
+  fireEvent.click(repeatOne);
+  expect(sheet.getByRole("button", { name: "Repeat off" })).toBeTruthy();
+  expect(previous).toHaveProperty("disabled", true);
+  fireEvent.change(sheet.getByRole("slider"), { target: { value: "6" } });
+  expect(previous).toHaveProperty("disabled", false);
+  fireEvent.click(previous);
+  expect(playing.currentTime).toBe(0);
+  expect(players).toHaveLength(5);
   fireEvent.click(sheet.getByRole("button", { name: "Shuffle" }));
   expect(
     sheet.getByRole("button", { name: "Shuffle" }).getAttribute("aria-pressed"),
@@ -176,12 +229,6 @@ it("plays adjacent music from the source chat across pages and keeps playing whe
 
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.getByRole("dialog")).toBeTruthy();
-  vi.stubGlobal(
-    "PointerEvent",
-    class extends MouseEvent {
-      pointerId = 1;
-    },
-  );
   const dialog = screen.getByRole("dialog");
   const handle = sheet.getByRole("button", { name: "Close music playlist" });
   fireEvent.pointerDown(handle, { button: 0, clientY: 100 });

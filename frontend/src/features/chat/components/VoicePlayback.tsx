@@ -43,6 +43,7 @@ const VoiceContext = createContext<{
   startMusic: (chatId: number, file: MediaFile) => void;
   loadMusic: typeof fetchFileBlob;
   seek: (seconds: number) => void;
+  restartMusic: (minimumElapsed?: number) => boolean;
   acknowledgeEnd: () => void;
   toggle: () => void;
   changeSpeed: () => void;
@@ -263,6 +264,18 @@ export function VoicePlaybackProvider({ children }: { children: ReactNode }) {
     setCurrent((value) => value && { ...value, ended: false });
   }, []);
 
+  const restartMusic = useCallback((minimumElapsed?: number) => {
+    const active = player.current;
+    if (!active?.restart || !current?.track.music) return false;
+    if (minimumElapsed !== undefined && active.audio.currentTime <= minimumElapsed)
+      return false;
+
+    seek(0);
+    if (active.failed) active.restart();
+    else if (active.audio.paused) play(active.audio, current.track);
+    return true;
+  }, [current?.track, play, seek]);
+
   const toggle = useCallback(() => {
     if (!current || current.loading) return;
     const active = player.current;
@@ -293,6 +306,7 @@ export function VoicePlaybackProvider({ children }: { children: ReactNode }) {
         startMusic,
         loadMusic,
         seek,
+        restartMusic,
         acknowledgeEnd,
         toggle,
         changeSpeed,
