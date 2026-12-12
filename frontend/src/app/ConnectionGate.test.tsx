@@ -5,7 +5,7 @@ import { useSocketUnavailable } from "@/shared/lib/socket-availability";
 import { ConnectionGate } from "./ConnectionGate";
 
 const probe = vi.fn<typeof fetch>();
-const apiAnswer = () => Response.json({ statusCode: 401 }, { status: 401 });
+const apiAnswer = () => Response.json({ status: "ok" });
 let online = true;
 
 beforeEach(() => {
@@ -63,7 +63,7 @@ it("shows a server outage while online and accepts an unauthenticated API answer
 
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(probe).toHaveBeenLastCalledWith(expect.objectContaining({ pathname: "/api/v1/auth/user-info" }),
+  expect(probe).toHaveBeenLastCalledWith(expect.objectContaining({ pathname: "/api/v1/health" }),
     expect.objectContaining({ cache: "no-store", credentials: "omit" }));
 });
 

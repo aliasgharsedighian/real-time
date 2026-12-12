@@ -6,7 +6,7 @@ import { useSocketUnavailable } from "@/shared/lib/socket-availability";
 import { Button } from "@/shared/ui/button";
 
 type Connection = "internet" | "server" | "available";
-const probeUrl = new URL("auth/user-info", env.apiUrl);
+const probeUrl = new URL("health", env.apiUrl);
 
 export function ConnectionGate({ children }: { children: ReactNode }) {
   const [connection, setConnection] = useState<Connection>(
@@ -46,15 +46,13 @@ export function ConnectionGate({ children }: { children: ReactNode }) {
       const timeout = setTimeout(() => current.abort(), 5_000);
       let reachable = false;
       try {
-        // A JSON 401 from the existing endpoint proves the API answered.
-        // The probe never sends session credentials or goes through token refresh.
         const response = await fetch(probeUrl, {
           cache: "no-store",
           credentials: "omit",
           redirect: "error",
           signal: current.signal,
         });
-        reachable = (response.ok || response.status === 401) &&
+        reachable = response.ok &&
           !!response.headers.get("content-type")?.includes("application/json");
       } catch {
         // A network error or timeout leaves the API unreachable.

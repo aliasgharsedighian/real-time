@@ -56,6 +56,14 @@ cookie being set, rotated, or cleared. [Session and security reference](security
    Include a Socket.IO client example for new multi-step flows and verify the
    behavior with a client or the relevant integration suite.
 
+## HTTP API availability
+
+`GET /api/v1/health` is public and returns HTTP 200 with `{ "status": "ok" }`
+and `Cache-Control: private, no-store`. The frontend checks this route without
+credentials on public and private pages. The response confirms that the HTTP
+process can answer. Database and Socket.IO availability are checked separately.
+The endpoint uses the global HTTP rate limit (429).
+
 ## Phone sign-in
 
 The phone authentication routes use `X-Batgram-Session: 1` and the browser-origin guard.

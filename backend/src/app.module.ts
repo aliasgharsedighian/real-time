@@ -13,6 +13,7 @@ import { OperationalLogsModule } from './libs/operational-logs/operational-logs.
 import { AdminModule } from './modules/admin/admin.module';
 import { ChatAnimationsController } from './modules/chat-animations/chat-animations.controller';
 import { ChatAnimationsService } from './modules/chat-animations/chat-animations.service';
+import { HealthController } from './health.controller';
 
 const modules = [AuthModule, PollingModule, UserModule];
 
@@ -35,7 +36,7 @@ const prismaModule = [PrismaModule];
     ChatModule,
     ...prismaModule,
   ],
-  controllers: [ChatAnimationsController],
+  controllers: [ChatAnimationsController, HealthController],
   providers: [
     ChatAnimationsService,
     {
