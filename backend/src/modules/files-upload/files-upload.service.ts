@@ -202,28 +202,24 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
         await this.notifyGroup(chat.id);
         return chat;
       }
-      const result = await this.saveWithinQuota(ownerId, metadata.size, async (tx) => {
-        const old = await tx.profile.findUnique({
+      const profile = await this.saveWithinQuota(ownerId, metadata.size, async (tx) => {
+        const { id } = await tx.profile.upsert({
           where: { userId: ownerId },
-          select: { avatarId: true },
+          create: { userId: ownerId },
+          update: {},
+          select: { id: true },
         });
         const record = await tx.uploadFile.create({
-          data: { ...metadata, storageKey, ownerId },
-          select: fileSelect,
+          data: { ...metadata, storageKey, ownerId, profilePhotoId: id },
+          select: { id: true },
         });
-        const profile = await tx.profile.upsert({
-          where: { userId: ownerId },
-          create: { userId: ownerId, avatarId: record.id },
-          update: { avatarId: record.id },
+        return tx.profile.update({
+          where: { id },
+          data: { avatarId: record.id },
         });
-        return { profile, oldId: old?.avatarId };
       });
       saved = true;
-      if (result.oldId)
-        await this.removeUnused(result.oldId).catch((error: unknown) =>
-          this.mediaFailure('media.unlink_failed', error),
-        );
-      return result.profile;
+      return profile;
     } finally {
       if (acquired) this.active--;
       await rm(file.path, { force: true });
@@ -363,22 +359,52 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
     return chat;
   }
 
-  async removeAvatar(userId: number) {
-    const { profile, oldId } = await this.prisma.$transaction(async (tx) => {
-      await lockActiveAccount(tx, userId);
-      const old = await tx.profile.findUnique({
-        where: { userId },
-        select: { avatarId: true },
-      });
-      const profile = await tx.profile.upsert({
-        where: { userId },
-        create: { userId },
-        update: { avatarId: null },
-      });
-      return { profile, oldId: old?.avatarId };
+  profilePhotos(userId: number) {
+    return this.prisma.uploadFile.findMany({
+      where: {
+        profilePhoto: { userId, user: { deletedAt: null, disabledAt: null } },
+        expiredAt: null,
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: fileSelect,
     });
-    if (oldId)
-      await this.removeUnused(oldId).catch((error: unknown) =>
+  }
+
+  private async promoteProfilePhoto(tx: Prisma.TransactionClient, profileId: number) {
+    const next = await tx.uploadFile.findFirst({
+      where: { profilePhotoId: profileId, expiredAt: null },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true },
+    });
+    return tx.profile.update({
+      where: { id: profileId },
+      data: { avatarId: next?.id ?? null },
+    });
+  }
+
+  async removeAvatar(userId: number, photoId?: string) {
+    const { profile, removed } = await this.prisma.$transaction(async (tx) => {
+      await lockActiveAccount(tx, userId);
+      const current = await tx.profile.findUnique({ where: { userId } });
+      const id = photoId ?? current?.avatarId;
+      if (!id) {
+        const profile = current ?? await tx.profile.create({ data: { userId } });
+        return { profile, removed: null };
+      }
+      const removed = current && await tx.uploadFile.findFirst({
+        where: { id, ownerId: userId, profilePhotoId: current.id },
+        select: { storageKey: true },
+      });
+      if (!current || !removed) throw new NotFoundException('Profile photo not found.');
+
+      await tx.uploadFile.delete({ where: { id } });
+      const profile = current.avatarId === id
+        ? await this.promoteProfilePhoto(tx, current.id)
+        : current;
+      return { profile, removed };
+    });
+    if (removed)
+      await rm(join(uploadRoot(), removed.storageKey), { force: true }).catch((error: unknown) =>
         this.mediaFailure('media.unlink_failed', error),
       );
     return profile;
@@ -394,7 +420,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
     const file = await this.prisma.uploadFile.findUnique({ where: { id } });
     if (!file) return;
     const result = await this.prisma.uploadFile.deleteMany({
-      where: { id, messageId: null, avatar: null, groupAvatar: null, expiredAt: null },
+      where: { id, messageId: null, avatar: null, profilePhotoId: null, groupAvatar: null, expiredAt: null },
     });
     if (result.count)
       await rm(join(uploadRoot(), file.storageKey), { force: true });
@@ -405,13 +431,16 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
       where: { id },
       include: {
         avatar: { select: { id: true } },
+        profilePhoto: { select: { user: { select: { disabledAt: true } } } },
         groupAvatar: { select: { id: true } },
       },
     });
     if (!file) throw new NotFoundException('File not found.');
     if (file.groupAvatar) {
       await this.ensureParticipant(file.groupAvatar.id, userId);
-    } else if (!file.avatar) {
+    } else if (file.profilePhoto?.user.disabledAt) {
+      throw new NotFoundException('File not found.');
+    } else if (!file.avatar && !file.profilePhoto) {
       if (!file.chatId) throw new NotFoundException('File not found.');
       await this.ensureParticipant(file.chatId, userId);
       if (!file.messageId && file.ownerId !== userId)
@@ -439,7 +468,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
         owner: { subscriptions: { none: activeSubscription(now) } },
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: { id: true, ownerId: true, chatId: true, storageKey: true },
+      select: { id: true, ownerId: true, chatId: true, storageKey: true, profilePhotoId: true },
       take: 500,
     });
     for (const file of candidates) {
@@ -459,7 +488,12 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
           });
           if (!changed.count) return null;
 
-          await tx.profile.updateMany({ where: { avatarId: file.id }, data: { avatarId: null } });
+          const current = await tx.profile.updateMany({
+            where: { avatarId: file.id },
+            data: { avatarId: null },
+          });
+          if (current.count && file.profilePhotoId)
+            await this.promoteProfilePhoto(tx, file.profilePhotoId);
           await tx.chat.updateMany({ where: { avatarId: file.id }, data: { avatarId: null } });
           return tx.uploadFile.findUniqueOrThrow({
             where: { id: file.id },
@@ -508,6 +542,7 @@ export class FilesUploadService implements OnModuleInit, OnModuleDestroy {
         expiredAt: null,
         messageId: null,
         avatar: null,
+        profilePhotoId: null,
         groupAvatar: null,
       },
       select: { id: true },

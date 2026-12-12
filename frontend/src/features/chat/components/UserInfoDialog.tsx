@@ -23,7 +23,7 @@ import {
 } from "@/shared/ui/dialog";
 import { Button } from "@/shared/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
-import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
+import { ProfilePhotoAvatar } from "@/features/profile/ProfilePhotoAvatar";
 import { displayName } from "@/shared/lib/types";
 import { errorMessage } from "@/shared/lib/api";
 import { useSessionStore } from "@/features/auth/session-store";
@@ -151,10 +151,12 @@ function UserInfo({
   return (
     <div className="space-y-5 pb-6">
       <div className="flex flex-col items-center gap-2 border-b border-border bg-muted/40 px-4 pb-5 pt-7 sm:px-5">
-        <IdentityAvatar
+        <ProfilePhotoAvatar
+          userId={userId}
           avatarId={user.profile?.avatarId}
           name={displayName(user)}
           deleted={!!user.deletedAt}
+          canDelete={ownUser?.id === userId}
           className="size-24 text-3xl"
         />
         <h2

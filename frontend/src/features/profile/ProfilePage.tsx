@@ -16,7 +16,7 @@ import { useSessionStore } from "@/features/auth/session-store";
 import { api, errorMessage, unwrap } from "@/shared/lib/api";
 import type { ApiResponse, Profile, User } from "@/shared/lib/types";
 import { displayName } from "@/shared/lib/types";
-import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
+import { ProfilePhotoAvatar } from "./ProfilePhotoAvatar";
 import { Brand } from "@/shared/components/Brand";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -105,12 +105,18 @@ export default function ProfilePage() {
   return (
     <div className="brand-scene flex-1 p-4 pb-8 sm:p-8">
       <div className="profile-artwork mx-auto mb-6 flex max-w-xl flex-col items-center gap-3 text-center">
-        <IdentityAvatar
-          avatarId={user?.profile?.avatarId}
-          name={displayName(user)}
-          className="size-24 border-2 border-primary text-3xl shadow-[0_0_35px_var(--brand-halo)]"
-        />
-        <AvatarEditor hasAvatar={!!user?.profile?.avatarId} />
+        {user && (
+          <>
+            <ProfilePhotoAvatar
+              userId={user.id}
+              avatarId={user.profile?.avatarId}
+              name={displayName(user)}
+              canDelete
+              className="size-24 border-2 border-primary text-3xl shadow-[0_0_35px_var(--brand-halo)]"
+            />
+            <AvatarEditor userId={user.id} />
+          </>
+        )}
         <h2 className="max-w-full truncate text-2xl font-semibold">
           {displayName(user)}
         </h2>

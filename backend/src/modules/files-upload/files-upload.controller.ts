@@ -118,10 +118,11 @@ export class FilesUploadController {
   @Post('avatar')
   @UseInterceptors(QuotaUploadInterceptor)
   @DocumentEndpoint(
-    'Upload a profile avatar within the account storage quota',
+    'Add a profile photo and make it the current avatar within the account storage quota',
     201,
     ref('Profile'),
     [400, 413, 503],
+    { noStore: true },
   )
   @DocumentUpload()
   avatar(
@@ -130,8 +131,43 @@ export class FilesUploadController {
   ) {
     return this.files.upload(file, user.id);
   }
+  @Get('profile-photos/:userId')
+  @ApiParam({ name: 'userId', schema: integer })
+  @DocumentEndpoint(
+    'List an active user’s profile photos, newest first',
+    200,
+    array(ref('Attachment')),
+    [400],
+    { noStore: true },
+  )
+  profilePhotos(@Param('userId', ParseIntPipe) userId: number) {
+    return this.files.profilePhotos(userId);
+  }
+
+  @Delete('avatar/:photoId')
+  @ApiParam({ name: 'photoId', schema: uuid })
+  @DocumentEndpoint(
+    'Delete an owned profile photo and promote the newest remaining photo if needed',
+    200,
+    ref('Profile'),
+    [400, 404],
+    { noStore: true },
+  )
+  removeProfilePhoto(
+    @Param('photoId', ParseUUIDPipe) photoId: string,
+    @GetUser() user: { id: number },
+  ) {
+    return this.files.removeAvatar(user.id, photoId);
+  }
+
   @Delete('avatar')
-  @DocumentEndpoint('Remove the profile avatar', 200, ref('Profile'))
+  @DocumentEndpoint(
+    'Delete the current profile photo and promote the newest remaining photo',
+    200,
+    ref('Profile'),
+    [404],
+    { noStore: true },
+  )
   removeAvatar(@GetUser() user: { id: number }) {
     return this.files.removeAvatar(user.id);
   }
@@ -250,7 +286,7 @@ export class FilesUploadController {
     },
   })
   @DocumentEndpoint(
-    'Download a visible attachment or authorized avatar. An expired attachment returns 410.',
+    'Download a visible attachment, profile photo of an active user or authorized group avatar. An expired file returns 410.',
     200,
     undefined,
     [400, 403, 404, 410],

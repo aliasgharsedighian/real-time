@@ -2,8 +2,9 @@ import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSessionStore } from "@/features/auth/session-store";
-import { api, errorMessage } from "@/shared/lib/api";
-import type { Profile, User } from "@/shared/lib/types";
+import { errorMessage } from "@/shared/lib/api";
+import type { Profile } from "@/shared/lib/types";
+import { updateProfilePhotoCache } from "./profile-photos-api";
 import { Button } from "@/shared/ui/button";
 import { LocalPreview } from "@/features/uploads/Media";
 import {
@@ -12,7 +13,7 @@ import {
   validateUpload,
 } from "@/features/uploads/api";
 
-export function AvatarEditor({ hasAvatar }: { hasAvatar: boolean }) {
+export function AvatarEditor({ userId }: { userId: number }) {
   const policy = useUploadPolicy();
   const identity = useSessionStore((s) => s.tokens?.sessionId);
   const cache = useQueryClient();
@@ -21,32 +22,23 @@ export function AvatarEditor({ hasAvatar }: { hasAvatar: boolean }) {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  async function save(remove = false) {
-    if (!remove && (!file || !policy.data)) return;
+  async function save() {
+    if (!file || !policy.data) return;
     setPending(true);
     setError("");
     setProgress(0);
     const request = new AbortController();
     try {
-      const profile = remove
-        ? (
-            await api.delete<Profile>("files/avatar", {
-              signal: request.signal,
-            })
-          ).data
-        : await uploadFile<Profile>(
-            "files/avatar",
-            file!,
-            request.signal,
-            setProgress,
-          );
-      if (useSessionStore.getState().tokens?.sessionId !== identity) return;
-      cache.setQueryData<User>(["session", identity], (old) =>
-        old ? { ...old, profile } : old,
+      const profile = await uploadFile<Profile>(
+        "files/avatar",
+        file,
+        request.signal,
+        setProgress,
       );
-      void cache.invalidateQueries({ queryKey: ["chats", identity] });
+      if (useSessionStore.getState().tokens?.sessionId !== identity) return;
+      updateProfilePhotoCache(cache, identity, userId, profile);
       setFile(undefined);
-      toast.success(remove ? "Profile photo removed" : "Profile photo updated");
+      toast.success("Profile photo added");
     } catch (error) {
       if (!request.signal.aborted) setError(errorMessage(error));
     } finally {
@@ -86,7 +78,7 @@ export function AvatarEditor({ hasAvatar }: { hasAvatar: boolean }) {
           disabled={pending || !policy.data}
           onClick={() => input.current?.click()}
         >
-          Choose photo
+          Add photo
         </Button>
         {file && (
           <>
@@ -101,15 +93,6 @@ export function AvatarEditor({ hasAvatar }: { hasAvatar: boolean }) {
               Discard
             </Button>
           </>
-        )}
-        {hasAvatar && !file && (
-          <Button
-            variant="ghost"
-            disabled={pending}
-            onClick={() => void save(true)}
-          >
-            Remove photo
-          </Button>
         )}
       </div>
       {pending && (

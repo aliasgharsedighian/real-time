@@ -1300,6 +1300,13 @@ describe("chat attachments", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open photo 2" }));
     gallery = screen.getByRole("dialog");
     expect(within(gallery).getByText("Photo 2 of 2")).toBeTruthy();
+    const firstThumbnail = within(gallery).getByRole("button", { name: "Show photo 1" });
+    const secondThumbnail = within(gallery).getByRole("button", { name: "Show photo 2" });
+    expect(secondThumbnail.getAttribute("aria-current")).toBe("true");
+    fireEvent.click(firstThumbnail);
+    expect(firstThumbnail.getAttribute("aria-current")).toBe("true");
+    expect(within(gallery).getByText("Photo 1 of 2")).toBeTruthy();
+    fireEvent.click(secondThumbnail);
     const track = gallery.querySelector<HTMLElement>("[data-photo-track]")!;
     const swipe = (fromX: number, toX: number, toY = 100) => {
       const start = [{ clientX: fromX, clientY: 100 }];

@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { FilesUploadService } from '../src/modules/files-upload/files-upload.service';
+import { setupApiDocumentation } from '../src/documentation/setup';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/libs/db/prisma/prisma.service';
 // Reuse the application's Socket.IO client to exercise the production protocol.
@@ -41,6 +42,7 @@ describe('media with real PostgreSQL, HTTP, JWT and Socket.IO', () => {
         forbidNonWhitelisted: true,
       }),
     );
+    setupApiDocumentation(app);
     await app.listen(0, '127.0.0.1');
     base = await app.getUrl();
     prisma = app.get(PrismaService);
@@ -94,6 +96,49 @@ describe('media with real PostgreSQL, HTTP, JWT and Socket.IO', () => {
     if (directory) await rm(directory, { recursive: true, force: true });
     delete process.env.UPLOAD_DIR;
   });
+  it('retains older profile photos and lets only the owner delete the selected photo', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const result = await http()
+        .post('/api/v1/files/avatar')
+        .attach('file', image, 'avatar.jpg')
+        .expect(201);
+      ids.push(result.body.avatarId);
+    }
+    const [oldest, middle, newest] = ids;
+    const url = `/api/v1/files/profile-photos/${userIds[0]}`;
+    await request(base).get(url).expect(401);
+    const list = await http(2).get(url).expect(200).expect('Cache-Control', 'private, no-store');
+    expect(list.body.map(({ id }) => id)).toEqual([newest, middle, oldest]);
+    await http(2).get(`/api/v1/files/${oldest}/content`).expect(200);
+    await http(2).delete(`/api/v1/files/avatar/${middle}`).expect(404);
+    await http().delete(`/api/v1/files/avatar/${randomUUID()}`).expect(404);
+
+    const { storageKey } = await prisma.uploadFile.findUniqueOrThrow({ where: { id: middle } });
+    const removed = await http().delete(`/api/v1/files/avatar/${middle}`).expect(200);
+    expect(removed.body.avatarId).toBe(newest);
+    await http(2).get(`/api/v1/files/${middle}/content`).expect(404);
+    await expect(access(join(directory, storageKey))).rejects.toThrow();
+
+    const promoted = await http().delete(`/api/v1/files/avatar/${newest}`).expect(200);
+    expect(promoted.body.avatarId).toBe(oldest);
+    const profile = await http().get('/api/v1/auth/user-info').expect(200);
+    expect(profile.body.data.profile.avatarId).toBe(oldest);
+    const cleared = await http().delete('/api/v1/files/avatar').expect(200);
+    expect(cleared.body.avatarId).toBeNull();
+    expect((await http(2).get(url).expect(200)).body).toEqual([]);
+
+    const { body: docs } = await request(base).get('/v1/documentations/openapi.json').expect(200);
+    const listOperation = docs.paths['/api/v1/files/profile-photos/{userId}'].get;
+    expect(listOperation.security).toContainEqual({ bearer: [] });
+    expect(listOperation.parameters).toContainEqual(expect.objectContaining({ name: 'userId', required: true }));
+    expect(listOperation.responses['200'].content['application/json'].schema.items.$ref).toBe('#/components/schemas/Attachment');
+    const deleteOperation = docs.paths['/api/v1/files/avatar/{photoId}'].delete;
+    expect(deleteOperation.parameters).toContainEqual(expect.objectContaining({ name: 'photoId', required: true }));
+    expect(deleteOperation.responses['200'].content['application/json'].schema.$ref).toBe('#/components/schemas/Profile');
+    expect(deleteOperation.responses['404']).toBeDefined();
+  });
+
   function http(index = 0) {
     return {
       post: (path: string) =>
@@ -164,27 +209,6 @@ describe('media with real PostgreSQL, HTTP, JWT and Socket.IO', () => {
       .get(`/api/v1/realtime/polling/${chatId}`)
       .expect(200);
     expect(JSON.stringify(history.body)).toContain(media.id);
-    // Replacing an avatar deletes the previous DB record and its physical file.
-    const firstAvatar = await http()
-      .post('/api/v1/files/avatar')
-      .attach('file', image, 'avatar.jpg')
-      .expect(201);
-    const old = await prisma.uploadFile.findUniqueOrThrow({
-      where: { id: firstAvatar.body.avatarId },
-    });
-    await http()
-      .post('/api/v1/files/avatar')
-      .attach('file', image, 'avatar.jpg')
-      .expect(201);
-    expect(
-      await prisma.uploadFile.findUnique({ where: { id: old.id } }),
-    ).toBeNull();
-    await expect(access(join(directory, old.storageKey))).rejects.toThrow();
-    const profile = await http().get('/api/v1/auth/user-info').expect(200);
-    expect(profile.body.data.profile.avatarId).toBeTruthy();
-    expect(
-      (await http().delete('/api/v1/files/avatar').expect(200)).body.avatarId,
-    ).toBeNull();
     // Generate and transcode a real short video, including an audio stream.
     const video = join(directory, 'fixture.mp4');
     execFileSync(ffmpeg, [

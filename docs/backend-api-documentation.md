@@ -56,6 +56,16 @@ cookie being set, rotated, or cleared. [Session and security reference](security
    Include a Socket.IO client example for new multi-step flows and verify the
    behavior with a client or the relevant integration suite.
 
+## Profile photos
+
+The authenticated file routes add photos with `POST /api/v1/files/avatar`,
+list them with `GET /api/v1/files/profile-photos/:userId`, and delete a
+specific owned photo with `DELETE /api/v1/files/avatar/:photoId`. The legacy
+DELETE route targets the current photo. Removing the current photo promotes
+the newest remaining photo. Both mutations return a Profile object directly.
+The list returns Attachment objects and uses the existing authenticated file
+content endpoint. [Media API contract and retention](media-uploads.md)
+
 ## HTTP API availability
 
 `GET /api/v1/health` is public and returns HTTP 200 with `{ "status": "ok" }`

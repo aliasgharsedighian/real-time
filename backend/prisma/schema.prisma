@@ -117,6 +117,7 @@ model Profile {
   id        Int     @id @default(autoincrement())
   avatarId String? @unique
   avatar UploadFile? @relation("Avatar", fields: [avatarId], references: [id], onDelete: SetNull)
+  photos UploadFile[] @relation("ProfilePhotos")
   firstname String?
   lastname  String?
   address   String?
@@ -346,6 +347,8 @@ model UploadFile {
   position Int @default(0)
   message Message? @relation(fields: [messageId], references: [id])
   avatar Profile? @relation("Avatar")
+  profilePhotoId Int?
+  profilePhoto Profile? @relation("ProfilePhotos", fields: [profilePhotoId], references: [id], onDelete: SetNull)
   groupAvatar Chat? @relation("GroupAvatar")
   createdAt DateTime @default(now())
   expiredAt DateTime?
@@ -353,6 +356,7 @@ model UploadFile {
   @@index([expiredAt, createdAt, id])
   @@index([chatId])
   @@index([messageId])
+  @@index([profilePhotoId, expiredAt, createdAt, id])
 }
 
 // One browser installation belongs to the last authenticated account that enabled push.

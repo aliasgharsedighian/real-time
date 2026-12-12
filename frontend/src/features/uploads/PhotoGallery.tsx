@@ -1,4 +1,5 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useMutation } from "@tanstack/react-query";
 import {
   ChevronLeft,
   ChevronRight,
@@ -7,10 +8,12 @@ import {
   LocateFixed,
   MoreHorizontal,
   Reply,
+  Trash2,
   X,
 } from "lucide-react";
 import { Button } from "@/shared/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/shared/ui/dialog";
+import { errorMessage } from "@/shared/lib/api";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { cn } from "@/shared/lib/utils";
 import { useFileUrl } from "./Media";
@@ -158,12 +161,14 @@ function GallerySlide({
   file,
   index,
   active,
+  nearby,
 }: {
   file: MediaFile;
   index: number;
   active: boolean;
+  nearby: boolean;
 }) {
-  const photo = useFileUrl(file.expiredAt ? undefined : file.id);
+  const photo = useFileUrl(file.expiredAt ? undefined : file.id, nearby);
   return (
     <div
       inert={!active}
@@ -191,32 +196,141 @@ function GallerySlide({
   );
 }
 
+function GalleryThumbnail({
+  file,
+  index,
+  selected,
+  onSelect,
+}: {
+  file: MediaFile;
+  index: number;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    const element = button.current;
+    if (!element || visible || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setVisible(true);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [visible]);
+
+  useEffect(() => {
+    if (selected) button.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selected]);
+
+  const photo = useFileUrl(file.expiredAt ? undefined : file.id, visible);
+  return (
+    <button
+      ref={button}
+      type="button"
+      aria-label={`Show photo ${index + 1}`}
+      aria-current={selected || undefined}
+      onClick={onSelect}
+      className={cn(
+        "relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-md border bg-white/10 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:size-14",
+        selected ? "border-white ring-1 ring-white" : "border-white/20 opacity-65 hover:opacity-100",
+      )}
+    >
+      {photo.url && !photo.isError
+        ? <img src={photo.url} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
+        : index + 1}
+    </button>
+  );
+}
+
 export function PhotoGallery({
   photos,
   initialIndex,
   trigger,
   onClose,
   onAction,
+  onDelete,
   canReply = true,
 }: {
   photos: MediaFile[];
   initialIndex: number;
   trigger: HTMLButtonElement;
   onClose: () => void;
-  onAction: (action: PhotoAction, file: MediaFile) => void;
+  onAction?: (action: PhotoAction, file: MediaFile) => void;
+  onDelete?: (file: MediaFile) => Promise<void>;
   canReply?: boolean;
 }) {
-  const [index, setIndex] = useState(initialIndex);
+  const [selection, setSelection] = useState({ id: photos[initialIndex]?.id, index: initialIndex });
+  const selectedIndex = photos.findIndex(({ id }) => id === selection.id);
+  const index = selectedIndex < 0 ? Math.min(selection.index, photos.length - 1) : selectedIndex;
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [photoToDelete, setPhotoToDelete] = useState<MediaFile>();
   const actionSelected = useRef(false);
+  const actionsTrigger = useRef<HTMLButtonElement>(null);
+  const cancelDelete = useRef<HTMLButtonElement>(null);
   const file = photos[index];
   const photo = useFileUrl(file.expiredAt ? undefined : file.id);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
-  function move(delta: number) {
-    setIndex((current) =>
-      Math.max(0, Math.min(photos.length - 1, current + delta)),
-    );
+  const deletion = useMutation({
+    mutationFn: async (target: MediaFile) => {
+      await onDelete?.(target);
+    },
+    onSuccess: () => setPhotoToDelete(undefined),
+  });
+
+  function select(index: number) {
+    const target = Math.max(0, Math.min(photos.length - 1, index));
+    setSelection({ id: photos[target].id, index: target });
   }
+
+  const actions = (onAction || onDelete) && (
+    <Popover open={actionsOpen} onOpenChange={setActionsOpen}>
+      <PopoverTrigger asChild>
+        <Button ref={actionsTrigger} variant="ghost" size="icon" className="size-11" aria-label="Photo actions">
+          <MoreHorizontal />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        side={onDelete ? "top" : "bottom"}
+        aria-label="Photo actions"
+        className="w-48 p-1"
+        onCloseAutoFocus={(event) => {
+          if (actionSelected.current || photoToDelete) event.preventDefault();
+        }}
+      >
+        {onAction && photoActions.filter(({ action }) => action === "go-to-message" || (!file.expiredAt && !isDeletedAttachment(photo.error) && (canReply || action !== "reply"))).map(({ action, label, icon: Icon }) => (
+          <Button
+            key={action}
+            variant="ghost"
+            className="h-11 w-full justify-start"
+            onClick={() => {
+              actionSelected.current = true;
+              onClose();
+              onAction(action, file);
+            }}
+          >
+            <Icon />
+            {label}
+          </Button>
+        ))}
+        {onDelete && (
+          <Button
+            variant="ghost"
+            className="h-11 w-full justify-start text-destructive"
+            onClick={() => {
+              deletion.reset();
+              setPhotoToDelete(file);
+              setActionsOpen(false);
+            }}
+          >
+            <Trash2 />
+            Delete photo
+          </Button>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
   return (
     <Dialog
       open
@@ -234,9 +348,9 @@ export function PhotoGallery({
             trigger.focus({ preventScroll: true });
         }}
         onKeyDown={(event) => {
-          if (!actionsOpen && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+          if (!actionsOpen && !photoToDelete && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
             event.preventDefault();
-            move(event.key === "ArrowLeft" ? -1 : 1);
+            select(index + (event.key === "ArrowLeft" ? -1 : 1));
           }
         }}
       >
@@ -244,37 +358,7 @@ export function PhotoGallery({
           <DialogTitle className="flex-1 text-sm" aria-live="polite">
             Photo {index + 1} of {photos.length}
           </DialogTitle>
-          <Popover open={actionsOpen} onOpenChange={setActionsOpen}>
-            <PopoverTrigger asChild>
-              <Button variant="ghost" size="icon" className="size-11" aria-label="Photo actions">
-                <MoreHorizontal />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent
-              align="end"
-              aria-label="Photo actions"
-              className="w-48 p-1"
-              onCloseAutoFocus={(event) => {
-                if (actionSelected.current) event.preventDefault();
-              }}
-            >
-              {photoActions.filter(({ action }) => action === "go-to-message" || (!file.expiredAt && !isDeletedAttachment(photo.error) && (canReply || action !== "reply"))).map(({ action, label, icon: Icon }) => (
-                <Button
-                  key={action}
-                  variant="ghost"
-                  className="h-11 w-full justify-start"
-                  onClick={() => {
-                    actionSelected.current = true;
-                    onClose();
-                    onAction(action, file);
-                  }}
-                >
-                  <Icon />
-                  {label}
-                </Button>
-              ))}
-            </PopoverContent>
-          </Popover>
+          {!onDelete && actions}
           {photo.url && !file.expiredAt && !photo.isError && (
             <Button asChild variant="ghost" size="icon" className="size-11">
               <a
@@ -316,7 +400,7 @@ export function PhotoGallery({
               Math.abs(dx) > 45 &&
               Math.abs(dx) > Math.abs(touch.clientY - start.y)
             )
-              move(dx > 0 ? -1 : 1);
+              select(index + (dx > 0 ? -1 : 1));
           }}
           onTouchCancel={() => {
             touchStart.current = null;
@@ -334,34 +418,85 @@ export function PhotoGallery({
                 file={item}
                 index={photoIndex}
                 active={index === photoIndex}
+                nearby={Math.abs(index - photoIndex) <= 1}
               />
             ))}
           </div>
         </div>
-        {photos.length > 1 && (
-          <div className="flex shrink-0 justify-center gap-4 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))]">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-11"
-              aria-label="Previous photo"
-              disabled={index === 0}
-              onClick={() => move(-1)}
-            >
-              <ChevronLeft />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-11"
-              aria-label="Next photo"
-              disabled={index === photos.length - 1}
-              onClick={() => move(1)}
-            >
-              <ChevronRight />
-            </Button>
+        {(photos.length > 1 || onDelete) && (
+          <div dir="ltr" className="flex shrink-0 items-center justify-end gap-1 px-2 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))]">
+            {photos.length > 1 && (
+              <div className="mx-auto flex min-w-0 items-center">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-11 shrink-0"
+                  aria-label="Previous photo"
+                  disabled={index === 0}
+                  onClick={() => select(index - 1)}
+                >
+                  <ChevronLeft />
+                </Button>
+                <div role="group" aria-label="Photo thumbnails" className="flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain px-1 py-1">
+                  {photos.map((item, photoIndex) => (
+                    <GalleryThumbnail
+                      key={item.id}
+                      file={item}
+                      index={photoIndex}
+                      selected={index === photoIndex}
+                      onSelect={() => select(photoIndex)}
+                    />
+                  ))}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-11 shrink-0"
+                  aria-label="Next photo"
+                  disabled={index === photos.length - 1}
+                  onClick={() => select(index + 1)}
+                >
+                  <ChevronRight />
+                </Button>
+              </div>
+            )}
+            {onDelete && actions}
           </div>
         )}
+        <Dialog
+          open={!!photoToDelete}
+          onOpenChange={(open) => {
+            if (!open && !deletion.isPending) setPhotoToDelete(undefined);
+          }}
+        >
+          <DialogContent
+            showCloseButton={false}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              cancelDelete.current?.focus();
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              actionsTrigger.current?.focus({ preventScroll: true });
+            }}
+          >
+            <DialogTitle>Delete profile photo?</DialogTitle>
+            <DialogDescription>This photo will be removed from your profile.</DialogDescription>
+            {deletion.isError && <p role="alert" className="text-sm text-destructive">{errorMessage(deletion.error)}</p>}
+            <DialogFooter>
+              <Button ref={cancelDelete} variant="outline" disabled={deletion.isPending} onClick={() => setPhotoToDelete(undefined)}>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={deletion.isPending}
+                onClick={() => photoToDelete && deletion.mutate(photoToDelete)}
+              >
+                {deletion.isPending ? "Deleting…" : "Delete photo"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </DialogContent>
     </Dialog>
   );
