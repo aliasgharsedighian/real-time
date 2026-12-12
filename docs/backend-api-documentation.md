@@ -273,9 +273,14 @@ bearer token. Descriptors are `{ id, kind }`, where `kind` is `STICKER` or `GIF`
 
 - `GET /` returns the caller's saved descriptors, newest first. Clients merge
   these with their built-in and published catalogs.
-- `GET /catalog` returns the published descriptors to any signed-in app
-  account, newest first. It contains up to 200 animations and excludes
-  personal uploads and saved entries.
+- `GET /catalog` returns up to 200 published descriptors, newest first,
+  excluding entries that the caller hid from their picker.
+- `DELETE /catalog/:id` hides an admin-published animation from the
+  caller's picker across sessions and removes any saved entry for it from
+  that account. It is safe to repeat and returns HTTP 204. Invalid UUIDs,
+  including built-in IDs, return 400. A UUID that does not identify an
+  admin-uploaded animation returns 404. Other accounts keep their existing
+  catalogs and chat participants retain access through visible messages.
 - `POST /upload/:kind` accepts a single multipart `file` and returns a descriptor
   with HTTP 201. For stickers, use a vector-only TGS, a VP8/VP9 WebM or a WebP.
   Stickers support up to six seconds. TGS must fit 512×512 and 256 KiB compressed.
@@ -285,8 +290,10 @@ bearer token. Descriptors are `{ id, kind }`, where `kind` is `STICKER` or `GIF`
   new upload immediately. HTTP 400 covers invalid media and 413 covers file
   or upload storage limits. The custom upload budget is 64 MiB per uploader.
 - `PUT /messages/:messageId` saves a custom animation from a visible message
-  and returns its descriptor with HTTP 200. It is safe to repeat and returns
-  404 for an unavailable source, or 413 when the library holds 200 animations.
+  and returns its descriptor with HTTP 200. A successful save also restores
+  the animation to the caller's picker if previously hidden. It is safe to
+  repeat and returns 404 for an unavailable source, or 413 when the library
+  holds 200 animations.
 - `DELETE /:id` removes the caller's saved entry and returns HTTP 204, including
   when the entry is already absent. Other libraries and chat messages retain
   their references.

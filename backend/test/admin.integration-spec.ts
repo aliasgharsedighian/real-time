@@ -289,7 +289,26 @@ describe('admin phase one over HTTP and PostgreSQL', () => {
 
     const chatService = app.get(ChatService);
     const sendSticker = () => chatService.createMessage(chat, bob, '', undefined, undefined, undefined, published.id);
-    await expect(sendSticker()).resolves.toMatchObject({ customAnimationId: published.id, content: 'Sticker' });
+    const sentSticker = await sendSticker();
+    expect(sentSticker).toMatchObject({ customAnimationId: published.id, content: 'Sticker' });
+
+    const hide = (id: string) => http.delete(catalog + '/' + id).auth(token, { type: 'bearer' });
+    const saveSticker = () => http.put(animations + '/messages/' + sentSticker.id).auth(token, { type: 'bearer' });
+    await hide('mac-sticker-1').expect(400);
+    await hide('sample-gif').expect(400);
+    await hide(personal.id).expect(404);
+    await saveSticker().expect(200, descriptor);
+    await hide(published.id).expect(204);
+    await hide(published.id).expect(204);
+    const freshToken = (await app.get(AuthTokenService).signToken(alice)).accessToken;
+    await http.get(catalog).auth(freshToken, { type: 'bearer' }).expect(200, []);
+    await http.get(animations).auth(freshToken, { type: 'bearer' }).expect(200, []);
+    await http.get(catalog).auth(stranger, { type: 'bearer' }).expect(200, [descriptor]);
+    await http.get(adminAnimations).auth(root, { type: 'bearer' }).expect(200, [published]);
+    await http.get(content).auth(freshToken, { type: 'bearer' }).expect(200);
+    await saveSticker().expect(200, descriptor);
+    await http.get(catalog).auth(token, { type: 'bearer' }).expect(200, [descriptor]);
+
     await http.delete(adminAnimations + '/' + published.id).auth(root, { type: 'bearer' }).expect(204);
     await http.get(catalog).auth(stranger, { type: 'bearer' }).expect(200, []);
     await expect(sendSticker()).rejects.toThrow('Unknown chat animation.');
@@ -409,6 +428,9 @@ describe('admin phase one over HTTP and PostgreSQL', () => {
       staff: [],
     });
     const ticketRoutes = openapi.body.paths['/api/v1/support/tickets'];
+    const hideRoute = openapi.body.paths[catalog + '/{id}'].delete;
+    expect(hideRoute.security).toContainEqual({ bearer: [] });
+    expect(hideRoute.responses['204'].content).toBeUndefined();
     expect(ticketRoutes.post.security).toContainEqual({ bearer: [] });
     expect(ticketRoutes.post.requestBody.content['multipart/form-data']).toBeDefined();
     expect(openapi.body.paths[prefix + 'tickets/{id}/messages/{messageId}/image'].get.security)

@@ -28,9 +28,17 @@ export class ChatAnimationsController {
   }
 
   @Get('catalog')
-  @DocumentEndpoint('List published stickers and GIFs', 200, array(ref('ChatAnimation')), [], { noStore: true })
-  catalog() {
-    return this.animations.listPublished();
+  @DocumentEndpoint('List published stickers and GIFs visible in the caller’s picker', 200, array(ref('ChatAnimation')), [], { noStore: true })
+  catalog(@GetUser() user: { id: number }) {
+    return this.animations.listPublished(user.id);
+  }
+
+  @Delete('catalog/:id')
+  @HttpCode(204)
+  @ApiParam({ name: 'id', schema: uuid })
+  @DocumentEndpoint('Hide a catalog animation from the caller’s picker', 204, undefined, [400, 404], { noStore: true })
+  async hidePublished(@Param('id', ParseUUIDPipe) id: string, @GetUser() user: { id: number }) {
+    await this.animations.hidePublished(user.id, id);
   }
 
   @Post('upload/:kind')
@@ -49,7 +57,7 @@ export class ChatAnimationsController {
 
   @Put('messages/:messageId')
   @ApiParam({ name: 'messageId', schema: integer })
-  @DocumentEndpoint('Save a visible custom animation to the caller’s library', 200, ref('ChatAnimation'), [404, 413], { noStore: true })
+  @DocumentEndpoint('Save a visible custom animation and restore it if hidden from the picker', 200, ref('ChatAnimation'), [404, 413], { noStore: true })
   save(
     @Param('messageId', ParseIntPipe) messageId: number,
     @GetUser() user: { id: number },

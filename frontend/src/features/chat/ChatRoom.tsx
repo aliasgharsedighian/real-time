@@ -3,8 +3,8 @@ import { locationMessage, readLocation, type Point } from "./location/coordinate
 import { MessageAttachmentList } from "./components/MessageAttachmentList";
 import { ChatAnimationVideo } from "./components/ChatAnimationVideo";
 import { AppleEmojiText, containsEmoji } from "./components/AppleEmojiText";
-import { getMessageAnimation, type AnimationKind } from "./chat-animations";
-import { animationLibraryKey, removeSavedAnimation, saveAnimation, uploadAnimation, useAnimationCatalog, useSavedAnimations } from "./animation-api";
+import { getMessageAnimation, type AnimationKind, type ChatAnimation } from "./chat-animations";
+import { animationCatalogKey, animationLibraryKey, hidePublishedAnimation, removeSavedAnimation, saveAnimation, uploadAnimation, useAnimationCatalog, useSavedAnimations } from "./animation-api";
 import { renderMessageActivity } from "./components/MessageActivity";
 import { ReactionChips } from "./components/ReactionPicker";
 import { MessageReaders } from "./components/MessageReaders";
@@ -879,10 +879,17 @@ export function ChatRoom({
     }
   }
 
-  async function changeSavedAnimation(label: string, action: () => Promise<unknown>) {
+  async function changeSavedAnimation(label: string, action: () => Promise<unknown>, hiddenId?: string) {
     try {
       await action();
-      void cache.invalidateQueries({ queryKey: animationLibraryKey(identity) });
+      const queryKeys = [animationLibraryKey(identity), animationCatalogKey(identity)];
+      if (hiddenId) await Promise.all(queryKeys.map((queryKey) => cache.cancelQueries({ queryKey })));
+      for (const queryKey of queryKeys) {
+        if (hiddenId) {
+          cache.setQueryData<ChatAnimation[]>(queryKey, (items) => items?.filter(({ id }) => id !== hiddenId));
+        }
+        void cache.invalidateQueries({ queryKey });
+      }
       toast.success(label);
     } catch (error) {
       toast.error(errorMessage(error));
@@ -1751,6 +1758,11 @@ export function ChatRoom({
                         published={animationCatalog.data ?? []}
                         catalogError={animationCatalog.isError}
                         reloadCatalog={() => void animationCatalog.refetch()}
+                        onHidePublished={(animation) => void changeSavedAnimation(
+                          animation.kind === "sticker" ? "Sticker hidden from your picker" : "GIF hidden from your picker",
+                          () => hidePublishedAnimation(animation.id),
+                          animation.id,
+                        )}
                         onRemoveSaved={(animation) => void changeSavedAnimation(
                           animation.kind === "sticker" ? "Removed from saved stickers" : "Removed from saved GIFs",
                           () => removeSavedAnimation(animation.id),

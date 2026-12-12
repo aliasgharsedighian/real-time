@@ -79,6 +79,7 @@ vi.mock("./api", () => ({
 }));
 vi.mock("./hooks/use-inbox-typing", () => ({ useInboxTyping: () => [] }));
 vi.mock("./animation-api", () => ({
+  animationCatalogKey: (identity?: string) => ["animation-catalog", identity],
   animationLibraryKey: (identity?: string) => ["saved-animations", identity],
   useSavedAnimations: () => ({ data: [], isError: false, refetch: vi.fn() }),
   useAnimationCatalog: () => ({ data: [], isError: false, refetch: vi.fn() }),

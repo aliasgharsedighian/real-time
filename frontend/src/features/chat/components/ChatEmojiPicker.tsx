@@ -19,7 +19,7 @@ const animationTabs = [
 
 export default function ChatEmojiPicker({
   onSelect, onSendAnimation, onUpload, onRemoveSaved, saved, savedError, reloadSaved, animationDisabled,
-  published, catalogError, reloadCatalog,
+  published, catalogError, reloadCatalog, onHidePublished,
 }: {
   onSelect: (emoji: string) => void;
   onSendAnimation: (id: string) => void;
@@ -31,6 +31,7 @@ export default function ChatEmojiPicker({
   published: ChatAnimation[];
   catalogError: boolean;
   reloadCatalog: () => void;
+  onHidePublished: (animation: ChatAnimation) => void;
   animationDisabled: boolean;
 }) {
   const { theme } = useTheme();
@@ -90,29 +91,32 @@ export default function ChatEmojiPicker({
             </button>
           )}
           <div className={value === "sticker" ? "grid grid-cols-4 gap-2" : "grid grid-cols-2 gap-2"}>
-            {animations.filter((animation) => animation.kind === value).map((animation) => (
-              <div className="relative min-w-0" key={animation.id}>
-                <button
-                  type="button"
-                  aria-label={`Send ${animation.label}`}
-                  disabled={animationDisabled}
-                  onClick={() => onSendAnimation(animation.id)}
-                  className={`block w-full overflow-hidden rounded-lg border border-transparent hover:bg-accent focus-visible:border-ring focus-visible:outline-none disabled:opacity-60 ${value === "sticker" ? "aspect-square" : "aspect-video bg-black"}`}
-                >
-                  <ChatAnimationVideo animation={animation} preview />
-                </button>
-                {savedIds.has(animation.id) && (
+            {animations.filter((animation) => animation.kind === value).map((animation) => {
+              const isPublished = publishedIds.has(animation.id);
+              return (
+                <div className="relative min-w-0" key={animation.id}>
                   <button
                     type="button"
-                    aria-label={`Remove saved ${singular}`}
-                    onClick={() => onRemoveSaved(animation)}
-                    className="absolute top-0 right-0 grid size-8 place-items-center rounded-full bg-background/85 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label={`Send ${animation.label}`}
+                    disabled={animationDisabled}
+                    onClick={() => onSendAnimation(animation.id)}
+                    className={`block w-full overflow-hidden rounded-lg border border-transparent hover:bg-accent focus-visible:border-ring focus-visible:outline-none disabled:opacity-60 ${value === "sticker" ? "aspect-square" : "aspect-video bg-black"}`}
                   >
-                    <X className="size-4" />
+                    <ChatAnimationVideo animation={animation} preview />
                   </button>
-                )}
-              </div>
-            ))}
+                  {(isPublished || savedIds.has(animation.id)) && (
+                    <button
+                      type="button"
+                      aria-label={isPublished ? `Hide ${singular} from your picker` : `Remove saved ${singular}`}
+                      onClick={() => (isPublished ? onHidePublished : onRemoveSaved)(animation)}
+                      className="absolute top-0 right-0 grid size-8 place-items-center rounded-full bg-background/85 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </Tabs.Content>
       ))}

@@ -52,11 +52,26 @@ export class ChatAnimationsService implements OnModuleInit, OnModuleDestroy {
     return rows.map(({ animation }) => animation);
   }
 
-  listPublished() {
+  listPublished(userId: number) {
     return this.prisma.chatAnimation.findMany({
-      where: publishedAnimations,
+      where: { ...publishedAnimations, hiddenBy: { none: { userId } } },
       orderBy: [...catalogOrder],
       select: descriptor,
+    });
+  }
+
+  async hidePublished(userId: number, animationId: string) {
+    await this.prisma.$transaction(async (tx) => {
+      await lockActiveAccount(tx, userId);
+      const animation = await tx.chatAnimation.findFirst({
+        where: { id: animationId, catalogName: { not: null } },
+        select: { id: true },
+      });
+      if (!animation || !(await lockAnimation(tx, animationId)))
+        throw new NotFoundException('Public animation unavailable.');
+      const key = { userId, animationId };
+      await tx.hiddenChatAnimation.createMany({ data: key, skipDuplicates: true });
+      await tx.savedChatAnimation.deleteMany({ where: key });
     });
   }
 
@@ -106,6 +121,7 @@ export class ChatAnimationsService implements OnModuleInit, OnModuleDestroy {
       if (!(await lockAnimation(tx, asset.id)))
         throw new NotFoundException('Animation unavailable.');
       const key = { userId, animationId: asset.id };
+      await tx.hiddenChatAnimation.deleteMany({ where: key });
       if (await tx.savedChatAnimation.findUnique({ where: { userId_animationId: key } }))
         return asset;
       if (await tx.savedChatAnimation.count({ where: { userId } }) >= libraryLimit)

@@ -8,6 +8,7 @@ type AnimationDescriptor = { id: string; kind: "STICKER" | "GIF" };
 const path = "realtime/animations";
 
 export const animationLibraryKey = (identity?: string) => ["saved-animations", identity];
+export const animationCatalogKey = (identity?: string) => ["animation-catalog", identity];
 
 async function fetchAnimations(resource: string, signal: AbortSignal) {
   const { data } = await api.get<AnimationDescriptor[]>(resource, { signal });
@@ -24,7 +25,7 @@ export function useSavedAnimations(identity: string | undefined, enabled: boolea
 
 export function useAnimationCatalog(identity: string | undefined, enabled: boolean) {
   return useQuery({
-    queryKey: ["animation-catalog", identity],
+    queryKey: animationCatalogKey(identity),
     enabled: !!identity && enabled,
     queryFn: ({ signal }) => fetchAnimations(`${path}/catalog`, signal),
     refetchInterval: enabled ? 30_000 : false,
@@ -62,4 +63,8 @@ export async function saveAnimation(messageId: number) {
 
 export async function removeSavedAnimation(id: string) {
   await api.delete(`${path}/${id}`);
+}
+
+export async function hidePublishedAnimation(id: string) {
+  await api.delete(`${path}/catalog/${id}`);
 }
