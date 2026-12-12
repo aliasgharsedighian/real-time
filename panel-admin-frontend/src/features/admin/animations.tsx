@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import type { ApiRequest } from "./admin-api";
 import { date, ErrorMessage, Field, Form, inputStyle, Loading, Panel, useAdminQuery } from "./admin-ui";
+import { AnimationPreview } from "./animation-preview";
 
 type PublishedAnimation = { id: string; kind: "STICKER" | "GIF"; catalogName: string; createdAt: string };
 const maxFileBytes = 8 * 1024 * 1024;
@@ -71,11 +72,14 @@ export function AnimationsPage({ api }: { api: ApiRequest }) {
       {!!catalog.data?.length && <ul className="divide-y">
         {catalog.data.map((animation) => (
           <li key={animation.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-            <div className="min-w-0">
-              <p className="break-all font-medium">{animation.catalogName}</p>
-              <p className="text-sm text-muted-foreground">
-                {animation.kind === "STICKER" ? "Sticker" : "GIF"} · {date(animation.createdAt)}
-              </p>
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <AnimationPreview id={animation.id} />
+              <div className="min-w-0">
+                <p className="break-all font-medium">{animation.catalogName}</p>
+                <p className="text-sm text-muted-foreground">
+                  {animation.kind === "STICKER" ? "Sticker" : "GIF"} · {date(animation.createdAt)}
+                </p>
+              </div>
             </div>
             <Button type="button" variant="outline" aria-label={`Unpublish ${animation.catalogName}`}
               disabled={!!removing} onClick={() => void unpublish(animation)}>

@@ -314,6 +314,10 @@ Staff routes under `/api/v1/admin/animations` require a staff bearer token and
 
 - `GET /` returns published records `{ id, kind, catalogName, createdAt }`,
   newest first. The admin-only display name comes from the upload filename.
+- `GET /:id/preview` returns a static `image/png` for GIFs and raster stickers,
+  or validated `application/x-tgsticker` data so the panel can display a fixed
+  vector frame. It returns 400 for an invalid UUID, 404 for an unpublished or
+  missing entry, 429 for excessive requests and 503 if frame extraction fails.
 - `POST /upload/:kind` takes lowercase `sticker` or `gif` and one multipart
   `file` with the same format, size and processing limits as personal uploads.
   It publishes on success and returns the staff record with HTTP 201.

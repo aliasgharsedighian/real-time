@@ -1,15 +1,17 @@
 import {
   Controller, Delete, Get, HttpCode, Param, ParseEnumPipe, ParseUUIDPipe,
-  PayloadTooLargeException, Post, UploadedFile, UseInterceptors,
+  NotFoundException, PayloadTooLargeException, Post, Res, ServiceUnavailableException,
+  UploadedFile, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiParam, ApiTags } from '@nestjs/swagger';
+import { ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ChatAnimationKind } from '@prisma/client';
+import type { Response } from 'express';
 import { DocumentEndpoint, DocumentUpload } from '../../documentation/http';
 import { array, ref, uuid } from '../../documentation/schemas';
 import { PrismaService } from '../../libs/db/prisma/prisma.service';
-import { maxAnimationBytes, prepareAnimation } from '../chat-animations/animation-upload';
+import { maxAnimationBytes, prepareAnimation, renderAnimationPreview } from '../chat-animations/animation-upload';
 import { catalogOrder, publishedAnimations } from '../chat-animations/chat-animations.service';
 import { Staff, StaffOnly, type StaffIdentity } from './admin-access';
 import { audit } from './admin-write';
@@ -32,6 +34,34 @@ export class AdminAnimationsController {
       orderBy: [...catalogOrder],
       select: item,
     });
+  }
+
+  @Get(':id/preview')
+  @StaffOnly('animations.manage')
+  @Throttle({ default: { limit: 240, ttl: 120_000 } })
+  @ApiParam({ name: 'id', schema: uuid })
+  @DocumentEndpoint('Read a still preview of a published sticker or GIF', 200, undefined, [400, 403, 404, 503], { noStore: true })
+  @ApiResponse({
+    status: 200,
+    description: 'Static PNG or validated TGS vector data for rendering a fixed frame',
+    content: Object.fromEntries(['image/png', 'application/x-tgsticker'].map((mime) => [
+      mime, { schema: { type: 'string', format: 'binary' } },
+    ])),
+  })
+  async preview(@Param('id', ParseUUIDPipe) id: string, @Res() response: Response) {
+    const asset = await this.prisma.chatAnimation.findFirst({
+      where: { id, ...publishedAnimations },
+      select: { data: true, mimeType: true },
+    });
+    if (!asset) throw new NotFoundException('Public animation unavailable.');
+    const frame = await renderAnimationPreview(Buffer.from(asset.data), asset.mimeType).catch((cause) => {
+      throw new ServiceUnavailableException('Animation preview is unavailable.', { cause });
+    });
+    response.set({
+      'Content-Type': frame.mimeType,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    }).send(frame.data);
   }
 
   @Post('upload/:kind')

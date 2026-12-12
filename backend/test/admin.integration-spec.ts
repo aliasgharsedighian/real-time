@@ -275,6 +275,12 @@ describe('admin phase one over HTTP and PostgreSQL', () => {
     const descriptor = { id: published.id, kind: 'STICKER' };
     expect(published).toMatchObject({ ...descriptor, catalogName: 'celebration.webp' });
     await http.get(adminAnimations).auth(root, { type: 'bearer' }).expect(200, [published]);
+    const preview = adminAnimations + '/' + published.id + '/preview';
+    await http.get(preview).auth(support, { type: 'bearer' }).expect(403);
+    await http.get(preview).auth(token, { type: 'bearer' }).expect(401);
+    const still = await http.get(preview).auth(root, { type: 'bearer' }).expect(200)
+      .expect('Content-Type', /image\/png/);
+    expect(await sharp(still.body).metadata()).toMatchObject({ format: 'png', width: 8, height: 6 });
     await http.get(catalog).expect(401);
     const content = animations + '/' + published.id + '/content';
     for (const credential of [token, stranger]) {
@@ -310,6 +316,7 @@ describe('admin phase one over HTTP and PostgreSQL', () => {
     await http.get(catalog).auth(token, { type: 'bearer' }).expect(200, [descriptor]);
 
     await http.delete(adminAnimations + '/' + published.id).auth(root, { type: 'bearer' }).expect(204);
+    await http.get(preview).auth(root, { type: 'bearer' }).expect(404);
     await http.get(catalog).auth(stranger, { type: 'bearer' }).expect(200, []);
     await expect(sendSticker()).rejects.toThrow('Unknown chat animation.');
     await http.get(content).auth(token, { type: 'bearer' }).expect(200);

@@ -143,6 +143,34 @@ async function encodeClip(data: Buffer, format: string, isSticker: boolean) {
   }
 }
 
+export async function renderAnimationPreview(data: Buffer, mimeType: string) {
+  if (mimeType === 'application/x-tgsticker') return { data, mimeType };
+  if (mimeType === 'image/webp') {
+    const { pages = 1 } = await sharp(data).metadata();
+    const frame = await sharp(data, { page: Math.floor(pages / 2) })
+      .resize(128, 128, { fit: 'inside', withoutEnlargement: true })
+      .png().timeout({ seconds: 5 }).toBuffer();
+    return { data: frame, mimeType: 'image/png' };
+  }
+  if (mimeType !== 'video/mp4') throw new Error('Unsupported preview media');
+
+  const dir = await mkdtemp(join(tmpdir(), 'batgram-animation-preview-'));
+  try {
+    const input = join(dir, 'animation.mp4');
+    await writeFile(input, data);
+    const { stdout } = await run(process.env.FFMPEG_PATH || ffmpegPath || 'ffmpeg', [
+      '-nostdin', '-v', 'error', '-protocol_whitelist', 'file,pipe',
+      '-threads', '1', '-f', 'mov', '-i', input, '-map', '0:v:0',
+      '-filter_threads', '1', '-vf', 'thumbnail=12,scale=128:128:force_original_aspect_ratio=decrease',
+      '-frames:v', '1', '-c:v', 'png', '-threads', '1', '-f', 'image2pipe', 'pipe:1',
+    ], { encoding: 'buffer', timeout: 5_000, maxBuffer: 128 * 1024 });
+    if (!stdout.length) throw new Error('Missing video preview frame');
+    return { data: stdout, mimeType: 'image/png' };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 export async function prepareAnimation(file: Express.Multer.File | undefined, kind: ChatAnimationKind) {
   if (!file?.buffer.length)
     throw new BadRequestException('Choose a non-empty animation.');
