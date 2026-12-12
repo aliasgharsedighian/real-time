@@ -276,7 +276,17 @@ describe("application routes", () => {
     const current = await screen.findByLabelText("Current password");
     expect(router.state.location.pathname).toBe("/dashboard/settings/change-password");
     fireEvent.change(current, { target: { value: "old-password" } });
-    fireEvent.change(screen.getByLabelText("New password", { exact: true }), { target: { value: "changed-password" } });
+    const newPassword = screen.getByLabelText("New password", { exact: true });
+    expect(screen.getAllByRole("button", { name: "Show password" })).toHaveLength(3);
+    expect(current.getAttribute("type")).toBe("password");
+    fireEvent.click(screen.getAllByRole("button", { name: "Show password" })[0]);
+    expect(current.getAttribute("type")).toBe("text");
+    expect(newPassword.getAttribute("type")).toBe("password");
+    expect(changePassword).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(current.getAttribute("type")).toBe("password");
+    expect((current as HTMLInputElement).value).toBe("old-password");
+    fireEvent.change(newPassword, { target: { value: "changed-password" } });
     fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "changed-password" } });
     fireEvent.click(screen.getByRole("button", { name: "Change password" }));
     expect(await screen.findByText("Password changed.")).toBeTruthy();
