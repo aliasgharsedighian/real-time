@@ -53,7 +53,12 @@ export const usePlayback = () => useContext(VoiceContext);
 
 export function VoicePlaybackProvider({ children }: { children: ReactNode }) {
   const request = useRef<AbortController>(null);
-  const player = useRef<{ audio: HTMLAudioElement; url: string }>(null);
+  const player = useRef<{
+    audio: HTMLAudioElement;
+    url: string;
+    restart?: () => void;
+    failed?: boolean;
+  }>(null);
   const musicCache = useRef(new Map<string, Blob>());
   const [current, setCurrent] = useState<Playback | null>(null);
   const [speedIndex, setSpeedIndex] = useState(0);
@@ -106,11 +111,19 @@ export function VoicePlaybackProvider({ children }: { children: ReactNode }) {
 
   const fail = useCallback(
     (audio: HTMLAudioElement, track: VoiceTrack) => {
-      if (player.current?.audio !== audio) return;
-      stop();
-      toast.error(
-        track.music ? "Unable to play music." : "Unable to play voice message.",
-      );
+      const active = player.current;
+      if (active?.audio !== audio || active.failed) return;
+      if (active.restart) {
+        active.failed = true;
+        audio.pause();
+        setCurrent((value) => value?.track === track
+          ? { ...value, playing: false, elapsed: audio.currentTime, ended: false }
+          : value);
+        toast.error("Unable to play music. Tap play to retry.");
+      } else {
+        stop();
+        toast.error("Unable to play voice message.");
+      }
     },
     [stop],
   );
@@ -144,7 +157,11 @@ export function VoicePlaybackProvider({ children }: { children: ReactNode }) {
         // The dashboard owns this URL even after the message bubble unmounts.
         const url = URL.createObjectURL(blob);
         const audio = new Audio(url);
-        player.current = { audio, url };
+        player.current = {
+          audio,
+          url,
+          restart: track.music ? () => createPlayer(audio.currentTime, true) : undefined,
+        };
         audio.playbackRate = track.music ? 1 : speed;
         if (position > 0) audio.currentTime = position;
 
@@ -178,8 +195,10 @@ export function VoicePlaybackProvider({ children }: { children: ReactNode }) {
         };
         audio.onerror = () => {
           if (player.current?.audio !== audio) return;
-          if (track.music && canRetry && audio.error?.code === MediaError.MEDIA_ERR_DECODE) {
-            // A fresh audio element can recover from a transient renderer failure.
+          const code = audio.error?.code;
+          if (track.music && canRetry &&
+            (code === MediaError.MEDIA_ERR_NETWORK || code === MediaError.MEDIA_ERR_DECODE)) {
+            // Restart from the same downloaded Blob after a transient media error.
             createPlayer(audio.currentTime, false);
           } else {
             fail(audio, track);
@@ -246,14 +265,16 @@ export function VoicePlaybackProvider({ children }: { children: ReactNode }) {
 
   const toggle = useCallback(() => {
     if (!current || current.loading) return;
-    const audio = player.current?.audio;
-    if (!audio) {
+    const active = player.current;
+    if (!active) {
       const music = current.track.music;
       if (music) startMusic(music.chatId, music.file);
-    } else if (audio.paused) {
-      play(audio, current.track);
+    } else if (active.failed) {
+      active.restart?.();
+    } else if (active.audio.paused) {
+      play(active.audio, current.track);
     } else {
-      audio.pause();
+      active.audio.pause();
     }
   }, [current, play, startMusic]);
 

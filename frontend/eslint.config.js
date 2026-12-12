@@ -21,4 +21,13 @@ export default tseslint.config(
     plugins: { "react-hooks": hooks },
     rules: { ...hooks.configs.recommended.rules },
   },
+  {
+    files: ["src/**/*.tsx"],
+    rules: {
+      "no-restricted-syntax": ["error", {
+        selector: "JSXOpeningElement[name.type='JSXIdentifier'][name.name='select']",
+        message: "Use Select from @/shared/ui/select for consistent styling and keyboard behavior.",
+      }],
+    },
+  },
 );

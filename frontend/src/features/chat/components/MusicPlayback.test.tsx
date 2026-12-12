@@ -279,7 +279,7 @@ it("reuses received audio when the browser requires a second Play tap", async ()
   expect(fetchFileBlob).toHaveBeenCalledTimes(1);
 });
 
-it("retries a music renderer failure once from the same downloaded file and position", async () => {
+it.each([2, 3])("recovers from a media error (%s) using the same downloaded file and position", async (code) => {
   const file = track("renderer-retry", "Evening");
   const blob = new Blob(["music"], { type: "audio/mp4" });
   vi.mocked(fetchFileBlob).mockClear();
@@ -289,7 +289,7 @@ it("retries a music renderer failure once from the same downloaded file and posi
     createObjectURL,
     revokeObjectURL: vi.fn(),
   }));
-  vi.stubGlobal("MediaError", { MEDIA_ERR_DECODE: 3 });
+  vi.stubGlobal("MediaError", { MEDIA_ERR_NETWORK: 2, MEDIA_ERR_DECODE: 3 });
   const players: FakeAudio[] = [];
   class FakeAudio {
     paused = true;
@@ -308,13 +308,20 @@ it("retries a music renderer failure once from the same downloaded file and posi
   vi.stubGlobal("Audio", FakeAudio);
   const showError = vi.spyOn(toast, "error");
   try {
-    render(<VoicePlaybackProvider><MusicMessage file={file} chatId={7} /></VoicePlaybackProvider>);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <VoicePlaybackProvider>
+          <MusicPlaybackBar realtime={false} />
+          <MusicMessage file={file} chatId={7} />
+        </VoicePlaybackProvider>
+      </QueryClientProvider>,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Play Evening" }));
     await screen.findByRole("button", { name: "Pause Evening" });
 
     const [original] = players;
     original.currentTime = 12;
-    original.error = { code: 3 };
+    original.error = { code };
     act(() => original.onerror?.());
     expect(players).toHaveLength(2);
     expect(players[1].currentTime).toBe(12);
@@ -323,11 +330,15 @@ it("retries a music renderer failure once from the same downloaded file and posi
     expect(createObjectURL.mock.calls).toEqual([[blob], [blob]]);
     expect(showError).not.toHaveBeenCalled();
 
-    players[1].error = { code: 3 };
+    players[1].error = { code };
     act(() => players[1].onerror?.());
     expect(players).toHaveLength(2);
-    expect(screen.getByRole("button", { name: "Play Evening" })).toBeTruthy();
-    expect(showError).toHaveBeenCalledWith("Unable to play music.");
+    expect(screen.getByRole("region", { name: "Music player" })).toBeTruthy();
+    expect(showError).toHaveBeenCalledWith("Unable to play music. Tap play to retry.");
+    fireEvent.click(screen.getByRole("button", { name: "Play music" }));
+    await screen.findByRole("button", { name: "Pause music" });
+    expect(players[2].currentTime).toBe(12);
+    expect(fetchFileBlob).toHaveBeenCalledTimes(1);
   } finally {
     showError.mockRestore();
   }

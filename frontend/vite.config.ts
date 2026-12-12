@@ -117,5 +117,10 @@ export default defineConfig({
       },
     },
   },
-  server: { strictPort: true },
+  server: {
+    strictPort: true,
+    hmr: false,
+    // The Vite client reloads the document when its development socket drops.
+    ws: false,
+  },
 });

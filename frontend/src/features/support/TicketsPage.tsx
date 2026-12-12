@@ -7,10 +7,17 @@ import { useSessionStore } from "@/features/auth/session-store";
 import { errorMessage } from "@/shared/lib/api";
 import { useConnectionWait } from "@/shared/lib/connection";
 import { Button } from "@/shared/ui/button";
+import { Select } from "@/shared/ui/select";
 import {
   createTicket, listTickets, replyToTicket, statusLabels, ticketDetail, ticketImage,
   ticketsKey, topics, type Ticket, type TicketMessage, type Topic,
 } from "./api";
+
+const subjectPlaceholder = "Select a subject";
+const subjectOptions = [
+  { value: "" as const, label: subjectPlaceholder },
+  ...(Object.keys(topics) as Topic[]).map((value) => ({ value, label: topics[value] })),
+];
 
 const statusClass = {
   open: "border-brand/30 text-brand",
@@ -91,14 +98,8 @@ function TicketList() {
           <h2 className="mb-4 text-lg font-semibold">New ticket</h2>
           <form onSubmit={submit}>
             <fieldset disabled={creation.isPending} className="space-y-4">
-              <label className="grid gap-2 text-sm font-medium">
-                Subject
-                <select required value={topic} onChange={(event) => setTopic(event.target.value as Topic | "")}
-                  className="min-h-11 rounded-lg border border-input bg-background px-3 text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-                  <option value="">Select a subject</option>
-                  {Object.entries(topics).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-                </select>
-              </label>
+              <Select label="Subject" options={subjectOptions} value={topic} onValueChange={setTopic}
+                placeholder={subjectPlaceholder} required disabled={creation.isPending} />
               <label className="grid gap-2 text-sm font-medium">
                 Description
                 <textarea className={textareaClass} required maxLength={4000} rows={5} value={description} onChange={(event) => setDescription(event.target.value)}
