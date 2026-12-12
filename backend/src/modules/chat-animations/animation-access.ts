@@ -27,7 +27,7 @@ export async function resolveAnimation(
     throw new BadRequestException('Unknown chat animation.');
 
   const asset = await tx.chatAnimation.findFirst({
-    where: { id, OR: [{ ownerId: userId }, { savedBy: { some: { userId } } }] },
+    where: { id, OR: [{ published: true }, { ownerId: userId }, { savedBy: { some: { userId } } }] },
     select: { id: true, kind: true },
   });
   if (!asset || !(await lockAnimation(tx, asset.id)))

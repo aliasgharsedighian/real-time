@@ -19,6 +19,7 @@ const animationTabs = [
 
 export default function ChatEmojiPicker({
   onSelect, onSendAnimation, onUpload, onRemoveSaved, saved, savedError, reloadSaved, animationDisabled,
+  published, catalogError, reloadCatalog,
 }: {
   onSelect: (emoji: string) => void;
   onSendAnimation: (id: string) => void;
@@ -27,9 +28,15 @@ export default function ChatEmojiPicker({
   saved: ChatAnimation[];
   savedError: boolean;
   reloadSaved: () => void;
+  published: ChatAnimation[];
+  catalogError: boolean;
+  reloadCatalog: () => void;
   animationDisabled: boolean;
 }) {
   const { theme } = useTheme();
+  const savedIds = new Set(saved.map(({ id }) => id));
+  const publishedIds = new Set(published.map(({ id }) => id));
+  const animations = [...chatAnimations, ...published, ...saved.filter(({ id }) => !publishedIds.has(id))];
   return (
     <Tabs.Root defaultValue="emoji" className="flex h-[min(26rem,var(--radix-popover-content-available-height,26rem))] flex-col overflow-hidden">
       <Tabs.List aria-label="Chat media" className="grid shrink-0 grid-cols-3 border-b">
@@ -77,8 +84,13 @@ export default function ChatEmojiPicker({
               Retry loading saved {value === "sticker" ? "stickers" : "GIFs"}
             </button>
           )}
+          {catalogError && (
+            <button type="button" className="mb-2 block text-sm text-brand underline" onClick={reloadCatalog}>
+              Retry loading public {value === "sticker" ? "stickers" : "GIFs"}
+            </button>
+          )}
           <div className={value === "sticker" ? "grid grid-cols-4 gap-2" : "grid grid-cols-2 gap-2"}>
-            {[...chatAnimations, ...saved].filter((animation) => animation.kind === value).map((animation) => (
+            {animations.filter((animation) => animation.kind === value).map((animation) => (
               <div className="relative min-w-0" key={animation.id}>
                 <button
                   type="button"
@@ -89,7 +101,7 @@ export default function ChatEmojiPicker({
                 >
                   <ChatAnimationVideo animation={animation} preview />
                 </button>
-                {animation.source === "custom" && (
+                {savedIds.has(animation.id) && (
                   <button
                     type="button"
                     aria-label={`Remove saved ${singular}`}

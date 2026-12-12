@@ -27,6 +27,12 @@ export class ChatAnimationsController {
     return this.animations.list(user.id);
   }
 
+  @Get('catalog')
+  @DocumentEndpoint('List published stickers and GIFs', 200, array(ref('ChatAnimation')), [], { noStore: true })
+  catalog() {
+    return this.animations.listPublished();
+  }
+
   @Post('upload/:kind')
   @Throttle({ default: { limit: 8, ttl: 60_000 } })
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: maxAnimationBytes + 1, files: 1, fields: 0, parts: 2 } }))
@@ -62,7 +68,7 @@ export class ChatAnimationsController {
   @Get(':id/content')
   @Throttle({ default: { limit: 300, ttl: 120_000 } })
   @ApiParam({ name: 'id', schema: uuid })
-  @DocumentEndpoint('Read an owned, saved or visible custom animation', 200, undefined, [404, 429], { noStore: true })
+  @DocumentEndpoint('Read a published, owned, saved or visible custom animation', 200, undefined, [404, 429], { noStore: true })
   @ApiResponse({
     status: 200,
     description: 'Animation bytes',

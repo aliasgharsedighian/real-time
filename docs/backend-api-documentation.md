@@ -272,7 +272,10 @@ All routes below are under `/api/v1/realtime/animations` and require the app
 bearer token. Descriptors are `{ id, kind }`, where `kind` is `STICKER` or `GIF`.
 
 - `GET /` returns the caller's saved descriptors, newest first. Clients merge
-  these with their built-in catalog.
+  these with their built-in and published catalogs.
+- `GET /catalog` returns the published descriptors to any signed-in app
+  account, newest first. It contains up to 200 animations and excludes
+  personal uploads and saved entries.
 - `POST /upload/:kind` accepts a single multipart `file` and returns a descriptor
   with HTTP 201. For stickers, use a vector-only TGS, a VP8/VP9 WebM or a WebP.
   Stickers support up to six seconds. TGS must fit 512×512 and 256 KiB compressed.
@@ -288,14 +291,31 @@ bearer token. Descriptors are `{ id, kind }`, where `kind` is `STICKER` or `GIF`
   when the entry is already absent. Other libraries and chat messages retain
   their references.
 - `GET /:id/content` returns private binary data in `application/x-tgsticker`,
-  `image/webp` or `video/mp4` to an uploader, an account that saved the asset,
-  or a member who can see a message containing it. Other requests return 404.
+  `image/webp` or `video/mp4` to any signed-in account for published assets.
+  Non-published assets are available to their uploader, an account that saved
+  them, or a member who can see a message containing them. Other requests return 404.
 
-Uploads with no saved entries or messages are eligible for cleanup after 24
-hours. Full message and reply responses include nullable `animationId` and
+Non-published uploads with no saved entries or messages are eligible for
+cleanup 24 hours after upload. Full message and reply responses include nullable `animationId` and
 `customAnimationId`. Whole-message forwards preserve either identifier.
 `PATCH /api/v1/realtime/chats/:id/messages` returns 403 for edits to animation
 messages. Send using [`message:send`](../backend/src/documentation/socket-io.md#chat-animations).
+
+Staff routes under `/api/v1/admin/animations` require a staff bearer token and
+`animations.manage` or Super Admin access. Missing or invalid sessions return
+401 and missing permission returns 403.
+
+- `GET /` returns published records `{ id, kind, catalogName, createdAt }`,
+  newest first. The admin-only display name comes from the upload filename.
+- `POST /upload/:kind` takes lowercase `sticker` or `gif` and one multipart
+  `file` with the same format, size and processing limits as personal uploads.
+  It publishes on success and returns the staff record with HTTP 201.
+  Invalid inputs return 400, an oversized file or a full 200-item catalog
+  returns 413, rate-limited requests return 429, and unavailable processing
+  returns 503.
+- `DELETE /:id` unpublishes a UUID, returning HTTP 204 even when it is already
+  absent from the catalog. Existing messages and saved entries keep their
+  references and normal access rules. Publishing and unpublishing are audited.
 
 ## Attachment retention
 

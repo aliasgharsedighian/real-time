@@ -259,6 +259,8 @@ model ChatAnimation {
   ownerId Int?
   owner User? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   kind ChatAnimationKind
+  published Boolean @default(false)
+  catalogName String?
   mimeType String
   byteSize Int
   data Bytes
@@ -267,6 +269,7 @@ model ChatAnimation {
   savedBy SavedChatAnimation[]
 
   @@index([ownerId])
+  @@index([published, createdAt])
   @@index([createdAt])
 }
 

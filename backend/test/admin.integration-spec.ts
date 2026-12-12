@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request = require('supertest');
 import { AppModule } from '../src/app.module';
+import { ChatService } from '../src/gateway/chat/chat.service';
 import { setupApiDocumentation } from '../src/documentation/setup';
 import { PrismaService } from '../src/libs/db/prisma/prisma.service';
 import { AuthTokenService } from '../src/modules/auth/token.service';
@@ -259,6 +260,43 @@ describe('admin phase one over HTTP and PostgreSQL', () => {
     const chat = (await startChat(bob).expect(201)).body.data.id;
     expect((await startChat(bob).expect(201)).body.data.id).toBe(chat);
     await startChat(cara).expect(403);
+
+    const animations = '/api/v1/realtime/animations';
+    const catalog = animations + '/catalog';
+    const adminAnimations = prefix + 'animations';
+    const publish = (credential: string, file: Buffer) =>
+      http.post(adminAnimations + '/upload/sticker').auth(credential, { type: 'bearer' })
+        .attach('file', file, 'celebration.webp');
+    const sticker = await sharp(photo).webp().toBuffer();
+    await publish(support, sticker).expect(403);
+    await publish(token, sticker).expect(401);
+    await publish(root, Buffer.from('invalid')).expect(400);
+    const { body: published } = await publish(root, sticker).expect(201);
+    const descriptor = { id: published.id, kind: 'STICKER' };
+    expect(published).toMatchObject({ ...descriptor, catalogName: 'celebration.webp' });
+    await http.get(adminAnimations).auth(root, { type: 'bearer' }).expect(200, [published]);
+    await http.get(catalog).expect(401);
+    const content = animations + '/' + published.id + '/content';
+    for (const credential of [token, stranger]) {
+      await http.get(catalog).auth(credential, { type: 'bearer' }).expect(200, [descriptor]);
+      await http.get(content).auth(credential, { type: 'bearer' }).expect('Content-Type', /image\/webp/).expect(200);
+      await http.get(animations).auth(credential, { type: 'bearer' }).expect(200, []);
+    }
+    const { body: personal } = await http.post(animations + '/upload/STICKER')
+      .auth(token, { type: 'bearer' }).attach('file', sticker, 'personal.webp').expect(201);
+    await http.get(catalog).auth(stranger, { type: 'bearer' }).expect(200, [descriptor]);
+    await http.get(animations + '/' + personal.id + '/content').auth(stranger, { type: 'bearer' }).expect(404);
+
+    const chatService = app.get(ChatService);
+    const sendSticker = () => chatService.createMessage(chat, bob, '', undefined, undefined, undefined, published.id);
+    await expect(sendSticker()).resolves.toMatchObject({ customAnimationId: published.id, content: 'Sticker' });
+    await http.delete(adminAnimations + '/' + published.id).auth(root, { type: 'bearer' }).expect(204);
+    await http.get(catalog).auth(stranger, { type: 'bearer' }).expect(200, []);
+    await expect(sendSticker()).rejects.toThrow('Unknown chat animation.');
+    await http.get(content).auth(token, { type: 'bearer' }).expect(200);
+    const outsider = (await app.get(AuthTokenService).signToken(cara)).accessToken;
+    await http.get(content).auth(outsider, { type: 'bearer' }).expect(404);
+
     const privateMessage = await db.message.create({
       data: { chatId: chat, senderId: alice, content: 'private-test-marker' },
     });
@@ -349,7 +387,7 @@ describe('admin phase one over HTTP and PostgreSQL', () => {
     expect(
       (await db.user.findUniqueOrThrow({ where: { id: alice } })).email,
     ).toBeNull();
-    expect(await db.message.count({ where: { chatId: chat } })).toBe(1);
+    expect(await db.message.count({ where: { chatId: chat } })).toBe(2);
 
     await http
       .patch(prefix + 'staff/' + supporter.body.id)

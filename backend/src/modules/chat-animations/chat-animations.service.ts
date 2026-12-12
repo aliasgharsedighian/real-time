@@ -10,6 +10,8 @@ const day = 24 * 60 * 60 * 1000;
 const uploadBudget = 64 * 1024 * 1024;
 const libraryLimit = 200;
 const descriptor = { id: true, kind: true } as const;
+export const publishedAnimations = { published: true } as const;
+export const catalogOrder = [{ createdAt: 'desc' }, { id: 'asc' }] as const;
 const visibleInChat = (userId: number) => ({
   ...visibleMessages(userId),
   chat: { participants: { some: { userId, hidden: false } } },
@@ -25,6 +27,7 @@ export class ChatAnimationsService implements OnModuleInit, OnModuleDestroy {
   onModuleInit() {
     const cleanup = () => void this.prisma.chatAnimation.deleteMany({
       where: {
+        published: false,
         createdAt: { lt: new Date(Date.now() - day) },
         messages: { none: {} },
         savedBy: { none: {} },
@@ -49,6 +52,14 @@ export class ChatAnimationsService implements OnModuleInit, OnModuleDestroy {
     return rows.map(({ animation }) => animation);
   }
 
+  listPublished() {
+    return this.prisma.chatAnimation.findMany({
+      where: publishedAnimations,
+      orderBy: [...catalogOrder],
+      select: descriptor,
+    });
+  }
+
   async upload(userId: number, kind: ChatAnimationKind, file?: Express.Multer.File) {
     const { data, mimeType } = await prepareAnimation(file, kind);
     return this.prisma.$transaction(async (tx) => {
@@ -71,6 +82,7 @@ export class ChatAnimationsService implements OnModuleInit, OnModuleDestroy {
       where: {
         id,
         OR: [
+          publishedAnimations,
           { ownerId: userId },
           { savedBy: { some: { userId } } },
           { messages: { some: visibleInChat(userId) } },

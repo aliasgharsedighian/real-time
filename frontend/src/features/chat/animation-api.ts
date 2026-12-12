@@ -9,14 +9,25 @@ const path = "realtime/animations";
 
 export const animationLibraryKey = (identity?: string) => ["saved-animations", identity];
 
+async function fetchAnimations(resource: string, signal: AbortSignal) {
+  const { data } = await api.get<AnimationDescriptor[]>(resource, { signal });
+  return data.map(({ id, kind }) => customChatAnimation(id, kind === "STICKER" ? "sticker" : "gif"));
+}
+
 export function useSavedAnimations(identity: string | undefined, enabled: boolean) {
   return useQuery({
     queryKey: animationLibraryKey(identity),
     enabled: !!identity && enabled,
-    queryFn: async ({ signal }) =>
-      (await api.get<AnimationDescriptor[]>(path, { signal })).data.map(({ id, kind }) =>
-        customChatAnimation(id, kind === "STICKER" ? "sticker" : "gif"),
-      ),
+    queryFn: ({ signal }) => fetchAnimations(path, signal),
+  });
+}
+
+export function useAnimationCatalog(identity: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["animation-catalog", identity],
+    enabled: !!identity && enabled,
+    queryFn: ({ signal }) => fetchAnimations(`${path}/catalog`, signal),
+    refetchInterval: enabled ? 30_000 : false,
   });
 }
 

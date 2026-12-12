@@ -124,6 +124,12 @@ const component = (name: string): ReferenceObject => ({
 
 export const schemas = {
   ChatAnimation: object({ id: uuid, kind: { type: 'string', enum: ['STICKER', 'GIF'] } }),
+  AdminChatAnimation: object({
+    id: uuid,
+    kind: { type: 'string', enum: ['STICKER', 'GIF'] },
+    catalogName: { type: 'string', example: 'celebration.gif' },
+    createdAt: timestamp,
+  }),
   ErrorResponse: object(
     {
       statusCode: { ...integer, example: 400 },

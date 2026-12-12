@@ -64,10 +64,11 @@ export type ApiRequest = <T>(path: string, method?: string, data?: object, signa
 export async function adminFetch<T>(
   path: string, method = "GET", data?: object, signal?: AbortSignal,
 ): Promise<T> {
+  const multipart = data instanceof FormData;
   const response = await fetch("/api/admin/" + path, {
     method, signal, cache: "no-store",
-    headers: data ? { "Content-Type": "application/json" } : undefined,
-    body: data ? JSON.stringify(data) : undefined,
+    headers: data && !multipart ? { "Content-Type": "application/json" } : undefined,
+    body: multipart ? data : data ? JSON.stringify(data) : undefined,
   });
   if (response.status === 204) return undefined as T;
   const json = await response.json().catch(() => null);

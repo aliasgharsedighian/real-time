@@ -4,7 +4,7 @@ import { MessageAttachmentList } from "./components/MessageAttachmentList";
 import { ChatAnimationVideo } from "./components/ChatAnimationVideo";
 import { AppleEmojiText, containsEmoji } from "./components/AppleEmojiText";
 import { getMessageAnimation, type AnimationKind } from "./chat-animations";
-import { animationLibraryKey, removeSavedAnimation, saveAnimation, uploadAnimation, useSavedAnimations } from "./animation-api";
+import { animationLibraryKey, removeSavedAnimation, saveAnimation, uploadAnimation, useAnimationCatalog, useSavedAnimations } from "./animation-api";
 import { renderMessageActivity } from "./components/MessageActivity";
 import { ReactionChips } from "./components/ReactionPicker";
 import { MessageReaders } from "./components/MessageReaders";
@@ -343,6 +343,7 @@ export function ChatRoom({
     identity,
     emojiOpen || !!messages?.some((message) => message.customAnimationId),
   );
+  const animationCatalog = useAnimationCatalog(identity, emojiOpen);
   const [unreadBoundary, setUnreadBoundary] = useState<{ id?: number }>();
   // Capture the divider once for this room visit, independently of live receipts.
   if (messages && !unreadBoundary) {
@@ -1747,6 +1748,9 @@ export function ChatRoom({
                         saved={savedAnimations.data ?? []}
                         savedError={savedAnimations.isError}
                         reloadSaved={() => void savedAnimations.refetch()}
+                        published={animationCatalog.data ?? []}
+                        catalogError={animationCatalog.isError}
+                        reloadCatalog={() => void animationCatalog.refetch()}
                         onRemoveSaved={(animation) => void changeSavedAnimation(
                           animation.kind === "sticker" ? "Removed from saved stickers" : "Removed from saved GIFs",
                           () => removeSavedAnimation(animation.id),

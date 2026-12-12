@@ -11,10 +11,11 @@ import { AdminStaffService } from './admin-staff.service';
 import { AdminSubscriptions } from './admin-subscriptions.service';
 import { AdminUsers } from './admin-users.service';
 import { SupportTicketsService } from './support-tickets.service';
+import { AdminAnimationsController } from './admin-animations.controller';
 
 @Module({
   imports: [AuthModule, ChatModule, PresenceModule, UserModule, FilesUploadModule],
-  controllers: [AdminController, SupportTicketController],
+  controllers: [AdminController, SupportTicketController, AdminAnimationsController],
   providers: [
     AdminAccess,
     AdminOperations,

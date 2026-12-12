@@ -154,8 +154,11 @@ do not register views.
 
 Use `animationId` with `content: ""` and omit attachment fields. Built-in IDs
 are `mac-sticker-1` through `mac-sticker-5` and `sample-gif`. For a custom
-animation, pass the UUID returned by the upload or saved-library API. Only
-the uploader or a user who saved the UUID can send it through this event.
+animation, pass the UUID returned by the upload, saved-library or published
+catalog API. Any signed-in app account can send a published animation.
+After unpublishing, sending the UUID directly requires an existing saved
+entry or ownership. Existing messages can still be forwarded under their
+normal access rules.
 Reply fields and normal membership, block and write rules apply. An unknown
 or unavailable ID, a caption or an attachment with an animation is rejected
 with a `{ message }` acknowledgement and an `error` event for the sender.
