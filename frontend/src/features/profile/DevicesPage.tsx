@@ -9,6 +9,7 @@ import {
 import { toast } from "sonner";
 import { useSessionStore } from "@/features/auth/session-store";
 import { errorMessage } from "@/shared/lib/api";
+import { useConnectionWait } from "@/shared/lib/connection";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,
@@ -180,16 +181,17 @@ export default function DevicesPage() {
   });
   const current = devices.data?.find((device) => device.current);
   const others = devices.data?.filter((device) => !device.current) ?? [];
+  const waiting = useConnectionWait(devices.error);
 
   return (
     <div className="brand-scene flex-1 px-4 py-6 sm:px-8 sm:py-8">
       <div className="mx-auto max-w-xl space-y-6">
-        {devices.isPending && (
+        {(devices.isPending || (!devices.data && waiting)) && (
           <p role="status" className="text-sm text-muted-foreground">
             Loading your devices…
           </p>
         )}
-        {devices.isError && (
+        {devices.isError && !waiting && (
           <div className="brand-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
             <p role="alert" className="text-sm">
               {errorMessage(devices.error)}

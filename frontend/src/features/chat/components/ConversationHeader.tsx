@@ -5,6 +5,7 @@ import { useSessionStore } from "@/features/auth/session-store";
 import { CallButton } from "@/features/calls/CallButton";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { isResourceUnavailable } from "@/shared/lib/api";
+import { useConnectionWait } from "@/shared/lib/connection";
 import { displayName } from "@/shared/lib/types";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
@@ -27,7 +28,8 @@ export function ConversationHeader({ chatId }: { chatId: number }) {
     queryFn: skipToken,
     enabled: false,
   });
-  if (history.isPending && Number.isSafeInteger(chatId) && chatId > 0) {
+  const waiting = useConnectionWait(history.error);
+  if ((history.isPending || (!history.data && waiting)) && Number.isSafeInteger(chatId) && chatId > 0) {
     return <ChatHeaderSkeleton />;
   }
 

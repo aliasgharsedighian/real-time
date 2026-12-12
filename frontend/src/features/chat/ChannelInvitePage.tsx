@@ -5,6 +5,7 @@ import { useSessionStore } from "@/features/auth/session-store";
 import { BrandLoading } from "@/shared/components/BrandLoading";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { errorMessage } from "@/shared/lib/api";
+import { useConnectionWait } from "@/shared/lib/connection";
 import { Button } from "@/shared/ui/button";
 import { chatKeys } from "./api";
 import { getChannelInvite, joinChannel } from "./channel-api";
@@ -34,7 +35,8 @@ function ChannelInvite({ code }: { code: string }) {
       navigate(`/dashboard/websocket/${id}`);
     },
   });
-  if (valid && invite.isPending) return <BrandLoading />;
+  const waiting = useConnectionWait(invite.error);
+  if (valid && (invite.isPending || (!invite.data && waiting))) return <BrandLoading />;
 
   return (
     <div className="m-auto w-full max-w-md p-4 sm:p-8">

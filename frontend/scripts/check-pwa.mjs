@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm";
 const dist = new URL("../dist/", import.meta.url);
 const manifest = JSON.parse(await readFile(new URL("manifest.webmanifest", dist), "utf8"));
 const workerSource = await readFile(new URL("sw.js", dist), "utf8");
+const html = await readFile(new URL("index.html", dist), "utf8");
 
 function worker(network = async () => new Response("network")) {
   const handlers = {};
@@ -77,18 +78,17 @@ test("manifest and Apple/favicon assets exist with correct raster dimensions", a
   const ico = await readFile(new URL("favicon.ico", dist));
   assert.equal(ico.readUInt16LE(2), 1);
   assert.equal(ico.readUInt16LE(4), 3);
-  const html = await readFile(new URL("index.html", dist), "utf8");
   assert.match(html, /rel="manifest" href="\/manifest.webmanifest"/);
   assert.match(html, /rel="apple-touch-icon"/);
 });
 
-test("worker precaches build assets, serves offline page, and leaves private requests alone", async () => {
+test("worker precaches build assets, serves the app offline, and leaves private requests alone", async () => {
   const app = worker(async () => { throw new TypeError("offline"); });
   await app.lifecycle("install");
   const cache = [...app.stores.values()][0];
   assert.ok(cache.has("/index.html"));
   assert.ok([...cache.keys()].some((key) => /ChatPage.*\.js$/.test(key)));
-  assert.match(await (await app.request("/dashboard/websocket/42", { mode: "navigate" })).text(), /BatGram is offline/);
+  assert.equal(await (await app.request("/dashboard/websocket/42", { mode: "navigate" })).text(), html);
   assert.ok((await app.request("/icons/icon-192.png")).ok);
   assert.ok((await app.request("/offline-recovery.js")).ok);
   for (const path of ["/api/v1/user/user-info", "/api/v1/auth/refresh", "/socket.io/?transport=polling", "https://api.example.com/api/v1/chats", "/unknown.json"]) {
@@ -103,7 +103,7 @@ test("worker falls back for web server errors but keeps non-5xx HTTP responses",
     status: new URL(request.url).pathname === "/missing" ? 404 : 503,
   }));
   await app.lifecycle("install");
-  assert.match(await (await app.request("/dashboard", { mode: "navigate" })).text(), /BatGram is offline/);
+  assert.equal(await (await app.request("/dashboard", { mode: "navigate" })).text(), html);
   assert.equal((await app.request("/missing", { mode: "navigate" })).status, 404);
 });
 

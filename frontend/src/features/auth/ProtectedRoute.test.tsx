@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { ProtectedRoute } from "./ProtectedRoute";
 import { SessionContext, type SessionContextValue } from "./session-context";
 import { useSessionStore } from "./session-store";
+import { ApiError } from "@/shared/lib/api";
 
 function LoginDestination() {
   const location = useLocation();
@@ -61,6 +62,14 @@ describe("protected routes", () => {
       .getState()
       .setTokens({ accessToken: "valid", sessionId: "refresh" });
     mount({ user: { id: 1, email: "user@example.test", profile: null } });
+    expect(screen.getByText("Private messages")).toBeTruthy();
+  });
+  it("keeps a validated page open when a background session check fails temporarily", () => {
+    useSessionStore.getState().setTokens({ accessToken: "valid", sessionId: "refresh" });
+    mount({
+      user: { id: 1, email: null, profile: null },
+      error: new ApiError("Service unavailable", 503),
+    });
     expect(screen.getByText("Private messages")).toBeTruthy();
   });
   it("keeps a network failure recoverable without treating the user as a guest", () => {

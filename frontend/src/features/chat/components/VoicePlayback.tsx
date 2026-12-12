@@ -15,6 +15,8 @@ import type { MediaFile } from "@/features/uploads/api";
 import { Button } from "@/shared/ui/button";
 
 const speeds = [1, 1.5, 2] as const;
+const musicCacheLimit = 64 * 1024 * 1024;
+const musicCacheTracks = 16;
 
 interface VoiceTrack {
   key: string;
@@ -39,6 +41,7 @@ const VoiceContext = createContext<{
   speed: number;
   start: (track: VoiceTrack, blob: Blob) => void;
   startMusic: (chatId: number, file: MediaFile) => void;
+  loadMusic: typeof fetchFileBlob;
   seek: (seconds: number) => void;
   acknowledgeEnd: () => void;
   toggle: () => void;
@@ -51,9 +54,36 @@ export const usePlayback = () => useContext(VoiceContext);
 export function VoicePlaybackProvider({ children }: { children: ReactNode }) {
   const request = useRef<AbortController>(null);
   const player = useRef<{ audio: HTMLAudioElement; url: string }>(null);
+  const musicCache = useRef(new Map<string, Blob>());
   const [current, setCurrent] = useState<Playback | null>(null);
   const [speedIndex, setSpeedIndex] = useState(0);
   const speed = speeds[speedIndex];
+
+  const loadMusic = useCallback<typeof fetchFileBlob>(async (id, signal, onProgress) => {
+    signal.throwIfAborted();
+    const files = musicCache.current;
+    const cached = files.get(id);
+    if (cached) {
+      files.delete(id);
+      files.set(id, cached);
+      return cached;
+    }
+
+    const blob = await fetchFileBlob(id, signal, onProgress);
+    signal.throwIfAborted();
+    if (blob.size > musicCacheLimit) return blob;
+
+    files.delete(id);
+    files.set(id, blob);
+    let bytes = 0;
+    for (const file of files.values()) bytes += file.size;
+    for (const [fileId, file] of files) {
+      if (bytes <= musicCacheLimit && files.size <= musicCacheTracks) break;
+      files.delete(fileId);
+      bytes -= file.size;
+    }
+    return blob;
+  }, []);
 
   const release = useCallback(() => {
     request.current?.abort();
@@ -181,7 +211,7 @@ export function VoicePlaybackProvider({ children }: { children: ReactNode }) {
         duration: track.duration,
       };
       setCurrent({ ...pending, loading: true });
-      void fetchFileBlob(file.id, controller.signal, (loaded, total) => {
+      void loadMusic(file.id, controller.signal, (loaded, total) => {
         if (request.current !== controller) return;
         const transferPercent = Math.min(99, Math.floor(100 * loaded / (total || file.size || 1)));
         setCurrent((value) =>
@@ -198,7 +228,7 @@ export function VoicePlaybackProvider({ children }: { children: ReactNode }) {
           toast.error(isDeletedAttachment(error) ? "This file was deleted." : "Unable to load music. Tap play to retry.");
         });
     },
-    [release, start],
+    [loadMusic, release, start],
   );
 
   const seek = useCallback((seconds: number) => {
@@ -240,6 +270,7 @@ export function VoicePlaybackProvider({ children }: { children: ReactNode }) {
         speed,
         start,
         startMusic,
+        loadMusic,
         seek,
         acknowledgeEnd,
         toggle,

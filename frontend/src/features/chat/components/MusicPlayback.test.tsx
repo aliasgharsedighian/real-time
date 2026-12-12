@@ -9,6 +9,9 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
+import { ConnectionMonitor } from "@/app/ConnectionMonitor";
+import { ConnectionStatus } from "@/shared/components/ConnectionStatus";
+import { useSocketUnavailable } from "@/shared/lib/socket-availability";
 import { fetchFileBlob } from "@/features/uploads/Media";
 import type { MediaFile } from "@/features/uploads/api";
 import { getSharedContent } from "../api";
@@ -20,6 +23,8 @@ vi.mock("../api", () => ({ getSharedContent: vi.fn() }));
 
 afterEach(() => {
   cleanup();
+  useSocketUnavailable.setState(false);
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -53,7 +58,11 @@ it("plays adjacent music from the source chat across pages and keeps playing whe
       nextCursor: before ? null : 2,
     }),
   );
-  vi.mocked(fetchFileBlob).mockResolvedValue(new Blob());
+  vi.mocked(fetchFileBlob).mockClear().mockResolvedValue(new Blob());
+  let online = true;
+  vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ status: "ok" })));
   const players: FakeAudio[] = [];
   class FakeAudio {
     paused = true;
@@ -91,16 +100,31 @@ it("plays adjacent music from the source chat across pages and keeps playing whe
   function dashboard(inChat: boolean) {
     return (
       <QueryClientProvider client={client}>
-        <VoicePlaybackProvider>
-          <MusicPlaybackBar />
-          {inChat && <MusicMessage chatId={7} file={second} />}
-        </VoicePlaybackProvider>
+        <ConnectionMonitor>
+          <VoicePlaybackProvider>
+            <MusicPlaybackBar />
+            {inChat && <MusicMessage chatId={7} file={second} />}
+          </VoicePlaybackProvider>
+          <ConnectionStatus />
+        </ConnectionMonitor>
       </QueryClientProvider>
     );
   }
   const { rerender } = render(dashboard(true));
   fireEvent.click(screen.getByRole("button", { name: "Play Second song" }));
   await screen.findByRole("button", { name: "Pause music" });
+  act(() => useSocketUnavailable.setState(true));
+  expect(screen.getByText("Connecting…")).toBeTruthy();
+  expect(players[0].paused).toBe(false);
+  online = false;
+  act(() => window.dispatchEvent(new Event("offline")));
+  expect(screen.getByText("Waiting for internet…")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Pause music" })).toBeTruthy();
+  online = true;
+  await act(async () => window.dispatchEvent(new Event("online")));
+  act(() => useSocketUnavailable.setState(false));
+  expect(players).toHaveLength(1);
+  expect(players[0].paused).toBe(false);
   rerender(dashboard(false));
   expect(players[0].paused).toBe(false);
   function finishTrack(player: FakeAudio) {
@@ -128,10 +152,15 @@ it("plays adjacent music from the source chat across pages and keeps playing whe
   expect((sheet.getByRole("button", { name: "Next track" }) as HTMLButtonElement).disabled).toBe(true);
   expect(players).toHaveLength(2);
 
+  online = false;
+  act(() => window.dispatchEvent(new Event("offline")));
   fireEvent.click(sheet.getByRole("button", { name: "Previous track" }));
   await sheet.findByRole("button", { name: "Pause Second song" });
   fireEvent.click(sheet.getByRole("button", { name: "Next track" }));
   await sheet.findByRole("button", { name: "Pause Third song" });
+  expect(fetchFileBlob).toHaveBeenCalledTimes(2);
+  online = true;
+  await act(async () => window.dispatchEvent(new Event("online")));
 
   const repeat = sheet.getByRole("button", { name: "Repeat playlist" });
   expect(repeat.getAttribute("aria-pressed")).toBe("false");
@@ -304,11 +333,11 @@ it("retries a music renderer failure once from the same downloaded file and posi
   }
 });
 
-it("shows transfer progress and saves the authenticated music download", async () => {
+it("shows download progress and plays the saved track without another request", async () => {
   const file = track("download", "Evening");
   let finish!: (blob: Blob) => void;
   let report!: (loaded: number, total?: number) => void;
-  vi.mocked(fetchFileBlob).mockImplementationOnce(
+  vi.mocked(fetchFileBlob).mockClear().mockImplementationOnce(
     (_id, _signal, onProgress) => {
       report = onProgress!;
       return new Promise((resolve) => {
@@ -323,11 +352,20 @@ it("shows transfer progress and saves the authenticated music download", async (
       revokeObjectURL: vi.fn(),
     }),
   );
+  vi.stubGlobal("Audio", class {
+    paused = true;
+    currentTime = 0;
+    duration = 30;
+    async play() { this.paused = false; }
+    pause() {}
+    removeAttribute() {}
+    load() {}
+  });
   const save = vi
     .spyOn(HTMLAnchorElement.prototype, "click")
     .mockImplementation(() => {});
   try {
-    render(<MusicMessage file={file} chatId={7} />);
+    render(<VoicePlaybackProvider><MusicMessage file={file} chatId={7} /></VoicePlaybackProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Download Evening" }));
     act(() => report(35, 100));
     expect(
@@ -341,6 +379,10 @@ it("shows transfer progress and saves the authenticated music download", async (
     expect(
       screen.getByRole("button", { name: "Download Evening" }),
     ).toBeTruthy();
+    vi.mocked(fetchFileBlob).mockRejectedValue(new Error("Offline"));
+    fireEvent.click(screen.getByRole("button", { name: "Play Evening" }));
+    await screen.findByRole("button", { name: "Pause Evening" });
+    expect(fetchFileBlob).toHaveBeenCalledTimes(1);
   } finally {
     save.mockRestore();
   }

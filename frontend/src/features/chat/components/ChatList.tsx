@@ -28,6 +28,7 @@ import { activityContent, chatTitle, deletedPeer } from "../chat-identity";
 import { SavedMessagesAvatar } from "./SavedMessagesAvatar";
 import { formatDateBasedOnToday } from "@/shared/lib/date";
 import { errorMessage } from "@/shared/lib/api";
+import { useConnectionWait } from "@/shared/lib/connection";
 import { useChatList } from "../hooks/use-chat-list";
 import { NewChatDialog } from "./NewChatDialog";
 import { ChatMenu } from "./ChatMenu";
@@ -53,6 +54,7 @@ export function ChatList() {
   const [composing, setComposing] = useState(false);
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const chats = useChatList();
+  const waiting = useConnectionWait(chats.error);
   const typing = useInboxTyping();
   const term = search.trim();
   const visible = chats.data?.filter((chat) => filter === "all" || hasUnread(chat)) ?? [];
@@ -151,8 +153,8 @@ export function ChatList() {
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-[max(.75rem,var(--chat-safe-bottom,env(safe-area-inset-bottom)))]"
       >
         {term ? <SidebarSearch input={term} composing={composing} /> : <>
-        {chats.isPending && <ChatListSkeleton />}
-        {chats.isError && (
+        {(chats.isPending || (!chats.data && waiting)) && <ChatListSkeleton />}
+        {chats.isError && !waiting && (
           <div className="space-y-3 p-4 text-center text-sm">
             <p role="alert">{errorMessage(chats.error)}</p>
             <Button variant="outline" onClick={() => void chats.refetch()}>
@@ -161,7 +163,7 @@ export function ChatList() {
             </Button>
           </div>
         )}
-        {chats.isSuccess && visible.length === 0 && (
+        {chats.data && visible.length === 0 && (
           <div className="flex flex-col items-center gap-4 px-4 py-12 text-center">
             <MessageCircle className="size-10 text-brand/50" />
             <h3 className="font-medium">

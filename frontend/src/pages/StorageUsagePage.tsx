@@ -3,6 +3,7 @@ import { DashboardLink } from "@/app/dashboard-navigation";
 import { ChevronRight, Clock3, Database } from "lucide-react";
 import { useSessionStore } from "@/features/auth/session-store";
 import { api } from "@/shared/lib/api";
+import { useConnectionWait } from "@/shared/lib/connection";
 import { Button } from "@/shared/ui/button";
 
 type Usage = {
@@ -33,7 +34,8 @@ function useStorageQuery<T>(path: string) {
 }
 
 export default function StorageUsagePage() {
-  const { data, isPending, isError, refetch } = useStorageQuery<Usage>("files/usage");
+  const { data, isPending, isError, error, refetch } = useStorageQuery<Usage>("files/usage");
+  const waiting = useConnectionWait(error);
   const byKind = new Map(data?.categories.map((category) => [category.kind, category]));
   const other = data?.categories.filter(({ kind }) => !Object.hasOwn(labels, kind)) ?? [];
   const percent = data && Number(data.storageBytes) > 0
@@ -42,8 +44,8 @@ export default function StorageUsagePage() {
     <div className="mx-auto grid max-w-xl gap-4">
       <section className="brand-panel rounded-3xl p-5 sm:p-6">
         <h2 className="mb-4 flex items-center gap-2 font-semibold"><Database className="size-5 text-brand" /> Account storage</h2>
-        {isPending && <p role="status">Loading storage usage…</p>}
-        {isError && <div role="alert" className="grid justify-items-start gap-2"><p>Storage usage could not be loaded.</p><Button variant="outline" onClick={() => void refetch()}>Retry</Button></div>}
+        {(isPending || (!data && waiting)) && <p role="status">Loading storage usage…</p>}
+        {isError && !waiting && <div role="alert" className="grid justify-items-start gap-2"><p>Storage usage could not be loaded.</p><Button variant="outline" onClick={() => void refetch()}>Retry</Button></div>}
         {data && <>
           <dl className="mb-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
             {[["Used", data.usedBytes], ["Remaining", data.remainingBytes], ["Total", data.storageBytes]].map(([label, amount]) =>
@@ -81,13 +83,14 @@ export default function StorageUsagePage() {
 }
 
 export function StorageSubscriptionsPage() {
-  const { data, isPending, isError, refetch } = useStorageQuery<Plan[]>("files/storage-plans");
+  const { data, isPending, isError, error, refetch } = useStorageQuery<Plan[]>("files/storage-plans");
+  const waiting = useConnectionWait(error);
   return <div className="brand-scene flex-1 p-4 pb-8 sm:p-8">
     <div className="mx-auto grid max-w-xl gap-4">
       <section className="brand-panel rounded-3xl p-5 sm:p-6">
         <h2 className="mb-3 font-semibold">Available plans</h2>
-        {isPending && <p role="status">Loading plans…</p>}
-        {isError && <div role="alert" className="grid justify-items-start gap-2"><p>Plans could not be loaded.</p><Button variant="outline" onClick={() => void refetch()}>Retry</Button></div>}
+        {(isPending || (!data && waiting)) && <p role="status">Loading plans…</p>}
+        {isError && !waiting && <div role="alert" className="grid justify-items-start gap-2"><p>Plans could not be loaded.</p><Button variant="outline" onClick={() => void refetch()}>Retry</Button></div>}
         {data?.length === 0 && <p className="text-muted-foreground">No subscription plans are available yet.</p>}
         {data && data.length > 0 && <>
           <ul className="divide-y divide-border">

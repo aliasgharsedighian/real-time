@@ -14,6 +14,8 @@ import { chatKeys } from "@/features/chat/api";
 import type { History, ReactionUpdate } from "@/features/chat/types";
 import { useSessionStore } from "@/features/auth/session-store";
 import { ChatRoomSkeleton } from "@/features/chat/components/ChatLoading";
+import { BrandLoading } from "@/shared/components/BrandLoading";
+import { ConnectionStatus } from "@/shared/components/ConnectionStatus";
 import { Button } from "@/shared/ui/button";
 import CallProvider from "@/features/calls/CallProvider";
 
@@ -23,6 +25,8 @@ import {
   VoicePlaybackProvider,
 } from "@/features/chat/components/VoicePlayback";
 import { MusicPlaybackBar } from "@/features/chat/components/MusicPlayback";
+
+const connectionFooter = "shrink-0 [&:not(:empty)]:px-3 [&:not(:empty)]:pb-[max(.5rem,var(--chat-safe-bottom,env(safe-area-inset-bottom)))]";
 
 const roomQueries = new Set([
   "messages",
@@ -36,7 +40,7 @@ const roomQueries = new Set([
 
 export default function ChatLayout() {
   useDashboardHistory();
-  const { user } = useSession();
+  const sessionId = useSessionStore((state) => state.sessionId);
   const inbox = useMatch("/dashboard");
   const chat = useMatch("/dashboard/websocket/:chatId");
   const activeCall = useMatch("/dashboard/calls/active");
@@ -44,7 +48,7 @@ export default function ChatLayout() {
   const content = <ChatLayoutContent realtime={realtime} />;
   return (
     <NotificationProvider realtime={realtime}>
-      <VoicePlaybackProvider key={user?.id}>
+      <VoicePlaybackProvider key={sessionId}>
         {realtime ? <CallProvider>{content}</CallProvider> : content}
       </VoicePlaybackProvider>
     </NotificationProvider>
@@ -209,6 +213,7 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
         className={`min-h-0 min-w-0 flex-1 flex-col bg-sidebar text-sidebar-foreground md:order-first md:flex md:w-[clamp(20rem,31vw,34rem)] md:flex-none md:border-r md:border-sidebar-border ${inbox ? "order-last flex" : "hidden"}`}
       >
         <ChatList />
+        <ConnectionStatus className={connectionFooter} />
       </aside>}
       <MessageSearchProvider scope={match?.params.chatId}>
         <main className={`flex min-h-0 min-w-0 flex-col overflow-hidden md:flex-1 ${inbox ? "max-md:shrink-0" : "flex-1"}`}>
@@ -237,14 +242,13 @@ function ChatLayoutContent({ realtime }: { realtime: boolean }) {
             key={accountTitle ?? "dashboard"}
             className={`min-h-0 flex-1 flex-col ${inbox ? "hidden md:flex" : "flex"} ${match ? "overflow-hidden" : "overflow-y-auto"}`}
           >
-            {match ? (
-              <Suspense fallback={<ChatRoomSkeleton />}>
-                <Outlet />
-              </Suspense>
-            ) : (
+            <Suspense fallback={match ? <ChatRoomSkeleton /> : <BrandLoading />}>
               <Outlet />
-            )}
+            </Suspense>
           </div>
+          {(!realtime || !inbox) && (
+            <ConnectionStatus className={realtime ? `${connectionFooter} md:hidden` : connectionFooter} />
+          )}
         </main>
       </MessageSearchProvider>
     </div>

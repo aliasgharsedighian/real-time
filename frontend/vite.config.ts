@@ -91,7 +91,7 @@ self.addEventListener("fetch", (event) => {
         // The document could not be reached.
       }
       const cache = await caches.open(CACHE);
-      return (await cache.match("/offline.html")) || Response.error();
+      return (await cache.match("/index.html")) || (await cache.match("/offline.html")) || Response.error();
     })());
     return;
   }

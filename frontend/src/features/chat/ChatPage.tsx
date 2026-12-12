@@ -2,6 +2,7 @@ import { useParams } from "react-router-dom";
 import { useSession } from "@/features/auth/session-context";
 import NotFoundPage from "@/pages/NotFoundPage";
 import { errorMessage, isResourceUnavailable } from "@/shared/lib/api";
+import { useConnectionWait } from "@/shared/lib/connection";
 import { Button } from "@/shared/ui/button";
 import { conversationKind } from "./chat-identity";
 import { ChatRoomSkeleton } from "./components/ChatLoading";
@@ -21,12 +22,13 @@ export default function ChatPage() {
 function Conversation({ chatId }: { chatId: number }) {
   const { user } = useSession();
   const history = useChatHistory(chatId, user?.id);
+  const waiting = useConnectionWait(history.error);
   const chat = history.data?.chat;
   const kind = conversationKind(chat);
   const chats = useChatList(!!chat && kind !== "saved");
   const inboxChat = chats.data?.find((entry) => entry.id === chatId);
 
-  if (history.isPending || history.opening) return <ChatRoomSkeleton />;
+  if (history.isPending || history.opening || (!history.data && waiting)) return <ChatRoomSkeleton />;
   if (history.isError && (!history.data || isResourceUnavailable(history.error))) {
     return (
       <div className="space-y-4 p-6 text-center">

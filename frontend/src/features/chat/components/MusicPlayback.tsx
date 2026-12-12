@@ -60,6 +60,7 @@ function shuffleRank(id: string, seed: number) {
 }
 
 function MusicDownload({ file }: { file: MediaFile }) {
+  const loadMusic = usePlayback()?.loadMusic ?? fetchFileBlob;
   const request = useRef<AbortController>(null);
   const [percent, setPercent] = useState<number | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -70,7 +71,7 @@ function MusicDownload({ file }: { file: MediaFile }) {
     request.current = controller;
     setPercent(0);
     try {
-      const blob = await fetchFileBlob(
+      const blob = await loadMusic(
         file.id,
         controller.signal,
         (loaded, total) => {

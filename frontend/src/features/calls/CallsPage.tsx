@@ -6,6 +6,7 @@ import { useSessionStore } from "@/features/auth/session-store";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { displayName, type Profile, type User } from "@/shared/lib/types";
 import { api } from "@/shared/lib/api";
+import { useConnectionWait } from "@/shared/lib/connection";
 import { Button } from "@/shared/ui/button";
 import { statusText } from "./CallPage";
 import type { CallRecord } from "./types";
@@ -22,6 +23,7 @@ export default function CallsPage() {
     refetchOnReconnect: false,
     retry: 1,
   });
+  const waiting = useConnectionWait(calls.error);
   return (
     <section className="mx-auto w-full max-w-3xl p-4 sm:p-8">
       <div className="mb-6 flex items-center gap-3">
@@ -32,8 +34,8 @@ export default function CallsPage() {
         Voice and video calls with your contacts. Start a call from a one-to-one
         chat.
       </p>
-      {calls.isPending && <p role="status">Loading calls…</p>}
-      {calls.isError && (
+      {(calls.isPending || (!calls.data && waiting)) && <p role="status">Loading calls…</p>}
+      {calls.isError && !waiting && (
         <div role="alert">
           <p>Could not load call history.</p>
           <Button

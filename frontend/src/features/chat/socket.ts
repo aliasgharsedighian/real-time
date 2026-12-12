@@ -1,4 +1,4 @@
-import { api, refreshSession } from "@/shared/lib/api";
+import { api, isConnectionError, refreshSession } from "@/shared/lib/api";
 import { io, type Socket } from "socket.io-client";
 import { env } from "@/shared/lib/env";
 import { useSocketUnavailable } from "@/shared/lib/socket-availability";
@@ -16,6 +16,7 @@ export function getSocket() {
     });
     const current = socket;
     let recovering = false;
+    let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
     const recover = async () => {
       if (
         recovering ||
@@ -24,14 +25,16 @@ export function getSocket() {
         !useSessionStore.getState().tokens
       )
         return;
+      clearTimeout(recoveryTimer);
       recovering = true;
       try {
         // This authenticated request shares the normal access-token refresh flow.
         await api.get("auth/user-info");
         if (connectionWanted && socket === current && useSessionStore.getState().tokens)
           current.connect();
-      } catch {
-        /* Session validation handles rejected credentials; network recovery can retry. */
+      } catch (error) {
+        if (isConnectionError(error) && connectionWanted && socket === current && useSessionStore.getState().tokens)
+          recoveryTimer = setTimeout(() => void recover(), 5_000);
       } finally {
         recovering = false;
       }
@@ -51,12 +54,16 @@ export function getSocket() {
     };
     current.on("session:revoked", clearRevokedSession);
     current.on("account:deleted", clearRevokedSession);
-    current.on("connect", () => useSocketUnavailable.setState(false));
+    current.on("connect", () => {
+      clearTimeout(recoveryTimer);
+      useSocketUnavailable.setState(false);
+    });
     current.on("connect_error", (error) => {
+      if (connectionWanted && socket === current) useSocketUnavailable.setState(true);
       if (error.message === "Unauthorized") void recover();
-      else if (connectionWanted && socket === current) useSocketUnavailable.setState(true);
     });
     current.on("disconnect", (reason) => {
+      if (connectionWanted && socket === current) useSocketUnavailable.setState(true);
       if (reason === "io server disconnect") void recover();
     });
   }
@@ -66,8 +73,10 @@ export function getSocket() {
 export function setSocketActive(current: Socket, active: boolean) {
   if (socket !== current) return;
   connectionWanted = active && !!useSessionStore.getState().tokens;
-  if (connectionWanted) current.connect();
-  else {
+  if (connectionWanted) {
+    if (!current.connected) useSocketUnavailable.setState(true);
+    current.connect();
+  } else {
     current.disconnect();
     useSocketUnavailable.setState(false);
   }

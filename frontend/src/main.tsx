@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider, createBrowserRouter } from "react-router-dom";
 import { Providers } from "./app/providers";
-import { ConnectionGate } from "./app/ConnectionGate";
+import { ConnectionMonitor } from "./app/ConnectionMonitor";
 import { routes } from "./app/router";
 import "./styles/globals.css";
 import { registerServiceWorker } from "@/shared/lib/register-service-worker";
@@ -14,9 +14,9 @@ const router = createBrowserRouter(routes);
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Providers>
-      <ConnectionGate>
+      <ConnectionMonitor>
         <RouterProvider router={router} />
-      </ConnectionGate>
+      </ConnectionMonitor>
     </Providers>
   </StrictMode>,
 );

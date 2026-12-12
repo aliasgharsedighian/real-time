@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ComponentType } from "react";
 import { Navigate, Outlet, useLocation, useMatch, type RouteObject } from "react-router-dom";
 import { completeProfilePath, legacyCompleteProfilePath } from "./dashboard-navigation";
 import { ProtectedRoute } from "@/features/auth/ProtectedRoute";
@@ -10,22 +10,34 @@ import {
   ChatRoomSkeleton,
 } from "@/features/chat/components/ChatLoading";
 
-const ChatLayout = lazy(() => import("./layouts/ChatLayout"));
-const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
-const LoginPage = lazy(() => import("@/pages/LoginPage"));
-const ProfilePage = lazy(() => import("@/features/profile/ProfilePage"));
-const CompleteProfilePage = lazy(() => import("@/features/profile/CompleteProfilePage"));
-const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
-const ChangePasswordPage = lazy(() => import("@/pages/ChangePasswordPage"));
-const StorageUsagePage = lazy(() => import("@/pages/StorageUsagePage"));
-const StorageSubscriptionsPage = lazy(() => import("@/pages/StorageUsagePage").then(({ StorageSubscriptionsPage }) => ({ default: StorageSubscriptionsPage })));
-const TicketsPage = lazy(() => import("@/features/support/TicketsPage"));
-const DevicesPage = lazy(() => import("@/features/profile/DevicesPage"));
-const ChatPage = lazy(() => import("@/features/chat/ChatPage"));
-const ChannelInvitePage = lazy(() => import("@/features/chat/ChannelInvitePage"));
-const CallsPage = lazy(() => import("@/features/calls/CallsPage"));
-const CallPage = lazy(() => import("@/features/calls/CallPage"));
-const NotFoundPage = lazy(() => import("@/pages/NotFoundPage"));
+function lazyRoute<Props>(load: () => Promise<{ default: ComponentType<Props> }>) {
+  return lazy<ComponentType<Props>>(async () => {
+    // The production worker already precaches route chunks.
+    if (!navigator.onLine && (import.meta.env.DEV || !navigator.serviceWorker?.controller))
+      await new Promise<void>((resolve) => window.addEventListener("online", () => resolve(), { once: true }));
+    return load();
+  });
+}
+
+const ChatLayout = lazyRoute(() => import("./layouts/ChatLayout"));
+const DashboardPage = lazyRoute(() => import("@/pages/DashboardPage"));
+const LoginPage = lazyRoute(() => import("@/pages/LoginPage"));
+const ProfilePage = lazyRoute(() => import("@/features/profile/ProfilePage"));
+const CompleteProfilePage = lazyRoute(() => import("@/features/profile/CompleteProfilePage"));
+const SettingsPage = lazyRoute(() => import("@/pages/SettingsPage"));
+const ChangePasswordPage = lazyRoute(() => import("@/pages/ChangePasswordPage"));
+const StorageUsagePage = lazyRoute(() => import("@/pages/StorageUsagePage"));
+const StorageSubscriptionsPage = lazyRoute(async () => {
+  const { StorageSubscriptionsPage } = await import("@/pages/StorageUsagePage");
+  return { default: StorageSubscriptionsPage };
+});
+const TicketsPage = lazyRoute(() => import("@/features/support/TicketsPage"));
+const DevicesPage = lazyRoute(() => import("@/features/profile/DevicesPage"));
+const ChatPage = lazyRoute(() => import("@/features/chat/ChatPage"));
+const ChannelInvitePage = lazyRoute(() => import("@/features/chat/ChannelInvitePage"));
+const CallsPage = lazyRoute(() => import("@/features/calls/CallsPage"));
+const CallPage = lazyRoute(() => import("@/features/calls/CallPage"));
+const NotFoundPage = lazyRoute(() => import("@/pages/NotFoundPage"));
 
 function RouteBoundary() {
   const chat = useMatch("/dashboard/websocket/:chatId");

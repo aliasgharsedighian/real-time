@@ -5,6 +5,7 @@ import { useParams } from "react-router-dom";
 import { DashboardLink, useDashboardNavigate } from "@/app/dashboard-navigation";
 import { useSessionStore } from "@/features/auth/session-store";
 import { errorMessage } from "@/shared/lib/api";
+import { useConnectionWait } from "@/shared/lib/connection";
 import { Button } from "@/shared/ui/button";
 import {
   createTicket, listTickets, replyToTicket, statusLabels, ticketDetail, ticketImage,
@@ -77,6 +78,7 @@ function TicketList() {
     },
   });
   const oversized = !!file && file.size > 5 * 1024 * 1024;
+  const waiting = useConnectionWait(query.error);
   const canCreate = !!topic && !!description.trim() && !oversized && !creation.isPending;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -111,8 +113,8 @@ function TicketList() {
         </section>
         <section className="brand-panel rounded-2xl p-4 sm:p-6">
           <h2 className="mb-3 text-lg font-semibold">My tickets</h2>
-          {query.isPending && <p role="status" className="text-sm text-muted-foreground">Loading tickets…</p>}
-          {query.isError && <p role="alert" className="text-sm text-destructive">{errorMessage(query.error)} <Button variant="link" onClick={() => void query.refetch()}>Retry</Button></p>}
+          {(query.isPending || (!query.data && waiting)) && <p role="status" className="text-sm text-muted-foreground">Loading tickets…</p>}
+          {query.isError && !waiting && <p role="alert" className="text-sm text-destructive">{errorMessage(query.error)} <Button variant="link" onClick={() => void query.refetch()}>Retry</Button></p>}
           {query.data?.total === 0 && <p className="text-sm text-muted-foreground">You haven’t submitted a ticket yet.</p>}
           <ul className="divide-y divide-border">
             {query.data?.data.map((ticket) => <li key={ticket.id}>
@@ -185,6 +187,7 @@ function TicketConversation({ id }: { id: number }) {
     onError: () => { void cache.invalidateQueries({ queryKey }); },
   });
   const oversized = !!file && file.size > 5 * 1024 * 1024;
+  const waiting = useConnectionWait(query.error);
   const canReply = !!(description.trim() || file) && !oversized && !reply.isPending && query.data?.status !== "closed";
   return <div className="chat-scene flex min-h-0 flex-1 flex-col">
     <div className="flex shrink-0 items-center gap-3 border-b border-border bg-card/90 px-3 py-3 sm:px-5">
@@ -195,8 +198,8 @@ function TicketConversation({ id }: { id: number }) {
       </div>
       {query.data && <TicketStatus status={query.data.status} />}
     </div>
-    {query.isPending && <p role="status" className="p-5 text-sm text-muted-foreground">Loading ticket…</p>}
-    {query.isError && <p role="alert" className="p-5 text-sm text-destructive">{errorMessage(query.error)} <Button variant="link" onClick={() => void query.refetch()}>Retry</Button></p>}
+    {(query.isPending || (!query.data && waiting)) && <p role="status" className="p-5 text-sm text-muted-foreground">Loading ticket…</p>}
+    {query.isError && !waiting && <p role="alert" className="p-5 text-sm text-destructive">{errorMessage(query.error)} <Button variant="link" onClick={() => void query.refetch()}>Retry</Button></p>}
     {query.data && <>
       <ol ref={log} aria-label="Ticket conversation"
         className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 py-4 sm:px-5"

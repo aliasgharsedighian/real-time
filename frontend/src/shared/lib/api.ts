@@ -125,3 +125,15 @@ export function isResourceUnavailable(error: unknown) {
       : undefined;
   return status === 403 || status === 404;
 }
+
+export function isConnectionError(error: unknown, includeOtherServerErrors = false) {
+  const status = axios.isAxiosError(error)
+    ? error.response?.status
+    : error instanceof ApiError
+      ? error.status
+      : undefined;
+  return (status !== undefined && (
+    (status >= 502 && status <= 504) || (includeOtherServerErrors && status >= 500)
+  )) ||
+    (axios.isAxiosError(error) && !error.response && !axios.isCancel(error));
+}
