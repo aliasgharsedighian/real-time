@@ -279,6 +279,39 @@ body {
 .brand-cta {
   box-shadow: 0 0 24px var(--brand-halo);
 }
+.dark .home-artwork {
+  aspect-ratio: 16 / 10;
+  padding: 0;
+  background: url("/dark-artwork/hero-mobile.webp") center / cover no-repeat,
+    #050a12;
+}
+.dark .login-artwork {
+  background-image: linear-gradient(180deg, #050a1238, #050a127d 65%, #050a12),
+    url("/dark-artwork/login-mobile.webp");
+  background-position: center, center 58%;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+.dark .login-artwork .brand-panel {
+  background: linear-gradient(180deg, #0b1622d9, var(--card) 50%);
+}
+.dark .profile-artwork {
+  --profile-cover: url("/dark-artwork/profile-mobile.webp");
+  position: relative;
+  isolation: isolate;
+  padding-top: 3.5rem;
+}
+.dark .profile-artwork::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: clamp(10rem, 50vw, 15rem);
+  border-radius: 1.5rem;
+  pointer-events: none;
+  background: linear-gradient(180deg, #050a120d 16%, #050a1273 68%, var(--background)),
+    var(--profile-cover) center 40% / cover no-repeat;
+}
 .chat-scene {
   background-color: var(--background);
   position: relative;
@@ -294,7 +327,32 @@ body {
   opacity: 0.05;
 }
 .dark .chat-scene::before {
-  opacity: 0.28;
+  background: url("/dark-artwork/chat-mobile.webp") center 64% / cover no-repeat;
+  opacity: 0.33;
+}
+@media (min-width: 48rem) {
+  .dark .home-artwork {
+    max-width: 30rem;
+    background-image: url("/dark-artwork/hero-desktop.webp");
+  }
+  .dark .login-artwork {
+    background-image: radial-gradient(ellipse at center, #050a12c4 0%, #050a1252 66%, #050a1280),
+      url("/dark-artwork/login-desktop.webp");
+    background-position: center;
+  }
+  .dark .profile-artwork {
+    --profile-cover: url("/dark-artwork/profile-desktop.webp");
+    padding-top: 4.5rem;
+  }
+  .dark .chat-scene::before {
+    background-image: url("/dark-artwork/chat-desktop.webp");
+  }
+  .dark .inbox-artwork {
+    width: 17rem;
+    aspect-ratio: 7 / 4;
+    background: url("/dark-artwork/inbox.webp") center / cover no-repeat;
+    mask-image: radial-gradient(ellipse at center, black 44%, transparent 70%);
+  }
 }
 .message-own {
   --bubble-surface: var(--message-own);

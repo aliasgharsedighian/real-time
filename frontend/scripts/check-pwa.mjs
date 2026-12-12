@@ -88,6 +88,7 @@ test("worker precaches build assets, serves the app offline, and leaves private 
   const cache = [...app.stores.values()][0];
   assert.ok(cache.has("/index.html"));
   assert.ok([...cache.keys()].some((key) => /ChatPage.*\.js$/.test(key)));
+  assert.ok([...cache.keys()].every((key) => !key.startsWith("/dark-artwork/")));
   assert.equal(await (await app.request("/dashboard/websocket/42", { mode: "navigate" })).text(), html);
   assert.ok((await app.request("/icons/icon-192.png")).ok);
   assert.ok((await app.request("/offline-recovery.js")).ok);

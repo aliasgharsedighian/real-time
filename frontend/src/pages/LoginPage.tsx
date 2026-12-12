@@ -61,7 +61,7 @@ export default function LoginPage({ step = "number" }: { step?: Step }) {
   }[step];
 
   return (
-    <main className="brand-scene grid min-h-dvh place-items-center p-5">
+    <main className="brand-scene login-artwork grid min-h-dvh place-items-center p-5">
       <div className="brand-panel flex w-full max-w-md flex-col items-center gap-6 rounded-[2rem] p-6 py-10 text-center sm:p-10">
         <Link to="/" aria-label="BatGram home"><Brand variant="vertical" className="w-56" /></Link>
         <h1 className="text-2xl font-bold tracking-tight">{title}</h1>

@@ -11,9 +11,9 @@ export default function HomePage() {
       <Header />
       <main className="mx-auto max-w-6xl px-5 pb-16 sm:px-8">
         <section className="grid min-h-[75dvh] items-center gap-10 py-12 text-center md:grid-cols-2 md:py-20 md:text-left">
-          <div className="relative order-first mx-auto flex w-full max-w-sm items-center justify-center rounded-[2.5rem] border border-border bg-[#050A12] px-6 py-14 shadow-[0_0_80px_var(--brand-halo)] md:order-last md:py-24">
-            <div className="pointer-events-none absolute inset-0 rounded-[2.5rem] bg-[url('/brand/gotham-skyline.svg')] bg-cover bg-bottom opacity-60" />
-            <Brand variant="vertical" className="relative w-full max-w-72" />
+          <div className="home-artwork relative order-first mx-auto flex w-full max-w-sm items-center justify-center rounded-[2.5rem] border border-border bg-[#050A12] px-6 py-14 shadow-[0_0_80px_var(--brand-halo)] md:order-last md:py-24">
+            <div className="pointer-events-none absolute inset-0 rounded-[2.5rem] bg-[url('/brand/gotham-skyline.svg')] bg-cover bg-bottom opacity-60 dark:hidden" />
+            <Brand variant="vertical" className="relative w-full max-w-72 dark:hidden" />
           </div>
           <div className="space-y-6">
             <span className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/5 px-3 py-1.5 text-xs font-medium text-brand">

@@ -104,7 +104,7 @@ export default function ProfilePage() {
 
   return (
     <div className="brand-scene flex-1 p-4 pb-8 sm:p-8">
-      <div className="mx-auto mb-6 flex max-w-xl flex-col items-center gap-3 text-center">
+      <div className="profile-artwork mx-auto mb-6 flex max-w-xl flex-col items-center gap-3 text-center">
         <IdentityAvatar
           avatarId={user?.profile?.avatarId}
           name={displayName(user)}
