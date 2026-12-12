@@ -1654,7 +1654,7 @@ export function ChatRoom({
                 ))}
               </PopoverContent>
             </Popover>
-            <div className="flex min-w-0 flex-1 items-end rounded-md border border-input bg-background/80 pr-1 shadow-inner focus-within:ring-2 focus-within:ring-ring">
+            <div className="field-surface flex min-w-0 flex-1 items-end rounded-md pr-1 shadow-inner">
               <Popover open={!cannotCompose && mentionPicker.open} onOpenChange={(open) => {
                 if (!open) mentionPicker.close();
               }}>

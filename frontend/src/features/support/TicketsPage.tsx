@@ -7,6 +7,7 @@ import { useSessionStore } from "@/features/auth/session-store";
 import { errorMessage } from "@/shared/lib/api";
 import { useConnectionWait } from "@/shared/lib/connection";
 import { Button } from "@/shared/ui/button";
+import { Textarea } from "@/shared/ui/input";
 import { Select } from "@/shared/ui/select";
 import {
   createTicket, listTickets, replyToTicket, statusLabels, ticketDetail, ticketImage,
@@ -24,7 +25,6 @@ const statusClass = {
   review: "border-amber-500/30 text-amber-700 dark:text-amber-300",
   closed: "border-border text-muted-foreground",
 };
-const textareaClass = "w-full resize-y rounded-xl border border-input bg-background px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-ring";
 const ticketPolling = {
   refetchInterval: 60_000,
   refetchIntervalInBackground: false,
@@ -100,11 +100,8 @@ function TicketList() {
             <fieldset disabled={creation.isPending} className="space-y-4">
               <Select label="Subject" options={subjectOptions} value={topic} onValueChange={setTopic}
                 placeholder={subjectPlaceholder} required disabled={creation.isPending} />
-              <label className="grid gap-2 text-sm font-medium">
-                Description
-                <textarea className={textareaClass} required maxLength={4000} rows={5} value={description} onChange={(event) => setDescription(event.target.value)}
-                  dir="auto" placeholder={topic === "USER_REPORT" ? "Describe what happened and identify the account." : "Describe the issue or share your feedback."} />
-              </label>
+              <Textarea label="Description" required maxLength={4000} rows={5} value={description} onChange={(event) => setDescription(event.target.value)}
+                dir="auto" placeholder={topic === "USER_REPORT" ? "Describe what happened and identify the account." : "Describe the issue or share your feedback."} />
               <ImageInput file={file} setFile={setFile} />
               {oversized && <p role="alert" className="text-sm text-destructive">Choose an image up to 5 MB.</p>}
               {creation.isError && <p role="alert" className="text-sm text-destructive">{errorMessage(creation.error)}</p>}
@@ -221,7 +218,7 @@ function TicketConversation({ id }: { id: number }) {
         {query.data.status === "closed" ? <p className="text-center text-sm text-muted-foreground">This ticket is closed.</p> :
           <form onSubmit={(event) => { event.preventDefault(); if (canReply) reply.mutate(); }}>
             <fieldset disabled={reply.isPending} className="space-y-2">
-              <textarea className={textareaClass} aria-label="Add a description" value={description} maxLength={4000} rows={2}
+              <Textarea aria-label="Add a description" value={description} maxLength={4000} rows={2}
                 dir="auto" placeholder="Add a description…" onChange={(event) => setDescription(event.target.value)} />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <ImageInput file={file} setFile={setFile} />

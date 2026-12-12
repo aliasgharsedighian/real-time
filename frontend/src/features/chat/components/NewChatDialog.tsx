@@ -10,7 +10,6 @@ import {
   DialogTitle,
 } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
-import { Label } from "@/shared/ui/label";
 import { Button } from "@/shared/ui/button";
 import { displayName, type User } from "@/shared/lib/types";
 import { errorMessage } from "@/shared/lib/api";
@@ -159,8 +158,8 @@ function NewConversation({
           }}
         >
           <div className="space-y-2">
-            <Label htmlFor="group-name">Group name</Label>
             <Input
+              label="Group name"
               id="group-name"
               autoFocus
               maxLength={100}

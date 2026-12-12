@@ -133,15 +133,15 @@ export default function ProfilePage() {
                   name={name}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>
-                        {name === "firstname" ? "First name" : "Last name"}
-                      </FormLabel>
                       <FormControl>
                         <Input
+                          label={name === "firstname" ? "First name" : "Last name"}
+                          placeholder={name === "firstname" ? "e.g. Alex" : "e.g. Morgan"}
                           autoComplete={
                             name === "firstname" ? "given-name" : "family-name"
                           }
                           {...field}
+                          disabled={pending}
                         />
                       </FormControl>
                       <FormMessage />

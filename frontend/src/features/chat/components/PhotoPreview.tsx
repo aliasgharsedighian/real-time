@@ -8,6 +8,7 @@ import {
 import { PhotoGrid } from "@/features/uploads/PhotoGallery";
 import type { MediaFile } from "@/features/uploads/api";
 import { Button } from "@/shared/ui/button";
+import { Textarea } from "@/shared/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -131,18 +132,16 @@ export function PhotoPreview({
               Group photos in one message
             </label>
           )}
-          <label className="block space-y-1 text-sm">
-            <span>Caption</span>
-            <textarea
-              value={caption}
-              onChange={(event) => onCaption(event.target.value)}
-              placeholder="Add a caption…"
-              maxLength={10000}
-              rows={2}
-              dir="auto"
-              className="block w-full resize-none rounded-lg border border-input bg-muted/60 p-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          </label>
+          <Textarea
+            label="Caption"
+            className="[&>textarea]:resize-none"
+            value={caption}
+            onChange={(event) => onCaption(event.target.value)}
+            placeholder="Add a caption…"
+            maxLength={10000}
+            rows={2}
+            dir="auto"
+          />
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

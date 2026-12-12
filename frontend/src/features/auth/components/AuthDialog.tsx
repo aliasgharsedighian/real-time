@@ -24,7 +24,6 @@ import {
   FormControl,
   FormField,
   FormItem,
-  FormLabel,
   FormMessage,
 } from "@/shared/ui/form";
 import { Button } from "@/shared/ui/button";
@@ -158,9 +157,9 @@ function AuthDialog({
                         name="email"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Email</FormLabel>
                             <FormControl>
                               <Input
+                                label="Email"
                                 type="email"
                                 placeholder="Email"
                                 {...field}
@@ -175,9 +174,9 @@ function AuthDialog({
                         name="password"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Password</FormLabel>
                             <FormControl>
                               <Input
+                                label="Password"
                                 type="password"
                                 placeholder="Password"
                                 {...field}
@@ -220,9 +219,9 @@ function AuthDialog({
                         name="email"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Email</FormLabel>
                             <FormControl>
                               <Input
+                                label="Email"
                                 type="email"
                                 placeholder="Email"
                                 {...field}
@@ -237,9 +236,9 @@ function AuthDialog({
                         name="password"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Password</FormLabel>
                             <FormControl>
                               <Input
+                                label="Password"
                                 type="password"
                                 placeholder="Password"
                                 {...field}
@@ -254,9 +253,9 @@ function AuthDialog({
                         name="confirmPassword"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Confirm Password</FormLabel>
                             <FormControl>
                               <Input
+                                label="Confirm Password"
                                 type="password"
                                 placeholder="Confirm Password"
                                 {...field}

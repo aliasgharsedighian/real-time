@@ -1,8 +1,7 @@
 import { useId, useState } from "react";
 import { Globe2, LockKeyhole } from "lucide-react";
 import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
-import { Label } from "@/shared/ui/label";
+import { Input, Textarea } from "@/shared/ui/input";
 import type { ChannelSettings } from "../channel-api";
 
 export function ChannelSettingsForm({
@@ -25,17 +24,10 @@ export function ChannelSettingsForm({
       event.preventDefault();
       if (settings.name.trim() && !pending) onSubmit({ ...settings, name: settings.name.trim() });
     }}>
-      <div className="space-y-2">
-        <Label htmlFor={`${id}-name`}>Channel name</Label>
-        <Input id={`${id}-name`} required maxLength={100} dir="auto" disabled={pending}
-          value={settings.name} onChange={(event) => setSettings({ ...settings, name: event.target.value })} />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${id}-description`}>Description</Label>
-        <textarea id={`${id}-description`} maxLength={500} rows={3} dir="auto" disabled={pending}
-          className="w-full rounded-md border bg-background px-3 py-2 text-sm focus-visible:outline-ring"
-          value={settings.description} onChange={(event) => setSettings({ ...settings, description: event.target.value })} />
-      </div>
+      <Input label="Channel name" id={`${id}-name`} required maxLength={100} dir="auto" disabled={pending}
+        value={settings.name} onChange={(event) => setSettings({ ...settings, name: event.target.value })} />
+      <Textarea label="Description" id={`${id}-description`} maxLength={500} rows={3} dir="auto" disabled={pending}
+        value={settings.description} onChange={(event) => setSettings({ ...settings, description: event.target.value })} />
       <fieldset className="space-y-2" disabled={pending}>
         <legend className="mb-2 text-sm font-medium">Channel visibility</legend>
         {([

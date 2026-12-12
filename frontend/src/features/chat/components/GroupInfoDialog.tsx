@@ -18,7 +18,6 @@ import {
 } from "@/shared/ui/dialog";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { Label } from "@/shared/ui/label";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { displayName, type User } from "@/shared/lib/types";
 import { errorMessage } from "@/shared/lib/api";
@@ -210,9 +209,10 @@ function GroupInfo({
                   action.mutate(() => renameGroup(chat.id, name.trim()));
               }}
             >
-              <Label htmlFor="edit-group-name">Group name</Label>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
                 <Input
+                  label="Group name"
+                  className="flex-1"
                   id="edit-group-name"
                   maxLength={100}
                   dir="auto"

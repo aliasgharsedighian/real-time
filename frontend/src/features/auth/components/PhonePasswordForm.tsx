@@ -2,7 +2,6 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { Label } from "@/shared/ui/label";
 import { errorMessage, isUnauthorized } from "@/shared/lib/api";
 import { completePhonePassword, signInWithPhonePassword } from "../api";
 import type { PhoneFlow, PasswordGrant } from "../phone-flow";
@@ -54,19 +53,13 @@ export function PhonePasswordForm({ flow, grant, onChange, onComplete }: {
       ) : (
         <>
           <input type="hidden" name="username" autoComplete="username" value={flow.mobileNumber} />
-          <div className="grid gap-2">
-            <Label htmlFor="login-password">{grant ? "New password" : "Password"}</Label>
-            <Input id="login-password" name="password" type="password" minLength={8} maxLength={128}
-              autoComplete={grant ? "new-password" : "current-password"} required readOnly={pending}
-              value={password} onChange={(event) => setPassword(event.target.value)} />
-          </div>
+          <Input label={grant ? "New password" : "Password"} id="login-password" name="password" type="password" minLength={8} maxLength={128}
+            autoComplete={grant ? "new-password" : "current-password"} required readOnly={pending}
+            value={password} onChange={(event) => setPassword(event.target.value)} />
           {grant && (
-            <div className="grid gap-2">
-              <Label htmlFor="confirm-password">Confirm password</Label>
-              <Input id="confirm-password" name="confirm-password" type="password" autoComplete="new-password"
-                minLength={8} maxLength={128} required readOnly={pending} value={confirmation}
-                onChange={(event) => setConfirmation(event.target.value)} />
-            </div>
+            <Input label="Confirm password" id="confirm-password" name="confirm-password" type="password" autoComplete="new-password"
+              minLength={8} maxLength={128} required readOnly={pending} value={confirmation}
+              onChange={(event) => setConfirmation(event.target.value)} />
           )}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <Button type="submit" className="min-h-11 w-full" disabled={pending}>{grant ? "Save password" : "Sign in"}</Button>

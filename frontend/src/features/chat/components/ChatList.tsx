@@ -88,7 +88,7 @@ export function ChatList() {
                   setSearch("");
                 }
               }}
-              className="h-11 rounded-xl border-sidebar-border bg-background/60 pr-10 pl-9 dark:bg-background/50"
+              className="h-11 rounded-xl pr-10 pl-9"
               aria-label="Search chats, people and messages"
               placeholder="Search chats"
               value={search}

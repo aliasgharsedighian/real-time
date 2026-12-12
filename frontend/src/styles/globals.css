@@ -3,6 +3,84 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@utility field-control {
+  @apply text-foreground outline-none placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground;
+}
+
+@utility field-surface {
+  @apply border border-input bg-background text-foreground motion-safe:transition-[background-color,border-color,box-shadow];
+
+  &:focus-within {
+    @apply border-ring ring-2 ring-ring/25;
+  }
+
+  &[readonly], &:has(> [readonly]) {
+    @apply bg-muted/50;
+  }
+
+  &:disabled, &:has(> :disabled) {
+    @apply cursor-not-allowed bg-muted text-muted-foreground;
+  }
+
+  &:disabled, &:has(> :disabled) > .field-control {
+    @apply cursor-not-allowed text-muted-foreground opacity-100;
+    -webkit-text-fill-color: currentColor;
+  }
+
+  &[aria-invalid="true"], &:has(> [aria-invalid="true"]) {
+    @apply border-destructive ring-destructive/25;
+  }
+}
+
+@layer components {
+  .labeled-field {
+    @apply grid min-h-[3.75rem] w-full min-w-0 cursor-text content-center gap-y-0.5 rounded-xl px-4 py-2;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .field-label {
+    @apply text-left text-xs leading-tight font-medium text-muted-foreground;
+  }
+
+  .labeled-field:has(> input) {
+    @apply gap-x-3;
+    --field-input-height: 1.5rem;
+    --field-row-gap: .125rem;
+    grid-template-columns: fit-content(55%) minmax(0, 1fr);
+    grid-template-rows: auto minmax(var(--field-input-height), auto);
+    row-gap: var(--field-row-gap);
+  }
+
+  .labeled-field:has(> input) > .field-label {
+    @apply leading-4 motion-safe:transition-[translate,font-size,color] motion-safe:duration-150 motion-safe:ease-out;
+    grid-area: 1 / 1 / 2 / -1;
+    translate: 0 0;
+  }
+
+  .labeled-field > input {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+
+  .labeled-field:focus-within > .field-label {
+    @apply text-accent-foreground;
+  }
+
+  .labeled-field > input:placeholder-shown:not(:focus, :disabled, [readonly]) {
+    @apply self-center text-right;
+    grid-area: 1 / 2 / 3 / -1;
+  }
+
+  .labeled-field:has(> input:placeholder-shown:not(:focus, :disabled, [readonly])) > .field-label {
+    @apply text-sm text-foreground;
+    grid-column-end: 2;
+    translate: 0 calc((var(--field-input-height) + var(--field-row-gap)) / 2);
+  }
+
+  .labeled-field:has(> [aria-invalid="true"]) > .field-label {
+    @apply text-destructive;
+  }
+}
+
 @layer utilities {
   .ltr {
     direction: ltr;

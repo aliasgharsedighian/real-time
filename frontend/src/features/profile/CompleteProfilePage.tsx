@@ -10,8 +10,7 @@ import { Brand } from "@/shared/components/Brand";
 import type { ApiResponse, User } from "@/shared/lib/types";
 import { api, errorMessage, unwrap } from "@/shared/lib/api";
 import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
-import { Label } from "@/shared/ui/label";
+import { Input, Textarea } from "@/shared/ui/input";
 
 export default function CompleteProfilePage() {
   const { user } = useSession();
@@ -73,36 +72,22 @@ export default function CompleteProfilePage() {
         )}
         <form className="grid gap-5" onSubmit={(event) => void submit(event)}>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label htmlFor="complete-firstname">First name</Label>
-              <Input id="complete-firstname" name="firstname" autoComplete="given-name"
-                defaultValue={user?.profile?.firstname ?? ""} maxLength={80} required readOnly={pending} />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="complete-lastname">Last name</Label>
-              <Input id="complete-lastname" name="lastname" autoComplete="family-name"
-                defaultValue={user?.profile?.lastname ?? ""} maxLength={80} required readOnly={pending} />
-            </div>
+            <Input label="First name" placeholder="e.g. Alex" id="complete-firstname" name="firstname" autoComplete="given-name"
+              defaultValue={user?.profile?.firstname ?? ""} maxLength={80} required readOnly={pending} />
+            <Input label="Last name" placeholder="e.g. Morgan" id="complete-lastname" name="lastname" autoComplete="family-name"
+              defaultValue={user?.profile?.lastname ?? ""} maxLength={80} required readOnly={pending} />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="complete-username">Username</Label>
-            <Input id="complete-username" name="username" autoComplete="username" autoCapitalize="none"
+            <Input label="Username" id="complete-username" name="username" autoComplete="username" autoCapitalize="none"
               spellCheck={false} minLength={3} maxLength={32} pattern="[A-Za-z0-9_]{3,32}"
               defaultValue={user?.username ?? ""} aria-describedby="complete-username-help" required readOnly={pending} />
             <p id="complete-username-help" className="text-sm text-muted-foreground">Use 3–32 letters, numbers, or underscores.</p>
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="complete-birth">Date of birth (optional)</Label>
-            <Input id="complete-birth" name="birthDate" type="date" autoComplete="bday"
-              max={new Date().toISOString().slice(0, 10)} defaultValue={user?.profile?.birthDate?.slice(0, 10)}
-              readOnly={pending} />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="complete-bio">Bio (optional)</Label>
-            <textarea id="complete-bio" name="bio" maxLength={500} rows={3}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              defaultValue={user?.profile?.bio ?? ""} readOnly={pending} />
-          </div>
+          <Input label="Date of birth (optional)" id="complete-birth" name="birthDate" type="date" autoComplete="bday"
+            max={new Date().toISOString().slice(0, 10)} defaultValue={user?.profile?.birthDate?.slice(0, 10)}
+            readOnly={pending} />
+          <Textarea label="Bio (optional)" id="complete-bio" name="bio" maxLength={500} rows={3}
+            defaultValue={user?.profile?.bio ?? ""} readOnly={pending} />
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <Button type="submit" className="min-h-11" disabled={pending}>{pending ? "Saving…" : "Save profile"}</Button>
         </form>

@@ -3,6 +3,7 @@ import { LocateFixed, MapPin, Share, X } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/shared/ui/dialog";
 import { Sheet, SheetContent, SheetTitle } from "@/shared/ui/sheet";
 import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
 import { IdentityAvatar } from "@/shared/components/IdentityAvatar";
 import { errorMessage } from "@/shared/lib/api";
 import { createLocationMap } from "./leaflet-map";
@@ -112,7 +113,7 @@ function LocationPanel({ shared, avatarId, canSend, busy, send }: Props) {
         ].map(([label, url]) => <Button asChild key={label} variant="secondary"><a href={url} target="_blank" rel="noopener noreferrer">{label}</a></Button>)}
       </div>
       <Button className="rounded-full" onClick={() => void share()}><Share /> Share</Button>
-      {manualLink && <input readOnly aria-label="Location link to copy" value={manualLink} onFocus={e => e.target.select()} />}
+      {manualLink && <Input readOnly aria-label="Location link to copy" value={manualLink} onFocus={e => e.target.select()} />}
     </SheetContent></Sheet>
   </>;
 }

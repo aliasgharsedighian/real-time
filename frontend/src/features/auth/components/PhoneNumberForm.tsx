@@ -2,7 +2,6 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { Label } from "@/shared/ui/label";
 import { errorMessage } from "@/shared/lib/api";
 import { requestPhoneCode } from "../api";
 import type { PhoneFlow, PhoneIntent } from "../phone-flow";
@@ -33,8 +32,7 @@ export function PhoneNumberForm({ mobileNumber = "", intent, onStart }: {
   return (
     <form className="grid w-full gap-4 text-left" onSubmit={(event) => void submit(event)}>
       <div className="grid gap-2">
-        <Label htmlFor="login-phone">Phone number</Label>
-        <Input id="login-phone" name="tel" type="tel" inputMode="tel" autoComplete="tel"
+        <Input label="Phone number" id="login-phone" name="tel" type="tel" inputMode="tel" autoComplete="tel"
           dir="ltr" required maxLength={11} pattern="[0۰٠][9۹٩][0-9۰-۹٠-٩]{9}" placeholder="09036070804"
           readOnly={pending} value={phone} onChange={(event) => setPhone(event.target.value)} />
         <p className="text-sm text-muted-foreground">Enter an 11-digit mobile number starting with 09.</p>
